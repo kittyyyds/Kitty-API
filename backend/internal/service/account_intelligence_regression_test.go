@@ -102,7 +102,11 @@ func (r *accountIntelligenceRegressionRepo) IntelligenceHistory(context.Context,
 	return nil, nil
 }
 func (r *accountIntelligenceRegressionRepo) IntelligenceScheduleGet(context.Context, int64) (*AccountIntelligenceSchedule, error) {
-	return r.plan, nil
+	if r.plan == nil {
+		return nil, nil
+	}
+	p := *r.plan
+	return &p, nil
 }
 func (r *accountIntelligenceRegressionRepo) IntelligenceScheduleSave(_ context.Context, plan *AccountIntelligenceSchedule, _ int64) (bool, error) {
 	copy := *plan
@@ -162,6 +166,36 @@ func (r *accountIntelligenceRegressionRepo) IntelligenceSchedulePatchState(_ con
 func (r *accountIntelligenceRegressionRepo) IntelligenceScheduleClaim(context.Context, *AccountIntelligenceSchedule, time.Time, time.Time) (bool, error) {
 	return false, nil
 }
+func (r *accountIntelligenceRegressionRepo) IntelligenceScheduleClaimNow(_ context.Context, p *AccountIntelligenceSchedule, now time.Time) (bool, error) {
+	if r.plan == nil || r.plan.Revision != p.Revision {
+		return false, nil
+	}
+	until := now.Add(6 * time.Minute)
+	p.LeaseID = uuid.NewString()
+	p.LeaseUntil = &until
+	r.plan.LeaseID = p.LeaseID
+	r.plan.LeaseUntil = p.LeaseUntil
+	return true, nil
+}
+func (r *accountIntelligenceRegressionRepo) IntelligenceScheduleRelease(context.Context, *AccountIntelligenceSchedule, string, bool) error {
+	return nil
+}
+func (r *accountIntelligenceRegressionRepo) IntelligenceFinishScheduled(ctx context.Context, item *AccountIntelligenceTest) error {
+	return r.IntelligenceFinish(ctx, item)
+}
+func (r *accountIntelligenceRegressionRepo) IntelligenceClearAutoPause(_ context.Context, _ int64) error {
+	if r.plan != nil {
+		p := *r.plan
+		p.Revision++
+		p.AutoPausedByIntelligence = false
+		p.AutoPausedAt = nil
+		p.ConsecutiveIncorrect = 0
+		p.ConsecutiveCorrect = 0
+		r.plan = &p
+	}
+	return nil
+}
+
 func (r *accountIntelligenceRegressionRepo) IntelligenceScheduleError(context.Context, *AccountIntelligenceSchedule, time.Time, string) error {
 	return nil
 }

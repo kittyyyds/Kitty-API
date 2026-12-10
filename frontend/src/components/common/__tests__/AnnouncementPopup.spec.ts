@@ -7,6 +7,10 @@ import { resolve } from 'node:path'
 import AnnouncementPopup from '../AnnouncementPopup.vue'
 import { useAnnouncementStore } from '@/stores/announcements'
 
+const { list, markRead } = vi.hoisted(() => ({ list: vi.fn(), markRead: vi.fn() }))
+vi.mock('@/api', () => ({ announcementsAPI: { list, markRead } }))
+vi.mock('@/utils/format', () => ({ formatRelativeWithDateTime: () => 'now' }))
+
 const announcementMarkdownStyles = readFileSync(
   resolve(process.cwd(), 'src/styles/announcement-markdown.css'),
   'utf8',
@@ -18,6 +22,7 @@ vi.mock('vue-i18n', async () => {
     ...actual,
     useI18n: () => ({
       t: (key: string) => key,
+      locale: { value: 'en' },
     }),
   }
 })
@@ -36,6 +41,7 @@ const announcement = {
 describe('AnnouncementPopup', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    vi.clearAllMocks()
   })
 
   afterEach(() => {
@@ -45,7 +51,7 @@ describe('AnnouncementPopup', () => {
 
   it('renders mixed Markdown and HTML inside the shared styled container', async () => {
     const store = useAnnouncementStore()
-    store.currentPopup = {
+    list.mockResolvedValue([{
       id: 1,
       title: 'Mixed content announcement',
       content: [
@@ -59,7 +65,8 @@ describe('AnnouncementPopup', () => {
       notify_mode: 'popup',
       created_at: '2026-07-24T07:30:00Z',
       updated_at: '2026-07-24T07:30:00Z',
-    }
+    }])
+    await store.fetchAnnouncements()
 
     const wrapper = mount(AnnouncementPopup)
     await wrapper.vm.$nextTick()
@@ -110,19 +117,21 @@ describe('AnnouncementPopup', () => {
     wrapper.unmount()
   })
 
-  it('keeps the existing user popup dismissal behavior', async () => {
+  it('closes the automatic popup without writing a read receipt', async () => {
     const store = useAnnouncementStore()
-    store.currentPopup = announcement
-    const dismissPopup = vi.spyOn(store, 'dismissPopup').mockResolvedValue()
+    list.mockResolvedValue([announcement])
+    await store.fetchAnnouncements()
     const wrapper = mount(AnnouncementPopup)
 
     const dismissButton = document.body.querySelector<HTMLButtonElement>(
-      '[data-testid="announcement-popup-dismiss"]',
+      '[data-testid="announcement-popup-close"]',
     )
     dismissButton?.click()
     await wrapper.vm.$nextTick()
 
-    expect(dismissPopup).toHaveBeenCalledTimes(1)
+    expect(store.currentPopup).toBeNull()
+    expect(store.unreadCount).toBe(1)
+    expect(markRead).not.toHaveBeenCalled()
     expect(wrapper.emitted('close')).toBeUndefined()
     wrapper.unmount()
   })

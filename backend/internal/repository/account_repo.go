@@ -142,18 +142,27 @@ func (r *accountRepository) Create(ctx context.Context, account *service.Account
 	if scoped := r.accountTransactionScope(ctx); scoped != r {
 		return scoped.Create(ctx, account)
 	}
-	if err := createAccountRecord(ctx, r.client, account); err != nil {
+	client, commit, rollback, err := r.intelligenceTx(ctx)
+	if err != nil {
 		return err
 	}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountChanged, &account.ID, nil, buildSchedulerGroupPayload(account.GroupIDs)); err != nil {
-		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue account create failed: account=%d err=%v", account.ID, err)
+	defer rollback()
+	if err := createAccountRecord(ctx, client, account); err != nil {
+		return err
 	}
-	return nil
+	if err := enqueueSchedulerOutbox(ctx, client, service.SchedulerOutboxEventAccountChanged, &account.ID, nil, buildSchedulerGroupPayload(account.GroupIDs)); err != nil {
+		return err
+	}
+	return commit()
 }
 
 func createAccountRecord(ctx context.Context, client *dbent.Client, account *service.Account) error {
 	if account == nil {
 		return service.ErrAccountNilInput
+	}
+	if account.IsOpenAIFreePlan() {
+		account.Status = service.AccountStatusInactive
+		account.Schedulable = false
 	}
 
 	builder := client.Account.Create().
@@ -211,14 +220,19 @@ func createAccountRecord(ctx context.Context, client *dbent.Client, account *ser
 	}
 
 	account.ID = created.ID
+	account.Status = created.Status
+	account.Schedulable = created.Schedulable
 	account.CreatedAt = created.CreatedAt
 	account.UpdatedAt = created.UpdatedAt
-	return nil
+	return createIntelligenceDefault(ctx, client, account)
 }
 
 // CreateWithAccountGroups atomically persists an account, its exact per-group priorities,
 // and the scheduler outbox event used to publish the new routing snapshot.
 func (r *accountRepository) CreateWithAccountGroups(ctx context.Context, account *service.Account, groups []service.AccountGroup) error {
+	if scoped := r.accountTransactionScope(ctx); scoped != r {
+		return scoped.CreateWithAccountGroups(ctx, account, groups)
+	}
 	if account == nil {
 		return service.ErrAccountNilInput
 	}
@@ -513,6 +527,10 @@ func (r *accountRepository) updateAccount(
 	}
 
 	account.UpdatedAt = updated.UpdatedAt
+	if account.IsOpenAIOAuthLike() && updated.Status == service.AccountStatusInactive {
+		account.Status = updated.Status
+		account.Schedulable = updated.Schedulable
+	}
 	// 普通账号编辑（如 model_mapping / credentials）也需要立即刷新单账号快照，
 	// 否则网关在 outbox worker 延迟或异常时仍可能读到旧配置。
 	if contextTx == nil {
@@ -532,6 +550,9 @@ func (r *accountRepository) updateLockedAccount(
 		return nil, err
 	}
 	account.Extra = extra
+	if err := preserveIntelligencePause(ctx, client, account); err != nil {
+		return nil, err
+	}
 
 	schedulable := account.Schedulable
 	if account.Status == service.StatusError {
@@ -2965,21 +2986,28 @@ func (r *accountRepository) UpdateSessionWindowEnd(ctx context.Context, id int64
 }
 
 func (r *accountRepository) SetSchedulable(ctx context.Context, id int64, schedulable bool) error {
-	if scoped := r.accountTransactionScope(ctx); scoped != r {
-		return scoped.SetSchedulable(ctx, id, schedulable)
-	}
-	_, err := r.client.Account.Update().
-		Where(dbaccount.IDEQ(id)).
-		SetSchedulable(schedulable).
-		Save(ctx)
+	client, commit, rollback, err := r.intelligenceTx(ctx)
 	if err != nil {
 		return err
 	}
-	if err := enqueueSchedulerOutbox(ctx, r.sql, service.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
-		logger.LegacyPrintf("repository.account", "[SchedulerOutbox] enqueue schedulable change failed: account=%d err=%v", id, err)
+	defer rollback()
+	if _, err := lockIntelligenceAccount(ctx, client, id); err != nil {
+		return err
 	}
-	if !schedulable {
-		r.syncSchedulerAccountSnapshot(ctx, id)
+	if _, err := client.ExecContext(ctx, "UPDATE accounts SET schedulable=$2,updated_at=NOW() WHERE id=$1 AND deleted_at IS NULL", id, schedulable); err != nil {
+		return err
+	}
+	if err := clearIntelligencePlan(ctx, client, id); err != nil {
+		return err
+	}
+	if err := enqueueSchedulerOutbox(ctx, client, service.SchedulerOutboxEventAccountChanged, &id, nil, nil); err != nil {
+		return err
+	}
+	if err := commit(); err != nil {
+		return err
+	}
+	if dbent.TxFromContext(ctx) == nil {
+		_ = r.syncSchedulerAccountSnapshot(ctx, id)
 	}
 	return nil
 }
@@ -3680,6 +3708,13 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 			return 0, service.ErrUpstreamBillingProbeAccountInvalid
 		}
 	}
+	if updates.Schedulable != nil || (updates.Status != nil && *updates.Status != service.StatusActive) {
+		for _, id := range ids {
+			if err := clearIntelligencePlan(ctx, exec, id); err != nil {
+				return 0, err
+			}
+		}
+	}
 	if rows > 0 {
 		payload := map[string]any{"account_ids": ids}
 		if err := enqueueSchedulerOutbox(ctx, exec, service.SchedulerOutboxEventAccountBulkChanged, nil, nil, payload); err != nil {
@@ -3693,7 +3728,9 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 	}
 	if rows > 0 && contextTx == nil {
 		shouldSync := false
-		if updates.Status != nil && (*updates.Status == service.StatusError || *updates.Status == service.StatusDisabled) {
+		planType, _ := updates.Credentials["plan_type"].(string)
+		if (updates.Status != nil && (*updates.Status == service.StatusError || *updates.Status == service.StatusDisabled || *updates.Status == service.AccountStatusInactive)) ||
+			service.NormalizeAccountPlanType(planType) == "free" {
 			shouldSync = true
 		}
 		if updates.Schedulable != nil && !*updates.Schedulable {

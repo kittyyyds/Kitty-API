@@ -22,8 +22,8 @@ func TestOpenAIOAuthCreateDefaultsAccountEndpoints(t *testing.T) {
 			want                        int
 		}{
 			{name: "OAuth omitted", platform: service.PlatformOpenAI, accountType: service.AccountTypeOAuth, want: 10},
-			{name: "OAuth explicit", platform: service.PlatformOpenAI, accountType: service.AccountTypeOAuth, provided: intPtr(7), want: 7},
-			{name: "OAuth unlimited", platform: service.PlatformOpenAI, accountType: service.AccountTypeOAuth, provided: intPtr(0)},
+			{name: "OAuth explicit", platform: service.PlatformOpenAI, accountType: service.AccountTypeOAuth, provided: oauthDefaultsIntPtr(7), want: 7},
+			{name: "OAuth unlimited", platform: service.PlatformOpenAI, accountType: service.AccountTypeOAuth, provided: oauthDefaultsIntPtr(0)},
 			{name: "API key unchanged", platform: service.PlatformOpenAI, accountType: service.AccountTypeAPIKey},
 			{name: "Claude unchanged", platform: service.PlatformAnthropic, accountType: service.AccountTypeOAuth},
 		} {
@@ -58,7 +58,7 @@ func TestOpenAIOAuthCreateDefaultsAccountEndpoints(t *testing.T) {
 }
 
 func TestOpenAIOAuthCreateDefaultsCodexImport(t *testing.T) {
-	for _, concurrency := range []*int{nil, intPtr(7), intPtr(0)} {
+	for _, concurrency := range []*int{nil, oauthDefaultsIntPtr(7), oauthDefaultsIntPtr(0)} {
 		svc := newCodexImportMemoryAdminService(nil)
 		h := NewAccountHandler(svc, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 		result, err := h.importCodexSessions(context.Background(), CodexSessionImportRequest{
@@ -150,4 +150,4 @@ func TestOpenAIOAuthCreateDefaultsImportKeepsBridgeForToolPolicyUpdate(t *testin
 	}
 }
 
-func intPtr(v int) *int { return &v }
+func oauthDefaultsIntPtr(v int) *int { return &v }

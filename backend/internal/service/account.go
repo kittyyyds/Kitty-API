@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/domain"
@@ -197,7 +198,7 @@ func (a *Account) EffectiveLoadFactor() int {
 }
 
 func (a *Account) IsSchedulable() bool {
-	if !a.IsActive() || !a.Schedulable || a.PerformancePaused {
+	if !a.IsActive() || !a.Schedulable || a.PerformancePaused || a.IsOpenAIFreePlan() {
 		return false
 	}
 	now := time.Now()
@@ -1494,6 +1495,26 @@ func (a *Account) IsOpenAIOAuth() bool {
 // participate in the refreshable OAuth credential lifecycle.
 func (a *Account) IsOpenAIOAuthLike() bool {
 	return a != nil && a.IsOpenAI() && (a.Type == AccountTypeOAuth || a.Type == AccountTypeSetupToken)
+}
+
+// NormalizeAccountPlanType matches the subscription SKU aliases used by account filters.
+func NormalizeAccountPlanType(planType string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || r == '_' || r == '-' {
+			return -1
+		}
+		return unicode.ToLower(r)
+	}, planType)
+}
+
+// IsOpenAIPro500PlanType recognizes both names used for the Pro 500 subscription.
+func IsOpenAIPro500PlanType(planType string) bool {
+	switch NormalizeAccountPlanType(planType) {
+	case "promax", "pro500":
+		return true
+	default:
+		return false
+	}
 }
 
 // isCodexOAuthAccount is the single scope guard for Codex wire synthesis.

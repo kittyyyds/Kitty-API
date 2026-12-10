@@ -1,9 +1,9 @@
 <template>
   <div class="announcement-bell">
-    <button type="button" @click="isModalOpen = true" class="announcement-header-button" :class="{ 'announcement-header-button--unread': unreadCount > 0 }" :aria-label="t('announcements.title')" :title="t('announcements.title')">
+    <button type="button" @click="isModalOpen = true" class="announcement-header-button" :class="{ 'announcement-header-button--unread': unreadCount > 0 }" :aria-label="triggerLabel" :title="triggerLabel">
       <StudioIcon name="bell" size="sm" />
       <span class="announcement-header-button__label">{{ t('announcements.title') }}</span>
-      <span v-if="unreadCount > 0" class="announcement-unread-dot" aria-hidden="true"></span>
+      <span v-if="unreadCount > 0" class="announcement-header-count" data-testid="announcement-header-count" aria-hidden="true">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
     </button>
 
     <BaseDialog :show="isModalOpen" :title="t('announcements.title')" width="wide" content-class="announcement-list-dialog" :close-on-click-outside="true" :z-index="100" @close="isModalOpen = false">
@@ -70,14 +70,14 @@
       <template #footer>
         <span class="announcement-footer-hint">{{ selectedAnnouncement?.read_at ? t('announcements.readStatus') : t('announcements.markReadHint') }}</span>
         <button type="button" class="btn btn-secondary" @click="closeDetail">{{ t('common.close') }}</button>
-        <button v-if="selectedAnnouncement && !selectedAnnouncement.read_at" type="button" class="btn btn-primary" @click="markAsReadAndClose(selectedAnnouncement.id)">{{ t('announcements.markRead') }}</button>
+        <button v-if="selectedAnnouncement && !selectedAnnouncement.read_at" type="button" class="btn btn-primary" :disabled="detailMarking" @click="markAsReadAndClose(selectedAnnouncement.id)">{{ t('announcements.markRead') }}</button>
       </template>
     </BaseDialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
 import { useAppStore } from '@/stores/app'
@@ -96,11 +96,20 @@ const appStore = useAppStore()
 const announcementStore = useAnnouncementStore()
 const { announcements, loading } = storeToRefs(announcementStore)
 const unreadCount = computed(() => announcementStore.unreadCount)
+const triggerLabel = computed(() => `${t('announcements.title')} · ${t('announcements.unread')} ${unreadCount.value}`)
 const isModalOpen = ref(false)
 const detailModalOpen = ref(false)
 const selectedAnnouncement = ref<UserAnnouncement | null>(null)
 const selectedCategory = ref<CategoryTabKey>('all')
 const unreadOnly = ref(false)
+const detailMarking = ref(false)
+let detailGeneration = 0
+
+watch(() => announcementStore.sessionVersion, () => {
+  closeDetail()
+  isModalOpen.value = false
+  selectedAnnouncement.value = null
+}, { flush: 'sync' })
 
 const categoryTabs = computed(() => {
   const counts: Record<CategoryTabKey, number> = {
@@ -133,29 +142,47 @@ function resetFilters() {
 }
 
 function openDetail(announcement: UserAnnouncement) {
+  ++detailGeneration
+  detailMarking.value = false
   selectedAnnouncement.value = announcement
   detailModalOpen.value = true
-  if (!announcement.read_at) void markAsRead(announcement.id)
 }
-function closeDetail() { detailModalOpen.value = false }
-async function markAsRead(id: number) {
-  try {
-    const marked = await announcementStore.markAsRead(id)
-    if (!marked) appStore.showError(t('common.unknownError'))
-    return marked
-  } catch (err: any) {
-    appStore.showError(err?.message || t('common.unknownError'))
-    return false
-  }
+function closeDetail() {
+  ++detailGeneration
+  detailMarking.value = false
+  detailModalOpen.value = false
 }
 async function markAsReadAndClose(id: number) {
-  if (!await markAsRead(id)) return
-  appStore.showSuccess(t('announcements.markedAsRead'))
-  closeDetail()
+  if (detailMarking.value) return
+  const generation = detailGeneration
+  detailMarking.value = true
+  try {
+    const marked = await announcementStore.markAsRead(id)
+    if (generation !== detailGeneration) return
+    if (!marked) {
+      appStore.showError(t('common.unknownError'))
+      return
+    }
+    appStore.showSuccess(t('announcements.markedAsRead'))
+    closeDetail()
+  } catch (err) {
+    if (generation === detailGeneration) {
+      appStore.showError((err instanceof Error && err.message) || t('common.unknownError'))
+    }
+  } finally {
+    if (generation === detailGeneration) detailMarking.value = false
+  }
 }
 async function markAllAsRead() {
-  try { await announcementStore.markAllAsRead(); appStore.showSuccess(t('announcements.allMarkedAsRead')) }
-  catch (err: any) { appStore.showError(err?.message || t('common.unknownError')) }
+  const version = announcementStore.sessionVersion
+  try {
+    await announcementStore.markAllAsRead()
+    if (version === announcementStore.sessionVersion) appStore.showSuccess(t('announcements.allMarkedAsRead'))
+  } catch (err) {
+    if (version === announcementStore.sessionVersion) {
+      appStore.showError((err instanceof Error && err.message) || t('common.unknownError'))
+    }
+  }
 }
 </script>
 
@@ -164,8 +191,8 @@ async function markAllAsRead() {
 .announcement-header-button { position:relative; display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:34px; padding:0 12px; border:1px solid var(--studio-line-strong); border-radius:999px; background:var(--studio-surface); color:var(--studio-ink-secondary); font:500 13px/1.5 var(--studio-font-sans); transition:background .16s,color .16s; }
 .announcement-header-button:hover { background:var(--studio-soft-hover); color:var(--studio-ink); }
 .announcement-header-button:focus-visible { outline:2px solid var(--studio-ink); outline-offset:3px; }
-.announcement-unread-dot,.announcement-status-dot { width:6px; height:6px; flex:none; border-radius:50%; background:var(--studio-accent); }
-.announcement-unread-dot { position:absolute; top:3px; right:5px; }
+.announcement-header-count { display:inline-flex; align-items:center; justify-content:center; min-width:20px; height:20px; padding:0 5px; border-radius:999px; background:var(--kc-action,#c45100); color:var(--kc-on-action,#fff); font-size:11px; font-weight:600; line-height:1; font-variant-numeric:tabular-nums; }
+.announcement-status-dot { width:6px; height:6px; flex:none; border-radius:50%; background:var(--studio-accent); }
 .announcement-category-tabs { display:flex; flex-wrap:wrap; gap:6px; padding-bottom:12px; margin-bottom:12px; border-bottom:1px solid var(--studio-line); }
 .announcement-category-tab { display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border:1px solid var(--studio-line); border-radius:999px; background:var(--studio-surface); color:var(--studio-ink-muted); font-size:12px; font-weight:500; transition:all .16s; }
 .announcement-category-tab:hover { background:var(--studio-soft-hover); color:var(--studio-ink); }

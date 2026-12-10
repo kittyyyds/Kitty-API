@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 
-import type { ApiKey, ApiKeyConcurrencySnapshot } from '@/types'
+import type { ApiKey, ApiKeyConcurrencySnapshot, Group } from '@/types'
 import { keysAPI } from '@/api'
 import KeysView from '../KeysView.vue'
 
@@ -19,9 +19,12 @@ const {
   getUserGroupRates,
   showError,
   showSuccess,
+  showWarning,
   copyToClipboard,
   isCurrentStep,
   nextStep,
+  route,
+  replaceRoute,
 } = vi.hoisted(() => ({
   listKeys: vi.fn(),
   createKey: vi.fn(),
@@ -33,9 +36,12 @@ const {
   getUserGroupRates: vi.fn(),
   showError: vi.fn(),
   showSuccess: vi.fn(),
+  showWarning: vi.fn(),
   copyToClipboard: vi.fn(),
   isCurrentStep: vi.fn(),
   nextStep: vi.fn(),
+  route: { query: {} as Record<string, unknown> },
+  replaceRoute: vi.fn(),
 }))
 
 const messages: Record<string, string> = {
@@ -106,7 +112,14 @@ vi.mock('@/stores/app', () => ({
   useAppStore: () => ({
     showError,
     showSuccess,
+    showWarning,
   }),
+}))
+
+vi.mock('vue-router', async () => ({
+  ...await vi.importActual<typeof import('vue-router')>('vue-router'),
+  useRoute: () => route,
+  useRouter: () => ({ replace: replaceRoute }),
 }))
 
 vi.mock('@/stores/onboarding', () => ({
@@ -277,7 +290,8 @@ const mountView = async () => {
         UseKeyModal: true,
         BulkEditKeysModal: true,
         EndpointPopover: true,
-        ApiKeyGroupPicker: true,
+        UserKeyRiskNotices: true,
+        ApiKeyGroupDialog: true,
         GroupBadge: GroupBadgeStub,
         GroupOptionItem: true,
         Teleport: true,
@@ -641,6 +655,7 @@ describe('user KeysView column settings', () => {
   })
 
   it.each([8, 0, ''])('creates a key with concurrency input %s and resets the form', async (input) => {
+    getAvailableGroups.mockResolvedValue([{ id: 42, name: 'OpenAI', platform: 'openai', status: 'active' }])
     const wrapper = await mountView()
     await getButtonByText(wrapper, 'Create API Key').trigger('click')
     expect((wrapper.get('#key-concurrency-limit').element as HTMLInputElement).value).toBe('0')
@@ -768,6 +783,7 @@ describe('user KeysView column settings', () => {
 
   it('loads policy without IDs on an empty page and keeps it out of the create payload', async () => {
     setKeys()
+    getAvailableGroups.mockResolvedValue([{ id: 42, name: 'OpenAI', platform: 'openai', status: 'active' }])
     getConcurrency.mockResolvedValue({ ...snapshot(), items: [] })
     const wrapper = await mountView()
     expect(getConcurrency).toHaveBeenCalledWith([], expect.objectContaining({ signal: expect.any(AbortSignal) }))
@@ -1101,18 +1117,15 @@ describe('user KeysView column settings', () => {
 
     it('classifies all configured platforms and retains the complete table filter', async () => {
       const wrapper = await openCreate()
-      expect(groupSelect(wrapper).props('showPlatformTabs')).toBe(false)
+      expect(groupSelect(wrapper).props('showPlatformTabs')).toBe(true)
       expect(wrapper.findAll('input[name="key-provider"]')).toHaveLength(5)
-      expect(optionIds(wrapper)).toEqual([1])
-      await chooseProvider(wrapper, 'openai')
-      expect(optionIds(wrapper)).toEqual([2])
-      await chooseProvider(wrapper, 'domestic')
-      expect(optionIds(wrapper)).toEqual([3, 4, 5, 6])
-      await chooseProvider(wrapper, 'video')
-      expect(optionIds(wrapper)).toEqual([12])
-      await chooseProvider(wrapper, 'other')
-      expect(optionIds(wrapper)).toEqual([7, 8, 9, 10, 11, 13])
-      expect(groupSelect(wrapper).props('showPlatformTabs')).toBe(false)
+      expect(optionIds(wrapper)).toEqual(availableGroups.map(group => group.id))
+
+      for (const [id, provider] of [[2, 'openai'], [5, 'domestic'], [7, 'other'], [8, 'other'], [12, 'video']]) {
+        await groupSelect(wrapper).vm.$emit('update:modelValue', id)
+        expect(wrapper.get<HTMLInputElement>(`input[name="key-provider"][value="${provider}"]`).element.checked).toBe(true)
+        expect(groupSelect(wrapper).props('modelValue')).toBe(id)
+      }
       expect(wrapper.findAllComponents({ name: 'Select' })[0].props('options')).toHaveLength(15)
     })
 
@@ -1167,15 +1180,133 @@ describe('user KeysView column settings', () => {
       await groupSelect(wrapper).vm.$emit('update:modelValue', 5)
       await wrapper.get('[data-test="close-dialog"]').trigger('click')
       await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
-      expect(optionIds(wrapper)).toEqual([1])
+      expect(optionIds(wrapper)).toEqual(availableGroups.map(group => group.id))
       expect(groupSelect(wrapper).props('modelValue')).toBeNull()
       await wrapper.get('[data-test="close-dialog"]').trigger('click')
       await getButtonByText(wrapper, 'common.edit').trigger('click')
       await flushPromises()
       expect(wrapper.get<HTMLInputElement>('input[value="openai"]').element.checked).toBe(true)
-      expect(optionIds(wrapper)).toEqual([2])
+      expect(optionIds(wrapper)).toEqual(availableGroups.map(group => group.id))
       expect(groupSelect(wrapper).props('modelValue')).toBe(2)
-      expect(groupSelect(wrapper).props('showPlatformTabs')).toBe(false)
+      expect(groupSelect(wrapper).props('showPlatformTabs')).toBe(true)
+    })
+
+    it('keeps the edit form and historical name when picking across platforms', async () => {
+      const historical = { ...availableGroups[0], id: 99, name: 'Historical' } as Group
+      setKeys({ ...createApiKey(), group_id: historical.id, group: historical })
+      const wrapper = await mountView()
+      await getButtonByText(wrapper, 'common.edit').trigger('click')
+      await flushPromises()
+      expect(groupSelect(wrapper).props('displayGroup')).toEqual(historical)
+      expect(optionIds(wrapper)).not.toContain(historical.id)
+
+      const name = wrapper.get<HTMLInputElement>('[data-tour="key-form-name"]')
+      await name.setValue('Keep this edit')
+      await groupSelect(wrapper).vm.$emit('update:modelValue', 8)
+      expect(name.element.value).toBe('Keep this edit')
+      expect(groupSelect(wrapper).props('modelValue')).toBe(8)
+      expect(wrapper.get<HTMLInputElement>('input[name="key-provider"][value="other"]').element.checked).toBe(true)
+      expect(updateKey).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('monitor create preset', () => {
+    const gemini = { id: 7, name: 'Gemini', platform: 'gemini', status: 'active' }
+    const openai = { id: 8, name: 'OpenAI', platform: 'openai', status: 'active' }
+    const groupField = (wrapper: VueWrapper) => wrapper.findComponent('[data-tour="key-form-group"]')
+    const groupId = (wrapper: VueWrapper) => groupField(wrapper).props('modelValue')
+
+    beforeEach(() => {
+      route.query = { create: '1', group_id: '7', source: 'monitor' }
+      replaceRoute.mockClear()
+      showWarning.mockClear()
+      getAvailableGroups.mockResolvedValue([gemini, openai])
+    })
+    afterEach(() => { route.query = {} })
+
+    it('prefills only after user availability resolves, consumes the two parameters and never submits', async () => {
+      let resolveGroups!: (value: unknown) => void
+      getAvailableGroups.mockImplementationOnce(() => new Promise(resolve => { resolveGroups = resolve }))
+      const wrapper = await mountView()
+      expect(groupId(wrapper)).toBeNull()
+      expect(replaceRoute).toHaveBeenCalledWith({ path: '/keys', query: {
+        create: undefined, group_id: undefined, source: 'monitor',
+      } })
+
+      resolveGroups([gemini, openai])
+      await flushPromises()
+      expect(groupId(wrapper)).toBe(7)
+      expect(wrapper.get<HTMLInputElement>('input[name="key-provider"][value="other"]').element.checked).toBe(true)
+
+      await groupField(wrapper).vm.$emit('update:modelValue', 8)
+      await wrapper.get('[aria-label="Refresh"]').trigger('click')
+      await flushPromises()
+      expect(groupId(wrapper)).toBe(8)
+      expect(createKey).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      { groups: [] },
+      { groups: [{ ...gemini, status: 'inactive' }] },
+    ])('does not prefill an unavailable or stopped group ($groups)', async ({ groups }) => {
+      getAvailableGroups.mockResolvedValue(groups)
+      const wrapper = await mountView()
+      expect(groupId(wrapper)).toBeNull()
+      await groupField(wrapper).vm.$emit('update:modelValue', 7)
+      expect(groupId(wrapper)).toBeNull()
+      expect(showWarning).toHaveBeenCalledOnce()
+      expect(createKey).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      { requested: '0' },
+      { requested: '07' },
+      { requested: '1e2' },
+      { requested: '9007199254740992' },
+      { requested: ['7'] },
+    ])('ignores an invalid query group ($requested)', async ({ requested }) => {
+      route.query.group_id = requested
+      const wrapper = await mountView()
+      expect(groupId(wrapper)).toBeNull()
+      expect(showWarning).not.toHaveBeenCalled()
+    })
+
+    it('preserves input entered before a delayed lookup', async () => {
+      let resolveGroups!: (value: unknown) => void
+      getAvailableGroups.mockImplementationOnce(() => new Promise(resolve => { resolveGroups = resolve }))
+      const wrapper = await mountView()
+      const name = wrapper.get<HTMLInputElement>('[data-tour="key-form-name"]')
+      await name.setValue('Already editing')
+      resolveGroups([gemini, openai])
+      await flushPromises()
+      expect(groupId(wrapper)).toBeNull()
+      expect(name.element.value).toBe('Already editing')
+      expect(createKey).not.toHaveBeenCalled()
+    })
+
+    it('drops the pending preset on close and reopen even when the original lookup resolves late', async () => {
+      let resolveGroups!: (value: unknown) => void
+      getAvailableGroups.mockImplementationOnce(() => new Promise(resolve => { resolveGroups = resolve }))
+      const wrapper = await mountView()
+      await wrapper.get('[data-test="close-dialog"]').trigger('click')
+      await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
+      await flushPromises()
+      await groupField(wrapper).vm.$emit('update:modelValue', 8)
+      resolveGroups([gemini, openai])
+      await flushPromises()
+      expect(groupId(wrapper)).toBe(8)
+      expect(createKey).not.toHaveBeenCalled()
+    })
+
+    it('discards a lookup resolved after unmount', async () => {
+      let resolveGroups!: (value: unknown) => void
+      getAvailableGroups.mockImplementationOnce(() => new Promise(resolve => { resolveGroups = resolve }))
+      const wrapper = await mountView()
+      wrapper.unmount()
+      resolveGroups([])
+      await flushPromises()
+      expect(showWarning).not.toHaveBeenCalled()
+      expect(createKey).not.toHaveBeenCalled()
     })
   })
 })

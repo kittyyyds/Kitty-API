@@ -950,7 +950,7 @@ func (s *OpenAIGatewayService) handleErrorResponseWithPolicyChecked(
 		reqModel, _, _ = extractOpenAIRequestMetaFromBody(requestBody)
 		reqModel = canonicalOpenAIAccountSchedulingModel(account, reqModel)
 	}
-	shouldDisable := s.handleOpenAIAccountUpstreamError(ctx, account, resp.StatusCode, resp.Header, body, reqModel)
+	shouldDisable := s.handleOpenAIHTTPAccountUpstreamError(ctx, account, resp, body, reqModel)
 	kind := "http_error"
 	if shouldDisable {
 		kind = "failover"
@@ -1185,8 +1185,8 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 	if len(requestedModel) > 0 {
 		modelForCooldown = requestedModel[0]
 	}
-	shouldDisable := s.handleOpenAIAccountUpstreamError(
-		c.Request.Context(), account, resp.StatusCode, resp.Header, body, modelForCooldown,
+	shouldDisable := s.handleOpenAIHTTPAccountUpstreamError(
+		c.Request.Context(), account, resp, body, modelForCooldown,
 	)
 	kind := "http_error"
 	if shouldDisable {

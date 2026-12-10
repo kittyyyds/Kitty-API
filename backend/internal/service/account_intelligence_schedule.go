@@ -19,8 +19,8 @@ const AccountIntelligenceSchedulePrefix = "account_intelligence_schedule:"
 const (
 	defaultIntelligencePauseThreshold  = 4
 	defaultIntelligenceResumeThreshold = 4
-	minIntelligenceThreshold         = 1
-	maxIntelligenceThreshold         = 20
+	minIntelligenceThreshold           = 1
+	maxIntelligenceThreshold           = 20
 )
 
 type AccountIntelligenceSchedule struct {
@@ -45,6 +45,8 @@ type AccountIntelligenceSchedule struct {
 	AutoPausedByIntelligence bool       `json:"auto_paused_by_intelligence,omitempty"`
 	AutoPausedAt             *time.Time `json:"auto_paused_at,omitempty"`
 	AutoResumedAt            *time.Time `json:"auto_resumed_at,omitempty"`
+	LeaseID                  string     `json:"lease_id,omitempty"`
+	LeaseUntil               *time.Time `json:"lease_until,omitempty"`
 }
 
 type AccountIntelligenceScheduleRepository interface {
@@ -54,8 +56,16 @@ type AccountIntelligenceScheduleRepository interface {
 	IntelligenceSchedulesByAccountIDs(context.Context, []int64) ([]AccountIntelligenceSchedule, error)
 	IntelligenceSchedulePatchState(context.Context, int64, int64, map[string]any) (bool, error)
 	IntelligenceScheduleClaim(context.Context, *AccountIntelligenceSchedule, time.Time, time.Time) (bool, error)
+	IntelligenceScheduleClaimNow(context.Context, *AccountIntelligenceSchedule, time.Time) (bool, error)
+	IntelligenceScheduleRelease(context.Context, *AccountIntelligenceSchedule, string, bool) error
 	IntelligenceScheduleError(context.Context, *AccountIntelligenceSchedule, time.Time, string) error
 	IntelligencePruneScheduled(context.Context, int64, int) error
+}
+
+// Scheduled completion must be atomic with the circuit and routing change.
+type AccountIntelligenceAtomicRepository interface {
+	IntelligenceFinishScheduled(context.Context, *AccountIntelligenceTest) error
+	IntelligenceClearAutoPause(context.Context, int64) error
 }
 
 func intelligenceScheduleError(message string) error {
@@ -230,55 +240,9 @@ func (s *AccountTestService) SaveIntelligenceScheduleWithOptions(ctx context.Con
 		return nil, err
 	}
 	revision := plan.Revision
-	plan.AccountID = id
-	plan.Revision++
+	plan.AccountID, plan.Revision = id, revision+1
 	plan.LastError = ""
-	if existing != nil {
-		plan.LastAttemptAt = existing.LastAttemptAt
-		plan.AutoResumedAt = existing.AutoResumedAt
-	} else {
-		plan.LastAttemptAt = nil
-		plan.AutoResumedAt = nil
-	}
-	var configChanged bool
-	if plan.Kind == "candy" && existing != nil && existing.Kind == "candy" {
-		configChanged = existing.Model != plan.Model || existing.ReasoningEffort != plan.ReasoningEffort
-	} else {
-		configChanged = existing == nil ||
-			existing.Kind != plan.Kind ||
-			existing.Model != plan.Model ||
-			existing.ReasoningEffort != plan.ReasoningEffort ||
-			existing.Prompt != plan.Prompt
-	}
-	if !plan.AutoPauseEnabled {
-		plan.ConsecutiveIncorrect = 0
-		plan.ConsecutiveCorrect = 0
-		plan.AutoPausedByIntelligence = false
-		plan.AutoPausedAt = nil
-	} else if existing != nil {
-		if existing.AutoPausedByIntelligence && a.Schedulable {
-			// 管理员已手动恢复调度时，自动清除熔断标记与连续计数。
-			plan.AutoPausedByIntelligence = false
-			plan.AutoPausedAt = nil
-			plan.ConsecutiveIncorrect = 0
-			plan.ConsecutiveCorrect = 0
-		} else {
-			plan.AutoPausedByIntelligence = existing.AutoPausedByIntelligence
-			plan.AutoPausedAt = existing.AutoPausedAt
-			if configChanged {
-				plan.ConsecutiveIncorrect = 0
-				plan.ConsecutiveCorrect = 0
-			} else {
-				plan.ConsecutiveIncorrect = existing.ConsecutiveIncorrect
-				plan.ConsecutiveCorrect = existing.ConsecutiveCorrect
-			}
-		}
-	} else {
-		plan.ConsecutiveIncorrect = 0
-		plan.ConsecutiveCorrect = 0
-		plan.AutoPausedByIntelligence = false
-		plan.AutoPausedAt = nil
-	}
+	PreserveIntelligenceRuntime(&plan, existing, a)
 	saved, err := r.IntelligenceScheduleSave(ctx, &plan, revision)
 	if err != nil {
 		return nil, err
@@ -308,153 +272,56 @@ func (s *AccountTestService) triggerImmediateScheduledIntelligence(plan AccountI
 	default:
 		return false
 	}
-	attemptAt := time.Now()
-	_, _ = repo.IntelligenceSchedulePatchState(context.Background(), plan.AccountID, plan.Revision, map[string]any{
-		"last_attempt_at": attemptAt,
-		"last_error":      "",
-	})
-	go func(p AccountIntelligenceSchedule, attempt time.Time) {
+	parent, finish := context.Background(), func() {}
+	if s.intelligenceScheduler != nil {
+		var e error
+		parent, finish, e = s.intelligenceScheduler.beginRunContext(context.Background())
+		if e != nil {
+			<-accountIntelligenceSlots
+			return false
+		}
+	}
+	claimCtx, claimCancel := context.WithTimeout(parent, scheduledTestPersistenceTimeout)
+	claimed, err := repo.IntelligenceScheduleClaimNow(claimCtx, &plan, time.Now())
+	claimCancel()
+	if err != nil || !claimed {
+		finish()
+		<-accountIntelligenceSlots
+		return false
+	}
+	go func(p AccountIntelligenceSchedule) {
+		defer finish()
 		defer func() { <-accountIntelligenceSlots }()
-		testCtx, cancel := context.WithTimeout(context.Background(), accountIntelligenceTimeout)
+		testCtx, cancel := context.WithTimeout(parent, accountIntelligenceTimeout)
 		defer cancel()
 		testCtx = context.WithValue(testCtx, accountIntelligenceObservationKey{}, true)
 		testCtx = withAccountTestMaxOutputTokens(testCtx, 8192)
-		in := AccountIntelligenceInput{
-			RequestID:       uuid.NewString(),
-			Kind:            p.Kind,
-			Model:           p.Model,
-			ReasoningEffort: p.ReasoningEffort,
-			Prompt:          p.Prompt,
+		item, runErr := s.runScheduledAccountIntelligence(testCtx, p.AccountID, AccountIntelligenceInput{RequestID: p.LeaseID, Kind: p.Kind, Model: p.Model, ReasoningEffort: p.ReasoningEffort, Prompt: p.Prompt, ScheduleRevision: p.Revision, ScheduleLeaseID: p.LeaseID})
+		persist, done := context.WithTimeout(context.Background(), scheduledTestPersistenceTimeout)
+		defer done()
+		if item == nil {
+			message := ""
+			if runErr != nil {
+				message = truncateIntelligenceText(runErr.Error(), 1000)
+			}
+			if err := repo.IntelligenceScheduleRelease(persist, &p, message, errors.Is(runErr, ErrAccountIntelligenceBusy)); err != nil {
+				log.Printf("[Intelligence] release failed account=%d: %v", p.AccountID, err)
+			}
 		}
-		item, runErr := s.runScheduledAccountIntelligence(testCtx, p.AccountID, in)
-		message := ""
 		if runErr != nil {
-			message = truncateIntelligenceText(runErr.Error(), 1000)
+			log.Printf("[Intelligence] scheduled run failed account=%d: %v", p.AccountID, runErr)
 		}
-		persist, pCancel := context.WithTimeout(context.Background(), scheduledTestPersistenceTimeout)
-		defer pCancel()
-		_ = repo.IntelligenceScheduleError(persist, &p, attempt, message)
-		if item != nil {
-			s.evaluateIntelligenceAutoPause(persist, p.AccountID, p.Revision, item)
-		}
-		if current, e := repo.IntelligenceScheduleGet(persist, p.AccountID); e == nil && current != nil && current.Revision == p.Revision {
-			_ = repo.IntelligencePruneScheduled(persist, p.AccountID, current.MaxResults)
-		}
-	}(plan, attemptAt)
+		_ = repo.IntelligencePruneScheduled(persist, p.AccountID, p.MaxResults)
+	}(plan)
 	return true
 }
 
 func (s *AccountTestService) ClearIntelligenceAutoPause(ctx context.Context, accountID int64) {
-	if s == nil || s.accountRepo == nil || accountID <= 0 {
-		return
-	}
-	repo, err := s.intelligenceScheduleRepo()
-	if err != nil {
-		return
-	}
-	s.intelligenceAutoPauseMu.Lock()
-	defer s.intelligenceAutoPauseMu.Unlock()
-	plan, err := repo.IntelligenceScheduleGet(ctx, accountID)
-	if err != nil || plan == nil {
-		return
-	}
-	if !plan.AutoPausedByIntelligence && plan.ConsecutiveIncorrect == 0 && plan.ConsecutiveCorrect == 0 {
-		return
-	}
-	_, _ = repo.IntelligenceSchedulePatchState(ctx, accountID, plan.Revision, map[string]any{
-		"auto_paused_by_intelligence": false,
-		"auto_paused_at":              nil,
-		"consecutive_incorrect":       0,
-		"consecutive_correct":         0,
-	})
-}
-
-func (s *AccountTestService) evaluateIntelligenceAutoPause(ctx context.Context, accountID int64, expectedRevision int64, item *AccountIntelligenceTest) {
-	if s == nil || s.accountRepo == nil || item == nil || accountID <= 0 {
-		return
-	}
-	// 请求异常、运行中、自定义非评分题既不累加失败，也不打断连续计数。
-	if item.Kind != "candy" || (item.Status != "correct" && item.Status != "incorrect") {
-		return
-	}
-	repo, err := s.intelligenceScheduleRepo()
-	if err != nil {
-		return
-	}
-	s.intelligenceAutoPauseMu.Lock()
-	defer s.intelligenceAutoPauseMu.Unlock()
-
-	plan, err := repo.IntelligenceScheduleGet(ctx, accountID)
-	if err != nil || plan == nil {
-		return
-	}
-	if expectedRevision > 0 && plan.Revision != expectedRevision {
-		return
-	}
-	if !plan.Enabled || !plan.AutoPauseEnabled || plan.Kind != "candy" {
-		return
-	}
-	if plan.Model != item.Model || plan.ReasoningEffort != item.ReasoningEffort {
-		return
-	}
-	account, err := s.accountRepo.GetByID(ctx, accountID)
-	if err != nil || account == nil {
-		return
-	}
-	normalizeIntelligenceScheduleThresholds(plan)
-	now := time.Now()
-
-	// 管理员已手动恢复调度时，清除自动熔断状态再按当前结果重新计数。
-	if plan.AutoPausedByIntelligence && account.Schedulable {
-		plan.AutoPausedByIntelligence = false
-		plan.AutoPausedAt = nil
-		plan.ConsecutiveIncorrect = 0
-		plan.ConsecutiveCorrect = 0
-	}
-
-	if item.Status == "incorrect" {
-		plan.ConsecutiveIncorrect++
-		plan.ConsecutiveCorrect = 0
-		if !plan.AutoPausedByIntelligence && account.Schedulable && plan.ConsecutiveIncorrect >= plan.PauseThreshold {
-			if err := s.accountRepo.SetSchedulable(ctx, accountID, false); err != nil {
-				log.Printf("[IntelligenceAutoPause] failed to pause account %d after %d consecutive mismatches: %v", accountID, plan.ConsecutiveIncorrect, err)
-			} else {
-				plan.AutoPausedByIntelligence = true
-				plan.AutoPausedAt = &now
-				log.Printf("[IntelligenceAutoPause] paused scheduling for account %d (model=%s, consecutive_incorrect=%d/%d)", accountID, item.Model, plan.ConsecutiveIncorrect, plan.PauseThreshold)
-			}
-		}
-	} else if item.Status == "correct" {
-		plan.ConsecutiveIncorrect = 0
-		if plan.AutoPausedByIntelligence {
-			plan.ConsecutiveCorrect++
-			canResume := !account.Schedulable &&
-				account.IsActive() &&
-				!(account.AutoPauseOnExpired && account.ExpiresAt != nil && !now.Before(*account.ExpiresAt))
-			if canResume && plan.ConsecutiveCorrect >= plan.ResumeThreshold {
-				if err := s.accountRepo.SetSchedulable(ctx, accountID, true); err != nil {
-					log.Printf("[IntelligenceAutoPause] failed to resume account %d after %d consecutive matches: %v", accountID, plan.ConsecutiveCorrect, err)
-				} else {
-					plan.AutoPausedByIntelligence = false
-					plan.AutoPausedAt = nil
-					plan.AutoResumedAt = &now
-					plan.ConsecutiveCorrect = 0
-					log.Printf("[IntelligenceAutoPause] resumed scheduling for account %d (model=%s, threshold=%d)", accountID, item.Model, plan.ResumeThreshold)
-				}
-			}
-		} else {
-			plan.ConsecutiveCorrect = 0
+	if repo, ok := s.accountRepo.(AccountIntelligenceAtomicRepository); ok {
+		if err := repo.IntelligenceClearAutoPause(ctx, accountID); err != nil {
+			log.Printf("[Intelligence] clear ownership failed account=%d: %v", accountID, err)
 		}
 	}
-
-	patch := map[string]any{
-		"consecutive_incorrect":       plan.ConsecutiveIncorrect,
-		"consecutive_correct":         plan.ConsecutiveCorrect,
-		"auto_paused_by_intelligence": plan.AutoPausedByIntelligence,
-		"auto_paused_at":              plan.AutoPausedAt,
-		"auto_resumed_at":             plan.AutoResumedAt,
-	}
-	_, _ = repo.IntelligenceSchedulePatchState(ctx, accountID, plan.Revision, patch)
 }
 
 // Called only by the managed background owner's minute sweep. Its lifecycle
@@ -522,8 +389,8 @@ func (s *KittyIntelligenceScheduler) runAccountIntelligenceSchedules(ctx context
 			testCtx = context.WithValue(testCtx, accountIntelligenceObservationKey{}, true)
 			testCtx = withAccountTestMaxOutputTokens(testCtx, 8192)
 			// Deterministic for this claimed occurrence, even across process restarts.
-			request := uuid.NewSHA1(uuid.NameSpaceOID, []byte(fmt.Sprintf("intelligence:%d:%d:%s", p.AccountID, p.Revision, p.NextRunAt.UTC().Format(time.RFC3339Nano)))).String()
-			in := AccountIntelligenceInput{RequestID: request, Kind: p.Kind, Model: p.Model, ReasoningEffort: p.ReasoningEffort, Prompt: p.Prompt}
+			request := p.LeaseID
+			in := AccountIntelligenceInput{RequestID: request, Kind: p.Kind, Model: p.Model, ReasoningEffort: p.ReasoningEffort, Prompt: p.Prompt, ScheduleRevision: p.Revision, ScheduleLeaseID: p.LeaseID}
 			item, err := s.accountTestSvc.runScheduledAccountIntelligence(testCtx, p.AccountID, in)
 			message := ""
 			if err != nil {
@@ -531,9 +398,13 @@ func (s *KittyIntelligenceScheduler) runAccountIntelligenceSchedules(ctx context
 			}
 			persist, cancel := context.WithTimeout(context.Background(), scheduledTestPersistenceTimeout)
 			defer cancel()
-			_ = repo.IntelligenceScheduleError(persist, &p, now, message)
-			if item != nil {
-				s.accountTestSvc.evaluateIntelligenceAutoPause(persist, p.AccountID, p.Revision, item)
+			if item == nil {
+				if e := repo.IntelligenceScheduleRelease(persist, &p, message, errors.Is(err, ErrAccountIntelligenceBusy)); e != nil {
+					log.Printf("[Intelligence] release failed account=%d: %v", p.AccountID, e)
+				}
+			}
+			if err != nil {
+				log.Printf("[Intelligence] scheduled run failed account=%d: %v", p.AccountID, err)
 			}
 			if current, e := repo.IntelligenceScheduleGet(persist, p.AccountID); e == nil && current != nil && current.Revision == p.Revision {
 				_ = repo.IntelligencePruneScheduled(persist, p.AccountID, current.MaxResults)
@@ -543,6 +414,19 @@ func (s *KittyIntelligenceScheduler) runAccountIntelligenceSchedules(ctx context
 }
 
 func (s *AccountTestService) runScheduledAccountIntelligence(ctx context.Context, id int64, in AccountIntelligenceInput) (*AccountIntelligenceTest, error) {
+	if in.ScheduleLeaseID != "" {
+		repo, e := s.intelligenceScheduleRepo()
+		if e != nil {
+			return nil, e
+		}
+		plan, e := repo.IntelligenceScheduleGet(ctx, id)
+		if e != nil {
+			return nil, e
+		}
+		if plan == nil || !plan.Enabled || plan.Revision != in.ScheduleRevision || plan.LeaseID != in.ScheduleLeaseID {
+			return nil, context.Canceled
+		}
+	}
 	if err := validateAccountIntelligence(&in); err != nil {
 		return nil, err
 	}
@@ -577,7 +461,9 @@ func (s *AccountTestService) runScheduledAccountIntelligence(ctx context.Context
 		result, e := s.RunTestBackgroundWithPromptAndReasoning(ctx, id, in.Model, in.Prompt, in.ReasoningEffort)
 		finishAccountIntelligenceResult(item, result, e)
 	}()
-	s.finishAccountIntelligence(repo, item)
+	if err := s.finishAccountIntelligence(repo, item); err != nil {
+		return item, err
+	}
 	if item.Status == "error" {
 		return item, errors.New(item.Error)
 	}

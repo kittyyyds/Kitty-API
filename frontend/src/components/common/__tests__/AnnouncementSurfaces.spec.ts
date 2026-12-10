@@ -8,7 +8,7 @@ import AnnouncementContent from '../AnnouncementContent.vue'
 const state = reactive({ announcements: ref<any[]>([]), loading:ref(false), unreadCount:ref(0), currentPopup:ref(null as any), markAsRead:vi.fn(), markAllAsRead:vi.fn(), dismissPopup:vi.fn() })
 vi.mock('@/stores/announcements', () => ({ useAnnouncementStore: () => state }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError:vi.fn(), showSuccess:vi.fn() }) }))
-vi.mock('vue-i18n', async () => ({ ...await vi.importActual<typeof import('vue-i18n')>('vue-i18n'), useI18n: () => ({ t:(key:string) => key }) }))
+vi.mock('vue-i18n', async () => ({ ...await vi.importActual<typeof import('vue-i18n')>('vue-i18n'), useI18n: () => ({ t:(key:string) => key, locale: { value: 'zh' } }) }))
 vi.mock('@/utils/format', () => ({ formatRelativeTime:(value:string) => value, formatRelativeWithDateTime:(value:string) => value }))
 const announcement = { id:1, title:'站点公告', content:'**通知**<script>alert(1)</script><img src=x onerror="alert(2)">', created_at:'2026-11-27T02:00:00Z', read_at:null }
 const wrappers: ReturnType<typeof mount>[] = []
@@ -28,16 +28,19 @@ describe('shared announcement surfaces', () => {
     expect(wrapper.findAllComponents({name:'BaseDialog'}).map(w=>w.props('show'))).toEqual([true,false])
     expect(document.body.classList.contains('modal-open')).toBe(true)
   })
-  it('renders preview and automatic popup through the same content component', async () => {
+  it('renders preview and automatic popup in the same reader with separate close actions', async () => {
     const wrapper=mount(AnnouncementPopup,{props:{preview:true,announcement},attachTo:document.body}); wrappers.push(wrapper)
-    expect(wrapper.findComponent(AnnouncementContent).exists()).toBe(true)
-    expect(document.querySelector('.announcement-detail-dialog')).not.toBeNull()
-    await wrapper.findComponent({name:'BaseDialog'}).vm.$emit('close')
+    expect(document.querySelector('.announcement-reader .markdown-body strong')?.textContent).toBe('通知')
+    expect(document.querySelector('.announcement-reader .markdown-body script')).toBeNull()
+    expect(document.querySelector('.announcement-reader .markdown-body img')?.hasAttribute('onerror')).toBe(false)
+    const close = document.querySelector<HTMLButtonElement>('[data-testid="announcement-popup-close"]')!
+    close.click()
     expect(wrapper.emitted('close')).toHaveLength(1)
     expect(state.dismissPopup).not.toHaveBeenCalled()
     state.currentPopup=announcement
     await wrapper.setProps({preview:false})
-    wrapper.findComponent({name:'BaseDialog'}).vm.$emit('close')
+    expect(document.querySelector('[data-testid="announcement-popup-close"]')).toBe(close)
+    close.click()
     expect(state.dismissPopup).toHaveBeenCalledTimes(1)
   })
   it('sanitizes announcement HTML in the shared renderer', () => {

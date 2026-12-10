@@ -17,8 +17,8 @@
       <div v-for="index in 6" :key="index" class="h-72 animate-pulse rounded-3xl bg-gray-100 dark:bg-dark-800" />
     </div>
     <div v-else-if="!visibleItems.length" class="card py-16 text-center text-sm text-gray-500 dark:text-gray-400">{{ t('channelMonitorV2.empty.title') }}</div>
-    <div v-else class="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" data-testid="monitor-card-grid">
-        <article v-for="row in visibleItems" :key="`${row.platform}-${row.group_id}`" class="studio-monitor-card studio-monitor-group-card min-w-0 rounded-3xl border border-gray-200/80 bg-white/80 p-5 shadow-sm dark:border-dark-700/70 dark:bg-dark-800/80" data-testid="monitor-group-card">
+    <div v-else class="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" data-testid="monitor-card-grid">
+        <article v-for="row in visibleItems" :key="`${row.platform}-${row.group_id}`" class="studio-monitor-card studio-monitor-group-card min-w-0 rounded-3xl border border-gray-200/80 bg-white/80 p-5 shadow-sm dark:border-dark-700/70 dark:bg-dark-800/80" style="display:flex;flex-direction:column;height:100%;min-width:0" data-testid="monitor-group-card">
           <header class="relative flex items-start gap-3">
             <span class="studio-provider-mark grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary-50 text-primary-600 dark:bg-primary-900/20 dark:text-primary-300"><ProviderIcon :provider="row.platform" :size="23" /></span>
             <div class="min-w-0 flex-1">
@@ -34,35 +34,12 @@
                 <span v-if="row.group_rate_multiplier != null" class="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-gray-500 dark:bg-dark-700 dark:text-gray-400">{{ t('channelMonitorV2.cards.groupRate', { value: row.group_rate_multiplier.toFixed(2) }) }}</span>
               </div>
             </div>
-            <span class="shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold" :class="healthBadge[row.health.overall]" :title="t('channelMonitorV2.cards.healthExplanation', { availability: formatMonitorPercent(1 - row.metrics.error_rate) })">{{ t(`channelMonitorV2.cards.health.${row.health.overall}`) }}</span>
+            <span class="shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold" :class="healthBadge[monitorRecentState(row, now)]" :title="monitorRecentTitle(row, now, locale)" data-testid="monitor-recent-status">{{ monitorRecentLabel(row, now, locale) }}</span>
           </header>
 
-          <dl class="studio-monitor-card__metrics mt-5 grid grid-cols-3 gap-2">
-            <div v-for="metric in metrics(row)" :key="metric.name" class="min-w-0 rounded-2xl border border-gray-100 bg-gray-50/70 px-2.5 py-3 dark:border-dark-700/60 dark:bg-dark-900/40">
-              <dt class="truncate text-[10px] tracking-wide text-gray-500 dark:text-gray-400" :title="metric.title || metric.name">{{ metric.name }}</dt>
-              <dd class="mt-1.5 font-mono text-base font-semibold tabular-nums" :class="metric.color">{{ metric.value }}</dd>
-            </div>
-          </dl>
-          <div class="studio-monitor-card__availability"><span>可用率 · {{ availabilityByGroup ? '7 天' : filter?.range || '当前周期' }}</span><strong>{{ cardAvailability(row) }}</strong></div>
-          <div class="mt-4 border-t border-gray-100 pt-3 dark:border-dark-700/70">
-            <div class="mb-2 flex justify-between text-[10px] text-gray-500 dark:text-gray-400">
-              <span>{{ timelineCaption(row) }}</span><span>{{ t('channelMonitorV2.cards.refreshIn', { seconds: countdown }) }}</span>
-            </div>
-            <p v-if="!timelineBars(row).length" class="text-[10px] text-gray-400" data-testid="card-timeline-empty">{{ t('channelMonitorV2.cards.noSamples') }}</p>
-            <template v-else>
-              <div class="flex h-5 items-end gap-1" :aria-label="t('channelMonitorV2.cards.trafficHistory')">
-                <button v-for="(bar, index) in timelineBars(row)" :key="`${bar.start}-${index}`" type="button"
-                  class="min-w-0 flex-1 cursor-help rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400"
-                  :class="healthBar[bar.state]" :aria-label="trafficLabel(row, bar)" :aria-describedby="isTrafficDetail(row, bar) ? tooltipId : undefined"
-                  data-testid="traffic-history-bar" @mouseenter="openDetail($event, { kind: 'traffic', row, bar })"
-                  @focus="openDetail($event, { kind: 'traffic', row, bar })" @click="openDetail($event, { kind: 'traffic', row, bar })"
-                  @mouseleave="scheduleClose" @blur="scheduleClose" />
-              </div>
-              <div class="mt-1 flex justify-between font-mono text-[9px] tracking-widest text-gray-400"><span>PAST</span><span>NOW</span></div>
-            </template>
-          </div>
+          <MonitorReferenceBody :row="row" :coverage="coverage" @open-models="openModels" @create-key="createKey" />
 
-          <section class="mt-4 border-t border-gray-100 pt-3 dark:border-dark-700/70" data-testid="candy-history">
+          <section class="mt-4 border-t border-gray-100 pt-3 dark:border-dark-700/70" style="min-height:108px;flex:1 1 auto" data-testid="candy-history">
             <template v-if="candyHistories(row).length">
               <h4 class="text-xs font-medium text-gray-700 dark:text-gray-200">{{ t('channelMonitorV2.candy.title') }}</h4>
               <div v-for="(history, historyIndex) in candyHistories(row)" :key="`${history.model}-${history.reasoning_effort}-${historyIndex}`" class="mt-2" data-testid="candy-model-history">
@@ -95,7 +72,7 @@
           </section>
         </article>
     </div>
-    <MonitorModelDetails v-if="filter" :group="modelGroup" :filter="filter" :admin="admin" :show-throughput="showThroughput" :refresh-key="items" @close="modelGroup = null" />
+    <MonitorModelDetails v-if="filter" :group="modelGroup" :filter="modelFilter" :admin="admin" :show-throughput="showThroughput" :refresh-key="items" @close="modelGroup = null" />
     <Teleport to="body">
       <div v-if="detail" :id="tooltipId" ref="tooltipElement" role="tooltip" tabindex="0"
         class="monitor-card-tooltip fixed z-[100] w-max max-w-[calc(100vw-24px)] rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs leading-relaxed text-gray-800 shadow-xl dark:border-gray-400 dark:bg-dark-900 dark:text-gray-100"
@@ -105,12 +82,7 @@
           :class="placement.below ? '-top-1.5 border-l border-t' : '-bottom-1.5 border-b border-r'" :style="{ left: placement.arrowLeft + 'px' }" />
         <div class="max-h-[min(18rem,calc(100vh-48px))] max-w-lg overflow-y-auto overscroll-contain break-words" data-testid="monitor-card-tooltip-content">
           <p class="font-semibold">{{ detail.row.group_name || '#' + detail.row.group_id }}</p>
-          <template v-if="detail.kind === 'traffic'">
-            <p class="text-gray-500 dark:text-gray-400">{{ dateTime(detail.bar.start) }} - {{ dateTime(detail.bar.end) }} · {{ t('channelMonitorV2.cards.health.' + detail.bar.state) }}</p>
-            <p class="mt-1 text-gray-500 dark:text-gray-400">{{ t('channelMonitorV2.cards.bucketDetails') }}</p>
-            <p v-for="bucket in detail.bar.buckets" :key="bucket.bucket_start" class="mt-1" data-testid="monitor-card-tooltip-sample">{{ trafficSample(bucket) }}</p>
-          </template>
-          <p v-else class="mt-1 whitespace-pre-wrap">{{ candyTooltip(detail.result, detail.model, detail.effort) }}</p>
+          <p class="mt-1 whitespace-pre-wrap">{{ candyTooltip(detail.result, detail.model, detail.effort) }}</p>
         </div>
       </div>
     </Teleport>
@@ -120,28 +92,35 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { MonitorCandyResult, MonitorCoverage, MonitorMatrixBucket, MonitorMatrixRow, MonitorFilter } from '@/api/channelMonitorV2'
+import type { MonitorCandyResult, MonitorCoverage, MonitorMatrixRow, MonitorFilter } from '@/api/channelMonitorV2'
 import MonitorModelDetails from './MonitorModelDetails.vue'
-import { monitorGroupKey } from './monitorSummary'
+import MonitorReferenceBody from './MonitorReferenceBody.vue'
+import { monitorRecentLabel, monitorRecentState, monitorRecentTitle } from './monitorRecentStatus'
+import { monitorCreateKeyHref } from './monitorReferenceCard'
 import ProviderIcon from '@/components/user/monitor/ProviderIcon.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
-import { formatMonitorMs, formatMonitorPercent } from './monitorFormat'
-import { candyDisplayState, candyHistoryLimit, candyHistorySlots, hasMonitorSamples, MONITOR_CARD_SLOT_COUNT, monitorCandyHistories, monitorCardTimeline } from './monitorCards'
+import { formatMonitorMs } from './monitorFormat'
+import { candyDisplayState, candyHistoryLimit, candyHistorySlots, monitorCandyHistories } from './monitorCards'
 
 const props = defineProps<{ items: MonitorMatrixRow[]; coverage?: MonitorCoverage; countdown: number; loading: boolean; now: number; platformOrder?: string[]; filter?: MonitorFilter; admin?: boolean; showThroughput?: boolean; availabilityByGroup?: Record<string,number|null> }>()
 const { t, locale } = useI18n()
 const modelGroup = shallowRef<MonitorMatrixRow | null>(null)
+const modelFilter = computed<MonitorFilter>(() => ({
+  ...(props.filter || { platforms: [], groupIds: [], models: [] }), range: '24h',
+}))
 function openModels(row: MonitorMatrixRow) {
   closeDetail()
   modelGroup.value = row
+}
+function createKey(row: MonitorMatrixRow) {
+  window.location.assign(monitorCreateKeyHref(row.group_id))
 }
 watch(() => props.items, (items) => {
   const selected = modelGroup.value
   if (selected) modelGroup.value = items.find(row => row.platform === selected.platform && row.group_id === selected.group_id) || null
 })
-type TrafficBar = ReturnType<typeof monitorCardTimeline>[number]
-type CardDetail = { kind: 'traffic'; row: MonitorMatrixRow; bar: TrafficBar } | { kind: 'candy'; row: MonitorMatrixRow; result: MonitorCandyResult; model: string; effort: string }
+type CardDetail = { kind: 'candy'; row: MonitorMatrixRow; result: MonitorCandyResult; model: string; effort: string }
 const tooltipId = useId()
 const detail = shallowRef<CardDetail | null>(null)
 const anchor = shallowRef<HTMLElement | null>(null)
@@ -193,17 +172,8 @@ function onViewportChange(event: Event) {
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') closeDetail()
 }
-function isTrafficDetail(row: MonitorMatrixRow, bar: TrafficBar) {
-  return detail.value?.kind === 'traffic' && detail.value.row === row && detail.value.bar.start === bar.start
-}
 function isCandyDetail(row: MonitorMatrixRow, result: MonitorCandyResult, model: string, effort: string) {
   return detail.value?.kind === 'candy' && detail.value.row === row && detail.value.model === model && detail.value.effort === effort && detail.value.result.checked_at === result.checked_at
-}
-function timelineBars(row: MonitorMatrixRow) {
-  return monitorCardTimeline(row, props.coverage)
-}
-function timelineCaption(row: MonitorMatrixRow) {
-  return t('channelMonitorV2.cards.sampledWindows', { count: timelineBars(row).length, limit: MONITOR_CARD_SLOT_COUNT })
 }
 function candyHistories(row: MonitorMatrixRow) {
   return monitorCandyHistories(row)
@@ -262,35 +232,11 @@ watch(selectedPlatform, () => {
   closeDetail()
   modelGroup.value = null
 })
-function cardAvailability(row: MonitorMatrixRow) {
-  const value = props.availabilityByGroup ? props.availabilityByGroup[monitorGroupKey(row)] : hasMonitorSamples(row.metrics) ? (1-row.metrics.error_rate)*100 : null
-  return value == null || !Number.isFinite(value) ? '—' : value.toFixed(2)+'%'
-}
 const healthBadge = { healthy: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300', warning: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300', critical: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300', unknown: 'bg-gray-100 text-gray-500 dark:bg-dark-700 dark:text-gray-400' }
-// Every bar is a sampled bucket and colour carries its state. Only a bucket the
-// server could not score is short, so a critical one cannot look empty.
-const healthBar = { healthy: 'h-5 bg-emerald-400', warning: 'h-5 bg-emerald-200', critical: 'h-5 bg-amber-400', unknown: 'h-1 bg-gray-300 dark:bg-dark-600' }
 const candyColor = { correct: 'bg-emerald-400', incorrect: 'bg-amber-400', error: 'bg-red-400', unknown: 'bg-gray-400', stale: 'bg-gray-400' }
 const time = (value: number | string) => new Date(value).toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit', hour12: false })
-function metrics(row: MonitorMatrixRow) {
-  const sampled = hasMonitorSamples(row.metrics)
-  return [
-    { name: t('channelMonitorV2.cards.cache'), value: sampled ? formatMonitorPercent(row.metrics.cache_rate) : '—', color: 'text-gray-800 dark:text-gray-100' },
-    { name: t('channelMonitorV2.cards.availability'), value: sampled ? formatMonitorPercent(1 - row.metrics.error_rate) : '—', color: sampled && row.health.error_rate === 'healthy' ? 'text-emerald-600 dark:text-emerald-300' : 'text-gray-800 dark:text-gray-100' },
-    { name: t('channelMonitorV2.cards.ttft'), title: t('channelMonitorV2.metrics.ttftP50'), value: formatMonitorMs(row.metrics.ttft.p50_ms), color: 'text-gray-800 dark:text-gray-100' }
-  ]
-}
 function dateTime(value: number | string) {
   return new Date(value).toLocaleString(locale.value, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
-}
-function trafficLabel(row: MonitorMatrixRow, bar: TrafficBar) {
-  return (row.group_name || '#' + row.group_id) + ' · ' + dateTime(bar.start) + ' - ' + dateTime(bar.end) + ' · ' + t('channelMonitorV2.cards.health.' + bar.state)
-}
-function trafficSample(bucket: MonitorMatrixBucket) {
-  return t('channelMonitorV2.cards.sampleDetails', {
-    time: dateTime(bucket.bucket_start), availability: formatMonitorPercent(1 - bucket.metrics.error_rate),
-    cache: formatMonitorPercent(bucket.metrics.cache_rate), ttft: formatMonitorMs(bucket.metrics.ttft.p50_ms),
-  })
 }
 function candyTooltip(result: MonitorCandyResult, model?: string, effort?: string) {
   const label = [model, effort].filter(Boolean).join(' · ')

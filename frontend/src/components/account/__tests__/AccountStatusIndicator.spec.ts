@@ -51,6 +51,30 @@ function makeAccount(overrides: Partial<Account>): Account {
 }
 
 describe('AccountStatusIndicator', () => {
+  it.each(['oauth', 'setup-token'] as const)('shows inactive OpenAI %s ahead of stale cooldowns', (type) => {
+    const wrapper = mount(AccountStatusIndicator, { props: { account: makeAccount({
+      platform: 'openai', type, status: 'inactive', schedulable: false,
+      rate_limit_reset_at: '2099-01-01T00:00:00Z', overload_until: '2099-01-01T00:00:00Z',
+      temp_unschedulable_until: '2099-01-01T00:00:00Z',
+      extra: { model_rate_limits: { 'gpt-6.2-sol': { rate_limit_reset_at: '2099-01-01T00:00:00Z' } } },
+    }) } })
+    expect(wrapper.get('.badge-gray').text()).toBe('admin.accounts.status.inactive')
+    expect(wrapper.text()).not.toContain('admin.accounts.status.rateLimited')
+    expect(wrapper.text()).not.toContain('admin.accounts.status.overloaded')
+    expect(wrapper.text()).not.toContain('admin.accounts.status.tempUnschedulable')
+    expect(wrapper.text()).not.toContain('429')
+    wrapper.unmount()
+  })
+
+  it('preserves cooldown display for an active OpenAI account', () => {
+    const wrapper = mount(AccountStatusIndicator, { props: { account: makeAccount({
+      platform: 'openai', status: 'active', rate_limit_reset_at: '2099-01-01T00:00:00Z',
+    }) } })
+    expect(wrapper.text()).toContain('admin.accounts.status.rateLimited')
+    expect(wrapper.text()).toContain('429')
+    wrapper.unmount()
+  })
+
   it('shows partial model restrictions alongside the active account badge', () => {
     const wrapper = mount(AccountStatusIndicator, { props: { account: makeAccount({
       extra: { active_test_model_states: {

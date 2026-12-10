@@ -30,7 +30,7 @@
         >
           <span>{{ displaySiteName }}</span><sup class="kitty-sidebar-reg">®</sup>
         </router-link>
-        <VersionBadge v-if="showAdminSidebar" :version="siteVersion" />
+        <VersionBadge v-if="showAdminSidebar" :version="siteVersion" release-reminder-only />
         <span v-else class="kitty-sidebar-sub">KITTY STUDIO · RELAY</span>
       </div>
     </div>

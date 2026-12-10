@@ -1,5 +1,6 @@
 import type { HealthState, MonitorMatrixRow } from '@/api/channelMonitorV2'
 import { hasMonitorSamples, monitorCandyHistories } from './monitorCards'
+import { monitorRecentState } from './monitorRecentStatus'
 
 export const monitorGroupKey = (row: Pick<MonitorMatrixRow, 'platform'|'group_id'|'group_name'>) => `${row.platform}:${row.group_id ?? row.group_name ?? ''}`
 export function monitorRowHealth(row: MonitorMatrixRow): HealthState {
@@ -17,8 +18,8 @@ export function monitorRowHealth(row: MonitorMatrixRow): HealthState {
   return !probe ? 'unknown' : probe.verdict === 'correct' ? 'healthy' : probe.verdict === 'incorrect' ? 'warning' : 'critical'
 }
 /** The caller supplies a separate seven-day matrix. Missing rates are not silently treated as 100%. */
-export function summarizeMonitorRows(rows: readonly MonitorMatrixRow[], sevenDayRows: readonly MonitorMatrixRow[] = []) {
-  const states = rows.map(monitorRowHealth)
+export function summarizeMonitorRows(rows: readonly MonitorMatrixRow[], sevenDayRows: readonly MonitorMatrixRow[] = [], now = Date.now()) {
+  const states = rows.map(row => Object.prototype.hasOwnProperty.call(row, 'kitty_recent_status') ? monitorRecentState(row, now) : monitorRowHealth(row))
   const availabilityByGroup: Record<string,number|null> = {}
   for (const row of sevenDayRows) {
     const error = row.metrics.error_rate

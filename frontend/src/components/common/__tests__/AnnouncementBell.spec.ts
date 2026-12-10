@@ -25,10 +25,11 @@ describe('announcement read confirmation', () => {
     await wrapper.get('button').trigger('click')
     await wrapper.get('.announcement-list-item').trigger('click')
     await flushPromises()
+    expect(markRead).not.toHaveBeenCalled()
     const confirm = () => wrapper.findAll('button').find(button => button.text() === 'announcements.markRead')!
     await confirm().trigger('click')
     await flushPromises()
-    expect(markRead).toHaveBeenCalledTimes(2)
+    expect(markRead).toHaveBeenCalledTimes(1)
     expect(showSuccess).not.toHaveBeenCalled()
     expect(showError).toHaveBeenCalled()
     expect(wrapper.find('.markdown-body').exists()).toBe(true)
@@ -38,6 +39,38 @@ describe('announcement read confirmation', () => {
     expect(showSuccess).toHaveBeenCalledWith('announcements.markedAsRead')
     expect(wrapper.find('.markdown-body').exists()).toBe(false)
     expect(useAnnouncementStore().unreadCount).toBe(0)
+  })
+
+  it('blocks duplicate confirmation and ignores completion after an identity reset', async () => {
+    const store = useAnnouncementStore()
+    const notice = { ...store.announcements[0] }
+    let finish!: () => void
+    markRead.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+    const wrapper = mount(AnnouncementBell, { global: { stubs: { Teleport: true, Transition: true, Icon: true } } })
+    const openHistory = () => wrapper.get('.announcement-header-button').trigger('click')
+    const openDetail = () => wrapper.get('.announcement-list-item').trigger('click')
+    const confirm = () => wrapper.findAll('button').find(button => button.text() === 'announcements.markRead')!
+
+    await openHistory()
+    await openDetail()
+    await confirm().trigger('click')
+    expect(confirm().attributes('disabled')).toBeDefined()
+    await confirm().trigger('click')
+    expect(markRead).toHaveBeenCalledTimes(1)
+
+    store.reset()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.findAllComponents({ name: 'BaseDialog' }).map(dialog => dialog.props('show'))).toEqual([false, false])
+
+    store.announcements = [notice]
+    await openHistory()
+    await openDetail()
+    finish()
+    await flushPromises()
+    expect(confirm().attributes('disabled')).toBeUndefined()
+    expect(store.unreadCount).toBe(1)
+    expect(showError).not.toHaveBeenCalled()
+    expect(showSuccess).not.toHaveBeenCalled()
   })
 
   it('filters announcements by category and resets empty category filters', async () => {

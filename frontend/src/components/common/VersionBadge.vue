@@ -1,7 +1,17 @@
 <template>
   <div class="relative">
-    <!-- Admin: Full version badge with dropdown -->
-    <template v-if="isAdmin">
+    <a v-if="isAdmin && releaseReminderOnly" :href="ZUCHENGCHEN_RELEASES_URL" target="_blank" rel="noopener noreferrer"
+      :title="upstreamReminderTitle" :aria-label="upstreamReminderTitle" data-upstream-release-reminder="zuchengchen/sub2api"
+      class="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs transition-colors"
+      :class="upstreamHasUpdate ? 'bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:hover:bg-amber-900/50' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-dark-800 dark:text-dark-400 dark:hover:bg-dark-700'">
+      <span class="font-medium">{{ reminderCurrentVersion ? 'v' + reminderCurrentVersion : '--' }}</span>
+      <span v-if="upstreamHasUpdate" class="relative flex h-2 w-2" aria-hidden="true" data-testid="upstream-release-dot">
+        <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75"></span>
+        <span class="relative inline-flex h-2 w-2 rounded-full bg-amber-500"></span>
+      </span>
+    </a>
+    <!-- Native update and rollback controls retain their existing behavior. -->
+    <template v-else-if="isAdmin">
       <button
         @click="toggleDropdown"
         class="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs transition-colors"
@@ -685,6 +695,7 @@ import {
   type SourceUpdateJob
 } from '@/api/admin/system'
 import { useClipboard } from '@/composables/useClipboard'
+import { useZuchengchenReleaseReminder, ZUCHENGCHEN_RELEASES_URL } from '@/composables/useZuchengchenReleaseReminder'
 import Icon from '@/components/icons/Icon.vue'
 
 const GITHUB_REPO = 'DeanZFC/sub2api-custom'
@@ -692,16 +703,31 @@ const SOURCE_UPDATE_JOB_KEY = 'sub2api-source-update-job'
 // Fork image published by CI; tags carry no "v" prefix.
 const DOCKER_IMAGE = 'ghcr.io/deanzfc/sub2api'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const props = defineProps<{
   version?: string
+  releaseReminderOnly?: boolean
 }>()
 
 const authStore = useAuthStore()
 const appStore = useAppStore()
 
 const isAdmin = computed(() => authStore.isAdmin)
+const { release: upstreamRelease, checking: upstreamChecking, failed: upstreamFailed, hasUpdate: upstreamHasUpdate } =
+  useZuchengchenReleaseReminder(computed(() => isAdmin.value && !!props.releaseReminderOnly))
+const reminderCurrentVersion = computed(() => String(props.version || appStore.currentVersion || '').replace(/^v+/i, ''))
+const upstreamReminderTitle = computed(() => {
+  const zh = String(locale?.value || 'zh').startsWith('zh')
+  const current = (zh ? '本站当前版本：v' : 'Current site: v') + (reminderCurrentVersion.value || '—')
+  const latest = upstreamRelease.value
+    ? (zh ? '作者最新发布：' : 'Latest author release: ') + (upstreamRelease.value.name || upstreamRelease.value.tag_name) : ''
+  const status = upstreamFailed.value ? (zh ? '作者发布检查失败，可点击查看 Releases' : 'Release check failed; open Releases')
+    : upstreamChecking.value && !upstreamRelease.value ? (zh ? '正在检查作者正式发布…' : 'Checking official author releases…')
+    : upstreamHasUpdate.value ? (zh ? '开源底座有新正式发布，点击查看 Releases' : 'New official author release; open Releases')
+    : (zh ? '作者暂无更新的正式发布，点击查看 Releases' : 'No newer official author release; open Releases')
+  return [current, latest, status].filter(Boolean).join('\n')
+})
 
 const dropdownOpen = ref(false)
 const dropdownRef = ref<HTMLElement | null>(null)
@@ -1043,7 +1069,7 @@ function handleClickOutside(event: MouseEvent) {
 }
 
 onMounted(() => {
-  if (isAdmin.value) {
+  if (isAdmin.value && !props.releaseReminderOnly) {
     // Use cached version if available, otherwise fetch
     appStore.fetchVersion(false)
     const pendingJobID = localStorage.getItem(SOURCE_UPDATE_JOB_KEY)
