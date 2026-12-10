@@ -1,7 +1,12 @@
 import type { MonitorMatrixRow, MonitorMetric } from '@/api/channelMonitorV2'
 import { hasMonitorSamples, monitorCandyHistories } from './monitorCards'
+import { monitorRecentState } from './monitorRecentStatus'
 
-export function monitorSignalState(rows: readonly MonitorMatrixRow[], metric?: MonitorMetric | null) {
+export function monitorSignalState(rows: readonly MonitorMatrixRow[], metric?: MonitorMetric | null, now = Date.now()) {
+  if (rows.some(row => Object.prototype.hasOwnProperty.call(row, 'kitty_recent_status'))) {
+    const states = rows.map(row => monitorRecentState(row, now))
+    return { active: states.some(state => state !== 'unknown'), warning: states.some(state => state === 'warning' || state === 'critical') }
+  }
   const active = Boolean(metric && hasMonitorSamples(metric)) || rows.some(row =>
     (row.metrics && hasMonitorSamples(row.metrics)) ||
     (row.recent_requests?.length ?? 0) > 0 ||

@@ -507,6 +507,7 @@ import Select from '@/components/common/Select.vue'
 import FilterMultiSelect from '@/features/channel-monitor-v2/FilterMultiSelect.vue'
 import MonitorStatusCards from '@/features/channel-monitor-v2/MonitorStatusCards.vue'
 import { hasMonitorSamples, monitorRefreshSeconds } from '@/features/channel-monitor-v2/monitorCards'
+import { attachMonitorRecentStatus, MONITOR_RECENT_RANGE } from '@/features/channel-monitor-v2/monitorRecentStatus'
 import { monitorCardPlatformOrder } from '@/features/channel-monitor-v2/monitorFormat'
 import MetricCell from '@/features/channel-monitor-v2/MetricCell.vue'
 import MonitorRankBadge from '@/features/channel-monitor-v2/MonitorRankBadge.vue'
@@ -611,8 +612,10 @@ const cardPlatformOrder = computed(() => monitorCardPlatformOrder(snapshot.value
 const matrix = ref<MonitorMatrixResponse | null>(null)
 const sevenDayMatrix = ref<MonitorMatrixResponse | null>(null)
 const [DefineRangeChoice, V2RangeChoice] = createReusableTemplate()
-const monitorSummary = computed(() => summarizeMonitorRows(matrix.value?.items || [], sevenDayMatrix.value?.items || []))
-const signalState = computed(() => monitorSignalState(matrix.value?.items || [], snapshot.value?.metrics))
+const monitorSummary = computed(() => summarizeMonitorRows(matrix.value?.items || [], sevenDayMatrix.value?.items || [], clockNow.value))
+const signalState = computed(() => !analytics.value && !matrix.value?.items.length
+  ? { active: false, warning: false }
+  : monitorSignalState(matrix.value?.items || [], snapshot.value?.metrics, clockNow.value))
 const modelRows = ref<MonitorModelRow[]>([])
 const errorRows = ref<MonitorErrorRow[]>([])
 const userRows = ref<MonitorUserRow[]>([])
@@ -623,6 +626,21 @@ const expandedErrors = ref(new Set<string>())
 let controller: AbortController | null = null
 let sequence = 0
 let autoRefreshTimer: number | null = null
+let metricsContext: string | null = null
+
+watch(() => [authStore.isAdmin, authStore.user?.id], () => {
+  ++sequence
+  controller?.abort()
+  matrix.value = null
+  snapshot.value = null
+  sevenDayMatrix.value = null
+  metricsContext = null
+  dimensions.value = { platforms: [], groups: [], models: [] }
+  modelRows.value = []
+  errorRows.value = []
+  userRows.value = []
+  void reload(false)
+}, { flush: 'sync' })
 
 const hasDimensionFilter = computed(
   () => filter.value.platforms.length + filter.value.groupIds.length + filter.value.models.length > 0
@@ -770,17 +788,42 @@ async function loadDimensions(signal?: AbortSignal, id = sequence) {
 }
 
 async function loadMetrics(signal?: AbortSignal, id = sequence) {
-  const [nextSnapshot, nextMatrix, nextSevenDay] = await Promise.all([
-    api.getSnapshot(filter.value, isAdmin.value, signal),
-    api.getMatrix(filter.value, analytics.value ? matrixGroupBy.value : 'platform_group', isAdmin.value, signal, { recentSamples: !analytics.value }),
-    !analytics.value && filter.value.range !== '7d' ? api.getMatrix({ ...filter.value, range: '7d' }, 'platform_group', isAdmin.value, signal, { recentSamples: true }) : Promise.resolve(null),
-  ])
-  if (id !== sequence) return
-  snapshot.value = nextSnapshot
-  matrix.value = nextMatrix
-  sevenDayMatrix.value = filter.value.range === '7d' ? nextMatrix : nextSevenDay
+  const requestedFilter = { ...filter.value, platforms: [...filter.value.platforms], groupIds: [...filter.value.groupIds], models: [...filter.value.models] }
+  const requestedAnalytics = analytics.value
+  const requestedAdmin = isAdmin.value
+  const requestedGrouping = matrixGroupBy.value
+  const currentContext = () => JSON.stringify([filter.value, analytics.value, isAdmin.value, matrixGroupBy.value, authStore.user?.id])
+  const context = JSON.stringify([requestedFilter, requestedAnalytics, requestedAdmin, requestedGrouping, authStore.user?.id])
+  const current = () => id === sequence && !signal?.aborted && currentContext() === context
+  if (metricsContext && metricsContext !== context) {
+    matrix.value = null
+    snapshot.value = null
+    sevenDayMatrix.value = null
+  }
+  // Snapshot-only successes still belong to this filter and identity.
+  metricsContext = context
+  const results = await Promise.allSettled([
+    api.getSnapshot(requestedFilter, requestedAdmin, signal),
+    api.getMatrix(requestedAnalytics ? requestedFilter : { ...requestedFilter, range: '24h' }, requestedAnalytics ? requestedGrouping : 'platform_group', requestedAdmin, signal, { recentSamples: !requestedAnalytics }),
+    !requestedAnalytics ? api.getMatrix({ ...requestedFilter, range: '7d' }, 'platform_group', requestedAdmin, signal, { recentSamples: true }) : Promise.resolve(null),
+    !requestedAnalytics ? api.getMatrix({ ...requestedFilter, range: MONITOR_RECENT_RANGE }, 'platform_group', requestedAdmin, signal) : Promise.resolve(null),
+  ] as const)
+  if (!current()) return
+  const nextSnapshot = results[0].status === 'fulfilled' ? results[0].value : null
+  const nextMatrix = results[1].status === 'fulfilled' ? results[1].value : null
+  const nextSevenDay = results[2].status === 'fulfilled' ? results[2].value : null
+  const nextRecent = results[3].status === 'fulfilled' ? results[3].value : null
+  const history = nextMatrix || (metricsContext === context ? matrix.value : null)
+  if (nextSnapshot) snapshot.value = nextSnapshot
+  if (history) {
+    matrix.value = requestedAnalytics ? history : attachMonitorRecentStatus(history, nextRecent)
+    metricsContext = context
+  }
+  sevenDayMatrix.value = nextSevenDay
   scheduleAutoRefresh()
-  await loadTab(signal, id)
+  const failure = results.slice(0, 2).find(result => result.status === 'rejected')
+  if (failure?.status === 'rejected') throw failure.reason
+  if (current()) await loadTab(signal, id)
 }
 
 async function reload(silent = true) {
@@ -797,7 +840,8 @@ async function reload(silent = true) {
       loadMetrics(request.signal, id),
     ])
   } catch (error) {
-    if ((error as { name?: string }).name !== 'CanceledError') {
+    const e = error as { name?: string; code?: string }
+    if (id === sequence && !request.signal.aborted && e?.name !== 'CanceledError' && e?.name !== 'AbortError' && e?.code !== 'ERR_CANCELED') {
       appStore.showError(extractApiErrorMessage(error, t('channelMonitorV2.loadFailed')))
     }
   } finally {
@@ -820,7 +864,8 @@ async function reloadMetricsOnly(silent = true) {
   try {
     await loadMetrics(request.signal, id)
   } catch (error) {
-    if ((error as { name?: string }).name !== 'CanceledError') {
+    const e = error as { name?: string; code?: string }
+    if (id === sequence && !request.signal.aborted && e?.name !== 'CanceledError' && e?.name !== 'AbortError' && e?.code !== 'ERR_CANCELED') {
       appStore.showError(extractApiErrorMessage(error, t('channelMonitorV2.loadFailed')))
     }
   } finally {
@@ -833,23 +878,29 @@ async function reloadMetricsOnly(silent = true) {
 }
 async function loadTab(signal?: AbortSignal, id = sequence) {
   if (!analytics.value) return
+  const context = JSON.stringify([filter.value, isAdmin.value, activeTab.value, authStore.user?.id])
+  const current = () => id === sequence && !signal?.aborted
+    && context === JSON.stringify([filter.value, isAdmin.value, activeTab.value, authStore.user?.id])
   tabLoading.value = true
   try {
     if (activeTab.value === 'models') {
-      modelRows.value = (await api.getModels(filter.value, isAdmin.value, signal)).items || []
+      const next = await api.getModels(filter.value, isAdmin.value, signal)
+      if (current()) modelRows.value = next.items || []
     } else if (activeTab.value === 'errors') {
-      errorRows.value = (await api.getErrors(filter.value, isAdmin.value, signal)).items || []
+      const next = await api.getErrors(filter.value, isAdmin.value, signal)
+      if (current()) errorRows.value = next.items || []
     } else if (showUserRanking.value) {
-      userRows.value = (await api.getUsers(filter.value, isAdmin.value, signal)).items || []
+      const next = await api.getUsers(filter.value, isAdmin.value, signal)
+      if (current()) userRows.value = next.items || []
     } else {
       userRows.value = []
     }
   } catch (error) {
     const e = error as { name?: string; code?: string }
-    if (e?.name === 'AbortError' || e?.name === 'CanceledError' || e?.code === 'ERR_CANCELED') return
+    if (!current() || e?.name === 'AbortError' || e?.name === 'CanceledError' || e?.code === 'ERR_CANCELED') return
     appStore.showError(extractApiErrorMessage(error, t('channelMonitorV2.detailLoadFailed')))
   } finally {
-    if (id === sequence) tabLoading.value = false
+    if (current()) tabLoading.value = false
   }
 }
 function setRange(value: MonitorRange) {

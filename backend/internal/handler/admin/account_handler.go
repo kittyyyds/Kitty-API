@@ -22,8 +22,8 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/handler/dto"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/antigravity"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/geminicli"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/geminicli"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
@@ -49,30 +49,30 @@ func NewOAuthHandler(oauthService *service.OAuthService) *OAuthHandler {
 
 // AccountHandler handles admin account management
 type AccountHandler struct {
-	claudeResetCredits    claudeResetReader
-	providerSettings      cs1ProviderStore
-	providerEncryptor     service.SecretEncryptor
-	adminService          service.AdminService
-	oauthService          *service.OAuthService
+	claudeResetCredits      claudeResetReader
+	providerSettings        cs1ProviderStore
+	providerEncryptor       service.SecretEncryptor
+	adminService            service.AdminService
+	oauthService            *service.OAuthService
 	openaiOAuthService      *service.OpenAIOAuthService
 	geminiOAuthService      *service.GeminiOAuthService
 	antigravityOAuthService *service.AntigravityOAuthService
 	grokOAuthService        service.GrokOAuthTokenService
-	rateLimitService      *service.RateLimitService
-	accountUsageService   *service.AccountUsageService
-	accountTestService    *service.AccountTestService
-	concurrencyService    *service.ConcurrencyService
-	crsSyncService        *service.CRSSyncService
-	sessionLimitCache     service.SessionLimitCache
-	rpmCache              service.RPMCache
-	tokenCacheInvalidator service.TokenCacheInvalidator
-	grokImportProber      grokImportProber
-	performance           *service.AccountPerformanceService
-	upstreamBillingProbe  *service.UpstreamBillingProbeService
-	ollamaCloudUsage      *service.OllamaCloudUsageService
-	opencodeGoUsage       *service.OpenCodeGoUsageService
-	codexTicketSettings   *service.SettingService
-	cfg                   *config.Config
+	rateLimitService        *service.RateLimitService
+	accountUsageService     *service.AccountUsageService
+	accountTestService      *service.AccountTestService
+	concurrencyService      *service.ConcurrencyService
+	crsSyncService          *service.CRSSyncService
+	sessionLimitCache       service.SessionLimitCache
+	rpmCache                service.RPMCache
+	tokenCacheInvalidator   service.TokenCacheInvalidator
+	grokImportProber        grokImportProber
+	performance             *service.AccountPerformanceService
+	upstreamBillingProbe    *service.UpstreamBillingProbeService
+	ollamaCloudUsage        *service.OllamaCloudUsageService
+	opencodeGoUsage         *service.OpenCodeGoUsageService
+	codexTicketSettings     *service.SettingService
+	cfg                     *config.Config
 }
 
 // SetPerformanceService attaches the account performance monitoring service.
@@ -116,27 +116,27 @@ func NewAccountHandler(
 	tokenCacheInvalidator service.TokenCacheInvalidator,
 ) *AccountHandler {
 	return &AccountHandler{
-		adminService:          adminService,
-		oauthService:          oauthService,
+		adminService:            adminService,
+		oauthService:            oauthService,
 		openaiOAuthService:      openaiOAuthService,
 		geminiOAuthService:      geminiOAuthService,
 		antigravityOAuthService: antigravityOAuthService,
 		grokOAuthService:        grokOAuthService,
-		rateLimitService:      rateLimitService,
-		accountUsageService:   accountUsageService,
-		accountTestService:    accountTestService,
-		concurrencyService:    concurrencyService,
-		crsSyncService:        crsSyncService,
-		sessionLimitCache:     sessionLimitCache,
-		rpmCache:              rpmCache,
-		tokenCacheInvalidator: tokenCacheInvalidator,
+		rateLimitService:        rateLimitService,
+		accountUsageService:     accountUsageService,
+		accountTestService:      accountTestService,
+		concurrencyService:      concurrencyService,
+		crsSyncService:          crsSyncService,
+		sessionLimitCache:       sessionLimitCache,
+		rpmCache:                rpmCache,
+		tokenCacheInvalidator:   tokenCacheInvalidator,
 	}
 }
 
 // CreateAccountRequest represents create account request
 type CreateAccountRequest struct {
-	ProviderID    string `json:"provider_id"`
-	ProviderKeyID string `json:"provider_key_id"`
+	ProviderID              string         `json:"provider_id"`
+	ProviderKeyID           string         `json:"provider_key_id"`
 	Name                    string         `json:"name" binding:"required"`
 	Notes                   *string        `json:"notes"`
 	Platform                string         `json:"platform" binding:"required"`
@@ -2857,9 +2857,6 @@ func (h *AccountHandler) SetSchedulable(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	if req.Schedulable && h.accountTestService != nil {
-		h.accountTestService.ClearIntelligenceAutoPause(c.Request.Context(), accountID)
-	}
 
 	response.Success(c, h.buildAccountResponseWithRuntime(c.Request.Context(), account))
 }
@@ -3512,4 +3509,3 @@ func (h *AccountHandler) BatchRefreshTier(c *gin.Context) {
 func (h *AccountHandler) GetAntigravityDefaultModelMapping(c *gin.Context) {
 	response.Success(c, domain.DefaultAntigravityModelMapping)
 }
-

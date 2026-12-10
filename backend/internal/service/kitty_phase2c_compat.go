@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"math"
-	"strings"
-	"unicode"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/gin-gonic/gin"
 	"github.com/robfig/cron/v3"
@@ -101,11 +101,18 @@ type KittyIntelligenceScheduler struct {
 	cancel         context.CancelFunc
 	startOnce      sync.Once
 	stopOnce       sync.Once
+	runMu          sync.Mutex
+	runWG          sync.WaitGroup
+	stopped        bool
 }
 
 func NewKittyIntelligenceScheduler(accountTestSvc *AccountTestService) *KittyIntelligenceScheduler {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &KittyIntelligenceScheduler{accountTestSvc: accountTestSvc, ctx: ctx, cancel: cancel}
+	scheduler := &KittyIntelligenceScheduler{accountTestSvc: accountTestSvc, ctx: ctx, cancel: cancel}
+	if accountTestSvc != nil {
+		accountTestSvc.intelligenceScheduler = scheduler
+	}
+	return scheduler
 }
 
 func (s *KittyIntelligenceScheduler) Start() {
@@ -130,16 +137,22 @@ func (s *KittyIntelligenceScheduler) Start() {
 
 func (s *KittyIntelligenceScheduler) Stop() {
 	if s != nil {
-		s.stopOnce.Do(s.cancel)
+		s.stopOnce.Do(func() { s.runMu.Lock(); s.stopped = true; s.cancel(); s.runMu.Unlock() })
+		s.runWG.Wait()
 	}
 }
 
 func (s *KittyIntelligenceScheduler) beginRunContext(parent context.Context) (context.Context, func(), error) {
-	if s.ctx.Err() != nil {
-		return nil, nil, s.ctx.Err()
+	s.runMu.Lock()
+	defer s.runMu.Unlock()
+	if s.stopped || s.ctx.Err() != nil {
+		return nil, nil, context.Canceled
 	}
-	ctx, cancel := context.WithCancel(parent)
-	return ctx, cancel, nil
+	s.runWG.Add(1)
+	ctx, cancel := context.WithCancel(s.ctx)
+	stop := context.AfterFunc(parent, cancel)
+	var once sync.Once
+	return ctx, func() { once.Do(func() { stop(); cancel(); s.runWG.Done() }) }, nil
 }
 
 func opsNumber(v any) (float64, bool) {

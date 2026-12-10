@@ -377,6 +377,10 @@ func TestUpdateWithAccountBillingSettingsRollsBackWhenOutboxFails(t *testing.T) 
 		WillReturnRows(sqlmock.NewRows(accountProbeExtraMockColumns()).
 			AddRow(true, false, true, []byte(`true`), []byte(`true`), []byte(`{"status":"ok"}`), nil, nil, nil,
 				false, nil, nil, nil))
+	// IQ state is read under the same account transaction before metadata writes.
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT value FROM settings WHERE key=$1 FOR UPDATE")).
+		WithArgs(intelligenceScheduleKey(27)).
+		WillReturnRows(sqlmock.NewRows([]string{"value"}))
 	mock.ExpectExec(`(?s)UPDATE .*accounts.*SET.*WHERE .*id.*`).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery(`(?s)SELECT .* FROM "accounts" WHERE "id" = \$1`).

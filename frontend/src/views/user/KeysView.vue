@@ -448,15 +448,14 @@
 
         <div>
           <label class="input-label" for="key-form-group">{{ t('keys.groupLabel') }}</label>
-          <ApiKeyGroupPicker
-            :key="createProvider"
+          <ApiKeyGroupDialog
             input-id="key-form-group"
             :accessible-label="t('keys.groupLabel')"
-            v-model="formData.group_id"
-            :groups="formGroups"
+            :model-value="formData.group_id"
+            :groups="groups"
             :display-group="showEditModal ? selectedKey?.group : null"
-            :show-platform-tabs="false"
             :user-rates="userGroupRates"
+            @update:model-value="selectFormGroup"
             data-tour="key-form-group"
           />
 
@@ -1152,7 +1151,7 @@ import UserKeyRiskNotices from '@/features/ip-audit/UserKeyRiskNotices.vue'
 	import { useClipboard } from '@/composables/useClipboard'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 	const route = useRoute()
 	const router = useRouter()
 import TotpStepUpDialog from '@/components/auth/TotpStepUpDialog.vue'
@@ -1177,7 +1176,7 @@ import BulkEditKeysModal from '@/components/keys/BulkEditKeysModal.vue'
 import TestKeyModal from '@/components/keys/TestKeyModal.vue'
 	import CodexQuickConfigModal from '@/components/keys/CodexQuickConfigModal.vue'
 	import EndpointPopover from '@/components/keys/EndpointPopover.vue'
-	import ApiKeyGroupPicker from '@/components/keys/ApiKeyGroupPicker.vue'
+	import ApiKeyGroupDialog from '@/components/keys/ApiKeyGroupDialog.vue'
 	import GroupBadge from '@/components/common/GroupBadge.vue'
 	import GroupOptionItem from '@/components/common/GroupOptionItem.vue'
 	import type { ApiKey, ApiKeyConcurrencySnapshot, Group, PublicSettings, UpdateApiKeyRequest } from '@/types'
@@ -1188,6 +1187,7 @@ import { maskApiKey } from '@/utils/maskApiKey'
 import { fetchCodexModelsManifest } from '@/api/codex'
 import { DEFAULT_CODEX_EXPORT_MODEL, parseCodexCatalogModels } from '@/utils/codexCatalogConfig'
 import { KEY_GROUP_PROVIDER_ICONS, getKeyGroupProvider, type KeyGroupProvider } from '@/utils/keyGroupProviders'
+import { isSelectableApiKeyGroup, parseApiKeyCreateGroupId } from '@/utils/apiKeyCreatePreset'
 import {
   CC_SWITCH_USAGE_SCRIPT,
   buildCcSwitchImportDeeplink,
@@ -1598,14 +1598,50 @@ const editorProviderFor = (platform: Group['platform']): KeyGroupProvider => {
   return provider === 'grok' || provider === 'gemini' ? 'other' : provider
 }
 const editorProviders: KeyGroupProvider[] = ['anthropic', 'openai', 'other', 'domestic', 'video']
+const selectableEditorGroups = computed(() => groups.value.filter(isSelectableApiKeyGroup))
 const createProviderOptions = computed(() => editorProviders.map(value => ({
   value, label: t(`keys.providers.${value}`), count: groups.value.filter(g => editorProviderFor(g.platform) === value).length
 })).filter(item => item.value !== 'video' || item.count > 0 || (showEditModal.value && createProvider.value === 'video')))
-const formGroups = computed(() => groups.value.filter(group => editorProviderFor(group.platform) === createProvider.value))
+let pendingCreateGroupId: number | null = null
+
 const selectCreateProvider = (provider: KeyGroupProvider) => {
   if (createProvider.value === provider) return
+  pendingCreateGroupId = null
   createProvider.value = provider
   formData.value.group_id = null
+}
+
+const setFormGroup = (group: Group) => {
+  createProvider.value = editorProviderFor(group.platform)
+  formData.value.group_id = group.id
+}
+
+const selectFormGroup = (groupId: number) => {
+  if (!showCreateModal.value && !showEditModal.value) return
+  const group = selectableEditorGroups.value.find(item => item.id === groupId)
+  if (!group) return
+  pendingCreateGroupId = null
+  setFormGroup(group)
+}
+
+const applyPendingCreateGroup = () => {
+  const groupId = pendingCreateGroupId
+  pendingCreateGroupId = null
+  if (groupId === null || disposed || !showCreateModal.value || showEditModal.value) return
+
+  const form = formData.value
+  if (form.name || form.group_id !== null || form.group_ids.length || form.fallback_group_id !== null ||
+    form.use_custom_key || form.enable_ip_restriction || form.enable_quota || form.enable_rate_limit ||
+    form.enable_expiration || Number(form.concurrency_limit) !== 0) return
+
+  const group = selectableEditorGroups.value.find(item => item.id === groupId)
+  if (group) {
+    setFormGroup(group)
+  } else {
+    appStore.showWarning(String(locale?.value || 'zh').startsWith('zh')
+      ? '该渠道暂不可创建密钥，请选择其他可用分组。'
+      : 'This channel is unavailable for key creation. Select another available group.')
+  }
 }
 
 // Late availability may identify the original group; never overwrite an edited selection.
@@ -1619,11 +1655,14 @@ watch(groups, available => {
 // Also handles groups arriving after the create dialog has already opened.
 watch([showCreateModal, createProviderOptions], ([isOpen, providers], [wasOpen]) => {
   if (!isOpen) return
-  if (!wasOpen || !providers.some((provider) => provider.value === createProvider.value && provider.count > 0)) {
-    selectCreateProvider(providers.find((provider) => provider.count > 0)?.value ?? 'anthropic')
+  const selected = selectableEditorGroups.value.find(group => group.id === formData.value.group_id)
+  if (selected) {
+    createProvider.value = editorProviderFor(selected.platform)
+    return
   }
-  if (!formGroups.value.some((group) => group.id === formData.value.group_id)) {
-    formData.value.group_id = null
+  formData.value.group_id = null
+  if (!wasOpen || !providers.some((provider) => provider.value === createProvider.value && provider.count > 0)) {
+    createProvider.value = providers.find((provider) => provider.count > 0)?.value ?? 'anthropic'
   }
 })
 
@@ -1737,8 +1776,10 @@ const loadGroupPricing = async () => {
     // Apply both together so a failed refresh cannot mix new defaults with old overrides.
     groups.value = availableGroups
     userGroupRates.value = rates
+    applyPendingCreateGroup()
   } catch (error) {
     if (disposed || generation !== groupPricingGeneration) return
+    pendingCreateGroupId = null
     console.error('Failed to load group pricing:', error)
     appStore.showError(t('keys.failedToLoad'))
   } finally {
@@ -1813,6 +1854,7 @@ const selectedFormGroupIDs = (): number[] => [...new Set([
 ])]
 
 const editKey = (key: ApiKey) => {
+  pendingCreateGroupId = null
   showCreateModal.value = false
   selectedKey.value = key
   const currentGroup = key.group ?? groups.value.find(g => g.id === key.group_id)
@@ -2059,6 +2101,7 @@ const handleDelete = async () => {
 }
 
 const closeModals = () => {
+  pendingCreateGroupId = null
   showCreateModal.value = false
   showEditModal.value = false
   selectedKey.value = null
@@ -2257,11 +2300,13 @@ function formatResetTime(resetAt: string | null): string {
 onMounted(() => {
   loadSavedColumns()
   loadApiKeys()
-  loadGroupPricing()
   loadPublicSettings()
   if (route?.query?.create === '1') {
+    pendingCreateGroupId = parseApiKeyCreateGroupId(route.query.group_id)
     showCreateModal.value = true
-    router.replace({ path: '/keys', query: { ...route.query, create: undefined } })
+    router.replace({ path: '/keys', query: { ...route.query, create: undefined, group_id: undefined } })
+  } else {
+    loadGroupPricing()
   }
   document.addEventListener('click', closeGroupSelector)
   document.addEventListener('visibilitychange', handleConcurrencyVisibility)
@@ -2270,6 +2315,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   disposed = true
+  pendingCreateGroupId = null
   stopConcurrencyRefresh()
   abortController?.abort()
   document.removeEventListener('visibilitychange', handleConcurrencyVisibility)

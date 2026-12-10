@@ -23,6 +23,19 @@ func (r *intelligenceAutoPauseTestRepo) SetSchedulable(_ context.Context, id int
 	return nil
 }
 
+func evaluateTestIntelligenceCircuit(s *AccountTestService, _ context.Context, id, revision int64, item *AccountIntelligenceTest) {
+	r := s.accountRepo.(*intelligenceAutoPauseTestRepo)
+	if r.plan == nil || r.plan.Revision != revision {
+		return
+	}
+	plan := *r.plan
+	action := AdvanceIntelligenceCircuit(&plan, r.accountsByID[id], item, time.Now())
+	r.plan = &plan
+	if action != nil {
+		_ = r.SetSchedulable(context.Background(), id, *action)
+	}
+}
+
 func newAutoPauseTestSetup() (*AccountTestService, *intelligenceAutoPauseTestRepo, *Account) {
 	account := &Account{
 		ID:          27,
@@ -69,18 +82,18 @@ func TestEvaluateIntelligenceAutoPause_FourIncorrectPausesAndFourCorrectResumes(
 
 	// 前 3 次答错不触发暂停；中间夹杂请求异常不增加也不清零计数
 	for i := 0; i < 3; i++ {
-		svc.evaluateIntelligenceAutoPause(ctx, 27, 1, testCandyItem("incorrect"))
+		evaluateTestIntelligenceCircuit(svc, ctx, 27, 1, testCandyItem("incorrect"))
 		require.True(t, account.Schedulable)
 		require.False(t, repo.plan.AutoPausedByIntelligence)
 	}
 	require.Equal(t, 3, repo.plan.ConsecutiveIncorrect)
 
-	svc.evaluateIntelligenceAutoPause(ctx, 27, 1, testCandyItem("error"))
+	evaluateTestIntelligenceCircuit(svc, ctx, 27, 1, testCandyItem("error"))
 	require.Equal(t, 3, repo.plan.ConsecutiveIncorrect)
 	require.True(t, account.Schedulable)
 
 	// 第 4 次答错触发自动暂停调度
-	svc.evaluateIntelligenceAutoPause(ctx, 27, 1, testCandyItem("incorrect"))
+	evaluateTestIntelligenceCircuit(svc, ctx, 27, 1, testCandyItem("incorrect"))
 	require.False(t, account.Schedulable)
 	require.True(t, repo.plan.AutoPausedByIntelligence)
 	require.NotNil(t, repo.plan.AutoPausedAt)
@@ -89,26 +102,26 @@ func TestEvaluateIntelligenceAutoPause_FourIncorrectPausesAndFourCorrectResumes(
 
 	// 暂停期间累计 3 次答对后突然出现 1 次答错，恢复进度应归零
 	for i := 0; i < 3; i++ {
-		svc.evaluateIntelligenceAutoPause(ctx, 27, 1, testCandyItem("correct"))
+		evaluateTestIntelligenceCircuit(svc, ctx, 27, 1, testCandyItem("correct"))
 		require.False(t, account.Schedulable)
 		require.True(t, repo.plan.AutoPausedByIntelligence)
 	}
 	require.Equal(t, 3, repo.plan.ConsecutiveCorrect)
 
-	svc.evaluateIntelligenceAutoPause(ctx, 27, 1, testCandyItem("incorrect"))
+	evaluateTestIntelligenceCircuit(svc, ctx, 27, 1, testCandyItem("incorrect"))
 	require.Equal(t, 0, repo.plan.ConsecutiveCorrect)
 	require.False(t, account.Schedulable)
 
 	// 夹杂请求异常不打断连续答对计数
-	svc.evaluateIntelligenceAutoPause(ctx, 27, 1, testCandyItem("correct"))
-	svc.evaluateIntelligenceAutoPause(ctx, 27, 1, testCandyItem("error"))
-	svc.evaluateIntelligenceAutoPause(ctx, 27, 1, testCandyItem("correct"))
-	svc.evaluateIntelligenceAutoPause(ctx, 27, 1, testCandyItem("correct"))
+	evaluateTestIntelligenceCircuit(svc, ctx, 27, 1, testCandyItem("correct"))
+	evaluateTestIntelligenceCircuit(svc, ctx, 27, 1, testCandyItem("error"))
+	evaluateTestIntelligenceCircuit(svc, ctx, 27, 1, testCandyItem("correct"))
+	evaluateTestIntelligenceCircuit(svc, ctx, 27, 1, testCandyItem("correct"))
 	require.Equal(t, 3, repo.plan.ConsecutiveCorrect)
 	require.False(t, account.Schedulable)
 
 	// 第 4 次连续答对自动恢复调度
-	svc.evaluateIntelligenceAutoPause(ctx, 27, 1, testCandyItem("correct"))
+	evaluateTestIntelligenceCircuit(svc, ctx, 27, 1, testCandyItem("correct"))
 	require.True(t, account.Schedulable)
 	require.False(t, repo.plan.AutoPausedByIntelligence)
 	require.Nil(t, repo.plan.AutoPausedAt)
@@ -123,7 +136,7 @@ func TestEvaluateIntelligenceAutoPause_NeverResumesManualDisabledOrExpiredOrInac
 		account.Schedulable = false
 		repo.plan.AutoPausedByIntelligence = false
 		for i := 0; i < 5; i++ {
-			svc.evaluateIntelligenceAutoPause(context.Background(), 27, 1, testCandyItem("correct"))
+			evaluateTestIntelligenceCircuit(svc, context.Background(), 27, 1, testCandyItem("correct"))
 		}
 		require.False(t, account.Schedulable)
 		require.Empty(t, repo.schedulableCalls)
@@ -135,7 +148,7 @@ func TestEvaluateIntelligenceAutoPause_NeverResumesManualDisabledOrExpiredOrInac
 		account.Status = StatusDisabled
 		repo.plan.AutoPausedByIntelligence = true
 		for i := 0; i < 4; i++ {
-			svc.evaluateIntelligenceAutoPause(context.Background(), 27, 1, testCandyItem("correct"))
+			evaluateTestIntelligenceCircuit(svc, context.Background(), 27, 1, testCandyItem("correct"))
 		}
 		require.False(t, account.Schedulable)
 		require.True(t, repo.plan.AutoPausedByIntelligence)
@@ -150,7 +163,7 @@ func TestEvaluateIntelligenceAutoPause_NeverResumesManualDisabledOrExpiredOrInac
 		account.ExpiresAt = &past
 		repo.plan.AutoPausedByIntelligence = true
 		for i := 0; i < 4; i++ {
-			svc.evaluateIntelligenceAutoPause(context.Background(), 27, 1, testCandyItem("correct"))
+			evaluateTestIntelligenceCircuit(svc, context.Background(), 27, 1, testCandyItem("correct"))
 		}
 		require.False(t, account.Schedulable)
 		require.True(t, repo.plan.AutoPausedByIntelligence)
