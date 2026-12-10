@@ -2,7 +2,6 @@ package repository
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -36,22 +35,9 @@ func (r *accountRepository) IntelligenceScheduleGet(ctx context.Context, id int6
 	return &p, nil
 }
 func (r *accountRepository) IntelligenceScheduleSave(ctx context.Context, p *service.AccountIntelligenceSchedule, revision int64) (bool, error) {
-	raw, err := json.Marshal(p)
-	if err != nil {
-		return false, err
-	}
-	var result sql.Result
-	if revision == 0 {
-		result, err = r.sql.ExecContext(ctx, `INSERT INTO settings(key,value,updated_at) VALUES($1,$2,NOW()) ON CONFLICT(key) DO NOTHING`, intelligenceScheduleKey(p.AccountID), string(raw))
-	} else {
-		result, err = r.sql.ExecContext(ctx, `UPDATE settings SET value=$2,updated_at=NOW() WHERE key=$1 AND (value::jsonb->>'revision')::bigint=$3`, intelligenceScheduleKey(p.AccountID), string(raw), revision)
-	}
-	if err != nil {
-		return false, err
-	}
-	n, err := result.RowsAffected()
-	return n == 1, err
+	return r.saveIntelligencePlan(ctx, p, revision)
 }
+
 func (r *accountRepository) IntelligenceSchedules(ctx context.Context) ([]service.AccountIntelligenceSchedule, error) {
 	rows, err := r.sql.QueryContext(ctx, `SELECT a.id,s.value FROM settings s JOIN accounts a ON s.key=$1||a.id::text WHERE a.deleted_at IS NULL AND a.platform IN ('openai','anthropic')`, service.AccountIntelligenceSchedulePrefix)
 	if err != nil {
@@ -124,27 +110,9 @@ func (r *accountRepository) IntelligenceSchedulePatchState(ctx context.Context, 
 	return n == 1, err
 }
 func (r *accountRepository) IntelligenceScheduleClaim(ctx context.Context, p *service.AccountIntelligenceSchedule, now, next time.Time) (bool, error) {
-	if !p.Enabled || p.NextRunAt == nil || p.NextRunAt.After(now) {
-		return false, nil
-	}
-	patch, err := json.Marshal(map[string]any{"next_run_at": next, "last_attempt_at": now, "last_error": ""})
-	if err != nil {
-		return false, err
-	}
-	result, err := r.sql.ExecContext(ctx, `
-		UPDATE settings
-		SET value=(value::jsonb || $4::jsonb)::text, updated_at=NOW()
-		WHERE key=$1
-		  AND (value::jsonb->>'revision')::bigint=$2
-		  AND COALESCE((value::jsonb->>'enabled')::boolean, false)=true
-		  AND (value::jsonb->>'next_run_at')::timestamptz=$3`,
-		intelligenceScheduleKey(p.AccountID), p.Revision, *p.NextRunAt, string(patch))
-	if err != nil {
-		return false, err
-	}
-	n, err := result.RowsAffected()
-	return n == 1, err
+	return r.claimIntelligencePlan(ctx, p, now, next, false)
 }
+
 func (r *accountRepository) IntelligenceScheduleError(ctx context.Context, p *service.AccountIntelligenceSchedule, attempt time.Time, message string) error {
 	patch, _ := json.Marshal(map[string]string{"last_error": message})
 	// A stale completion must not overwrite a user save or a newer run.

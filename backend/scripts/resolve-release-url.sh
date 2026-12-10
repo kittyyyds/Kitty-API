@@ -6,11 +6,11 @@ BACKEND_DIR="$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)"
 REPO_DIR="$(CDPATH= cd -- "$BACKEND_DIR/.." && pwd)"
 ORIGIN_RELEASE_BASE="https://github.com/kittyyyds/Kitty-API/releases/tag"
 
-# Only tagged cs-v*-kitty.* checkouts represent an immutable customized release page.
+# Only exact customized release tags represent this build's immutable release page.
 # Source / untagged builds print nothing so the admin UI does not claim an
 # older Wei-Shaw GitHub release as "this build".
 if command -v git >/dev/null 2>&1; then
-  TAG="$(git -C "$REPO_DIR" describe --tags --exact-match --match 'cs-v*-kitty.*' 2>/dev/null || true)"
+  TAG="$(git -C "$REPO_DIR" describe --tags --exact-match --match 'czc-*' 2>/dev/null || git -C "$REPO_DIR" describe --tags --exact-match --match 'cs-v*-kitty.*' 2>/dev/null || true)"
   if [ -n "$TAG" ]; then
     printf '%s/%s\n' "$ORIGIN_RELEASE_BASE" "$TAG"
     exit 0

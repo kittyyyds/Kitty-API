@@ -206,12 +206,15 @@ func (s *OpenAIGatewayService) doOpenAIUpstreamOnce(request *http.Request, proxy
 	if err := checkNativeReasoningRequestCredential(request); err != nil {
 		return nil, err
 	}
+	attempted := s.openAIFreePlanAttemptAccount(request.Context(), account, request.Header)
+	attemptRequest := request.Clone(request.Context())
 	if s.pluginManager != nil {
 		response, handled, err := s.pluginManager.RoundTripOpenAIOAuth(request.Context(), request, proxyURL, account)
 		if handled {
 			if response != nil && response.Request == nil {
 				response.Request = request
 			}
+			markOpenAIInferenceAuthAttempt(response, attemptRequest, attempted)
 			return response, err
 		}
 	}
@@ -219,6 +222,7 @@ func (s *OpenAIGatewayService) doOpenAIUpstreamOnce(request *http.Request, proxy
 	if response != nil && response.Request == nil {
 		response.Request = request
 	}
+	markOpenAIInferenceAuthAttempt(response, attemptRequest, attempted)
 	return response, err
 }
 

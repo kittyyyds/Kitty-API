@@ -1,8 +1,14 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import MonitorStatusCards from '../MonitorStatusCards.vue'
 import type { MonitorCoverage, MonitorMatrixRow } from '@/api/channelMonitorV2'
+import { getMatrix } from '@/api/channelMonitorV2'
+
+vi.mock('@/api/channelMonitorV2', async original => ({
+  ...await original<typeof import('@/api/channelMonitorV2')>(),
+  getMatrix: vi.fn(async () => ({ items: [] })),
+}))
 
 vi.mock('vue-i18n', async (importOriginal) => ({ ...await importOriginal<typeof import('vue-i18n')>(), useI18n: () => ({ t: (key: string, values?: Record<string, unknown>) => key + (values ? ' ' + Object.values(values).join(' ') : ''), locale: ref('zh-CN') }) }))
 it('orders platform filters and the combined card grid by the configured display order', () => {
@@ -24,15 +30,15 @@ it('orders platform filters and the combined card grid by the configured display
 it('renders platform groups, three passive metrics and observed-only candy bars', () => {
   const now = Date.parse('2026-09-28T01:00:00Z')
   const row = { platform: 'openai', group_id: 7, group_name: 'Group One', group_rate_multiplier: 0.2,
-    metrics: { has_samples: true, request_count: 0, cache_rate: 0.837, error_rate: 0.001, ttft: { p50_ms: 15000 } },
+    metrics: { has_samples: true, has_cache_samples: true, request_count: 0, success_rate: 0.999, cache_rate: 0.837, error_rate: 0.001, duration: { avg_ms: 15000 }, ttft: { p50_ms: 100 } },
     health: { overall: 'healthy', error_rate: 'healthy' }, buckets: [],
     candy: { model: 'model', reasoning_effort: 'medium', interval_minutes: 1, results: [{ checked_at: '2026-09-28T00:59:00Z', verdict: 'incorrect', latency_ms: 50 }] },
   } as MonitorMatrixRow
   const wrapper = mount(MonitorStatusCards, { props: { items: [row], countdown: 32, loading: false, now }, global: { stubs: { ProviderIcon: true } } })
   expect(wrapper.text()).toContain('Group One')
-  expect(wrapper.text()).toContain('83.7%')
-  expect(wrapper.text()).toContain('99.9%')
-  expect(wrapper.text()).toContain('15.0s')
+  expect(wrapper.text()).toContain('83.70%')
+  expect(wrapper.text()).toContain('99.90%')
+  expect(wrapper.text()).toContain('15.00s')
   expect(wrapper.text()).toContain('channelMonitorV2.candy.states.incorrect')
   expect(wrapper.findAll('[data-testid="candy-history-bar"]')).toHaveLength(1)
   expect(wrapper.find('[data-testid="candy-history-bar"]').classes()).toContain('bg-amber-400')
@@ -56,43 +62,38 @@ afterEach(() => {
 })
 
 function hoverFixture() {
-  const metrics = { has_samples: true, request_count: 0, cache_rate: 0.881, error_rate: 0, ttft: { p50_ms: 8000 } }
+  const metrics = { has_samples: true, request_count: 0, success_rate: 0.99, has_cache_samples: true, cache_rate: 0.881, error_rate: 0, duration: { avg_ms: 12345 }, ttft: { p50_ms: 8000 } }
   const row = {
     platform: 'openai', group_id: 7, group_name: 'Demo group', metrics,
     health: { overall: 'healthy', error_rate: 'healthy' },
     buckets: [
-      { bucket_start: '2026-09-28T00:06:00Z', metrics, health: { overall: 'healthy' } },
-      { bucket_start: '2026-09-28T00:07:00Z', metrics: { ...metrics, cache_rate: 0.5, error_rate: 0.25, ttft: { p50_ms: null } }, health: { overall: 'warning' } },
+      { bucket_start: '2026-09-28T00:00:00Z', metrics, health: { overall: 'healthy' } },
+      { bucket_start: '2026-09-28T01:00:00Z', metrics: { ...metrics, cache_rate: 0.5, error_rate: 0.25, ttft: { p50_ms: null } }, health: { overall: 'warning' } },
     ],
     candy: { model: 'demo', reasoning_effort: 'medium', interval_minutes: 1, results: [{ checked_at: '2026-09-28T00:59:00Z', verdict: 'error', latency_ms: 1500 }] },
   } as MonitorMatrixRow
-  const coverage = { requested_start: '2026-09-28T00:00:00Z', requested_end: '2026-09-28T01:30:00Z' } as MonitorCoverage
+  const coverage = { requested_start: '2026-09-28T00:00:00Z', requested_end: '2026-09-29T00:00:00Z', bucket_seconds: 3600, data_through: '2026-09-28T23:59:00Z' } as MonitorCoverage
   const wrapper = mount(MonitorStatusCards, { attachTo: document.body, props: { items: [row], coverage, countdown: 32, loading: false, now: Date.now() }, global: { stubs: { ProviderIcon: true } } })
   mounted.push(wrapper)
   return { wrapper, row }
 }
 const tooltip = () => document.querySelector<HTMLElement>('[role="tooltip"]')
 
-it('shows the hovered bucket, with rates and P50 but no absolute volume', async () => {
+it('renders the deployed hourly history with real gaps and success-rate titles', () => {
   const { wrapper } = hoverFixture()
-  const [first, bar] = wrapper.findAll('[data-testid="traffic-history-bar"]')
-  await first.trigger('mouseenter')
-  let samples = tooltip()!.querySelectorAll('[data-testid="monitor-card-tooltip-sample"]')
-  expect(samples).toHaveLength(1)
-  expect(samples[0].textContent).toContain('100.0% 88.1% 8.0s')
-  await bar.trigger('mouseenter')
-  expect(tooltip()?.textContent).toContain('Demo group')
-  samples = tooltip()!.querySelectorAll('[data-testid="monitor-card-tooltip-sample"]')
-  expect(samples).toHaveLength(1)
-  expect(samples[0].textContent).toContain('75.0% 50.0% -')
-  expect(tooltip()?.textContent).not.toMatch(/request_count|token_count|RPM|TPM/)
-  expect(bar.attributes('aria-describedby')).toBe(tooltip()?.id)
-  expect(bar.attributes('title')).toBeUndefined()
+  const slots = wrapper.findAll('[data-testid="reference-24h-timeline"] [role="img"]')
+  expect(slots).toHaveLength(24)
+  expect(slots[0].attributes('data-state')).toBe('healthy')
+  expect(slots[0].attributes('title')).toContain('99.00%')
+  expect(slots[2].attributes('data-state')).toBe('unknown')
+  expect(slots[2].attributes('style')).toContain('background-color: transparent')
+  expect(slots[2].attributes('title')).toContain('暂无可用成功率')
+  expect(wrapper.get('[data-testid="reference-status-legend"]').text()).toContain('无数据')
 })
 
 it('supports keyboard focus, Escape, touch-style clicks and outside dismissal', async () => {
   const { wrapper } = hoverFixture()
-  const bar = wrapper.findAll('[data-testid="traffic-history-bar"]')[1]
+  const bar = wrapper.find('[data-testid="candy-history-bar"]')
   await bar.trigger('focus')
   expect(tooltip()).not.toBeNull()
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
@@ -108,7 +109,7 @@ it('supports keyboard focus, Escape, touch-style clicks and outside dismissal', 
 it('keeps details open when entering or scrolling the tooltip and closes on leave', async () => {
   vi.useFakeTimers()
   const { wrapper } = hoverFixture()
-  const bar = wrapper.findAll('[data-testid="traffic-history-bar"]')[1]
+  const bar = wrapper.find('[data-testid="candy-history-bar"]')
   await bar.trigger('mouseenter')
   await bar.trigger('mouseleave')
   tooltip()!.dispatchEvent(new MouseEvent('mouseenter'))
@@ -123,7 +124,7 @@ it('keeps details open when entering or scrolling the tooltip and closes on leav
 
 it('dismisses stale details when data changes or the viewport moves', async () => {
   const { wrapper, row } = hoverFixture()
-  const bar = wrapper.findAll('[data-testid="traffic-history-bar"]')[1]
+  const bar = wrapper.find('[data-testid="candy-history-bar"]')
   await bar.trigger('mouseenter')
   await wrapper.setProps({ items: [{ ...row, group_name: 'Refreshed group' }] })
   expect(tooltip()).toBeNull()
@@ -153,7 +154,7 @@ it('shows candy time, verdict and duration, rendering an authorized preview only
 it('removes the teleported tooltip and pending close timer on unmount', async () => {
   vi.useFakeTimers()
   const { wrapper } = hoverFixture()
-  const bar = wrapper.findAll('[data-testid="traffic-history-bar"]')[1]
+  const bar = wrapper.find('[data-testid="candy-history-bar"]')
   await bar.trigger('mouseenter')
   await bar.trigger('mouseleave')
   wrapper.unmount()
@@ -175,40 +176,37 @@ it('shows the not-configured intelligence state when the group has no candy chec
   expect(wrapper.text()).not.toContain('channelMonitorV2.candy.waiting')
 })
 
-it('draws only sampled buckets, never empty time slots, and offers no mode toggle', async () => {
-  const { wrapper } = hoverFixture()
-  expect(wrapper.find('[data-testid="card-timeline-mode"]').exists()).toBe(false)
-  const bars = wrapper.findAll('[data-testid="traffic-history-bar"]')
-  expect(bars).toHaveLength(2)
-  expect(wrapper.text()).toContain('channelMonitorV2.cards.sampledWindows 2 18')
-  expect(wrapper.text()).not.toContain('channelMonitorV2.cards.windows')
-  await bars[0].trigger('mouseenter')
-  expect(tooltip()?.textContent).toContain('channelMonitorV2.cards.sampleDetails')
-  expect(tooltip()?.textContent).not.toContain('channelMonitorV2.matrix.noTraffic')
+it('keeps hourly threshold colors independent of health scoring and the theme', async () => {
+  const { wrapper, row } = hoverFixture()
+  const buckets = [1, .98, .94].map((success_rate, index) => ({
+    bucket_start: new Date(Date.UTC(2026, 8, 28, index)).toISOString(),
+    metrics: { ...row.metrics, success_rate }, health: { overall: 'unknown' },
+  })) as MonitorMatrixRow['buckets']
+  await wrapper.setProps({ items: [{ ...row, buckets }] })
+  const slots = wrapper.findAll('[data-testid="reference-24h-timeline"] [role="img"]')
+  expect(slots.slice(0, 4).map(slot => slot.attributes('data-state'))).toEqual(['healthy', 'warning', 'critical', 'unknown'])
+  expect(slots.slice(0, 3).map(slot => (slot.element as HTMLElement).style.backgroundColor)).toEqual(['rgb(52, 211, 153)', 'rgb(167, 243, 208)', 'rgb(251, 191, 36)'])
 })
 
-it('does not render recent samples below the minimum sample count', async () => {
+it('uses actual hourly success even below the health-score minimum sample count', async () => {
   const { wrapper, row } = hoverFixture()
-  const enough = { ...row.metrics, request_count: 50, has_samples: true }
-  const quiet = { ...row.metrics, request_count: 3, has_samples: true }
-  await wrapper.setProps({ items: [{ ...row, sample_buckets: [
-    { bucket_start: '2026-09-20T00:00:00Z', metrics: quiet, health: { overall: 'unknown', minimum_sample: 50 } },
-    { bucket_start: '2026-09-20T00:05:00Z', metrics: enough, health: { overall: 'healthy', minimum_sample: 50 } },
-  ] }] })
-  expect(wrapper.findAll('[data-testid="traffic-history-bar"]')).toHaveLength(1)
-  expect(wrapper.text()).toContain('channelMonitorV2.cards.sampledWindows 1 18')
-  expect(wrapper.find('[data-testid="card-timeline-empty"]').exists()).toBe(false)
+  await wrapper.setProps({ items: [{ ...row, buckets: [{ bucket_start: '2026-09-28T00:00:00Z', metrics: { ...row.metrics, request_count: 3, success_requests: 0, success_rate: 0 }, health: { overall: 'unknown', minimum_sample: 50 } }] }] })
+  const slots = wrapper.findAll('[data-testid="reference-24h-timeline"] [role="img"]')
+  expect(slots).toHaveLength(24)
+  expect(slots[0].attributes('data-state')).toBe('critical')
+  expect(slots[0].attributes('title')).toContain('0.00%')
 })
 
-it('shows recent samples from outside the selected range and does not fall back when that history is empty', async () => {
+it('never fills real hourly gaps using sampled history outside the selected day', async () => {
   const { wrapper, row } = hoverFixture()
-  const outside = { bucket_start: '2026-09-20T00:00:00Z', metrics: row.metrics, health: { overall: 'critical' } }
-  await wrapper.setProps({ items: [{ ...row, sample_buckets: [outside] }] })
-  expect(wrapper.findAll('[data-testid="traffic-history-bar"]')).toHaveLength(1)
-  expect(wrapper.text()).toContain('channelMonitorV2.cards.sampledWindows 1 18')
-  await wrapper.setProps({ items: [{ ...row, sample_buckets: [] }] })
-  expect(wrapper.find('[data-testid="card-timeline-empty"]').exists()).toBe(true)
-  expect(wrapper.findAll('[data-testid="traffic-history-bar"]')).toHaveLength(0)
+  const outside = { bucket_start: '2026-09-20T00:00:00Z', metrics: row.metrics, health: { overall: 'healthy' } }
+  await wrapper.setProps({ items: [{ ...row, buckets: [], sample_buckets: [outside] }] })
+  const slots = wrapper.findAll('[data-testid="reference-24h-timeline"] [role="img"]')
+  expect(slots).toHaveLength(24)
+  expect(slots.every(slot => slot.attributes('data-state') === 'unknown')).toBe(true)
+  await wrapper.setProps({ coverage: undefined })
+  expect(wrapper.find('[data-testid="reference-24h-timeline"]').exists()).toBe(false)
+  expect(wrapper.text()).toContain('暂无历史数据')
 })
 
 it('distinguishes an enabled check awaiting its first result from a disabled check', async () => {
@@ -253,4 +251,28 @@ it('shows each configured model with its own history limit', async () => {
   expect(models[1].text()).toContain('gpt-b')
   expect(models[1].find('[data-testid="candy-history-slots"]').element.children).toHaveLength(30)
   expect(wrapper.findAll('[data-testid="candy-history-bar"]')).toHaveLength(2)
+})
+
+it('reserves aligned intelligence space while retaining production card classes', () => {
+  const { wrapper } = hoverFixture()
+  expect(wrapper.get('[data-testid="monitor-card-grid"]').classes()).toContain('items-stretch')
+  const article = wrapper.get('[data-testid="monitor-group-card"]')
+  expect(article.classes()).toContain('studio-monitor-group-card')
+  expect((article.element as HTMLElement).style.height).toBe('100%')
+  const intelligence = wrapper.get('[data-testid="candy-history"]').element as HTMLElement
+  expect(intelligence.style.minHeight).toBe('108px')
+  expect(intelligence.style.maxHeight).toBe('')
+})
+
+it('opens model details in the fixed 24h period without reloading on every clock tick', async () => {
+  const { wrapper, row } = hoverFixture()
+  vi.mocked(getMatrix).mockClear()
+  await wrapper.setProps({ filter: { range: '30d', platforms: ['openai'], groupIds: [7], models: [] } })
+  await wrapper.get('[data-testid="reference-view-models"]').trigger('click')
+  await flushPromises()
+  expect(getMatrix).toHaveBeenCalledOnce()
+  expect(getMatrix).toHaveBeenCalledWith(expect.objectContaining({ range: '24h', groupIds: [row.group_id] }), 'platform_group_model', false, expect.any(AbortSignal))
+  for (const offset of [1000, 2000, 3000]) await wrapper.setProps({ now: Date.now() + offset })
+  await flushPromises()
+  expect(getMatrix).toHaveBeenCalledOnce()
 })

@@ -175,6 +175,27 @@ func TestBuildV1ModelsURL(t *testing.T) {
 	require.Equal(t, "https://gateway.example.com/antigravity/v1/models", buildV1ModelsURL("https://gateway.example.com/antigravity/"))
 }
 
+func TestBuildOpenAIOAuthModelSyncRequestForDisabledAccount(t *testing.T) {
+	account := &Account{
+		Platform: PlatformOpenAI,
+		Type:     AccountTypeOAuth,
+		Status:   AccountStatusInactive,
+		Credentials: map[string]any{
+			"access_token":       "stored-access-token",
+			"chatgpt_account_id": "workspace-id",
+			"plan_type":          "free",
+		},
+	}
+	gateway := &OpenAIGatewayService{openAITokenProvider: &OpenAITokenProvider{}}
+	service := &AccountTestService{openaiGatewayService: gateway}
+	_, _, err := gateway.GetAccessToken(t.Context(), account)
+	require.ErrorIs(t, err, errOpenAIInferenceAccountDisabled)
+	request, err := service.buildOpenAIOAuthUpstreamModelsRequest(t.Context(), account)
+	require.NoError(t, err)
+	require.Equal(t, "Bearer stored-access-token", request.Header.Get("Authorization"))
+	require.Equal(t, "workspace-id", request.Header.Get("chatgpt-account-id"))
+}
+
 func TestBuildOpenAIModelsURL(t *testing.T) {
 	t.Parallel()
 
@@ -692,6 +713,37 @@ func TestSyncUpstreamModelCatalogPrefersDirectUpstreamMetadata(t *testing.T) {
 	require.Equal(t, []string{"low", "high", "ultra"}, metadata.SupportedReasoningLevels)
 	require.Equal(t, []string{"text", "image"}, metadata.InputModalities)
 	require.Equal(t, int64(256_000), metadata.ContextWindow)
+}
+
+func TestSyncUpstreamModelCatalogPro500ShowsPlanTier(t *testing.T) {
+	const model = "gpt-6.2-astra"
+	const reportedTiers = `[{"id":"priority","name":"My Fast"}]`
+	upstream := &httpUpstreamRecorder{resp: &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body: io.NopCloser(strings.NewReader(`{"models":[{
+			"slug":"gpt-6.2-astra","supported_reasoning_levels":[{"effort":"low"}],
+			"input_modalities":["text"],"context_window":272000,"service_tiers":` + reportedTiers + `
+		}]}`)),
+	}}
+	repo := &upstreamModelMetadataRepoStub{}
+	svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream, cfg: upstreamModelSyncTestConfig()}
+	account := &Account{ID: 13, Platform: PlatformOpenAI, Type: AccountTypeOAuth,
+		Credentials: map[string]any{"access_token": "test", "plan_type": "promax"},
+	}
+
+	catalog, err := svc.SyncUpstreamModelCatalog(context.Background(), account)
+	require.NoError(t, err)
+	require.Empty(t, catalog.Warnings)
+	require.Len(t, upstream.requests, 1)
+	var tiers []configuredCodexServiceTier
+	require.NoError(t, json.Unmarshal(catalog.Metadata[model].CodexToolCapabilities["service_tiers"], &tiers))
+	require.Len(t, tiers, 2)
+	require.Equal(t, "My Fast", tiers[0].Name)
+	require.Equal(t, OpenAIFastTierUltrafast, tiers[1].ID)
+	metadata, ok := account.GetUpstreamModelMetadata(model)
+	require.True(t, ok)
+	require.JSONEq(t, reportedTiers, string(metadata.CodexToolCapabilities["service_tiers"]))
 }
 
 // Scenario: 上游 /models 增删型号后，正式同步用最新清单替换能力快照。

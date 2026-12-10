@@ -100,6 +100,12 @@ vi.mock('@/stores/auth', () => ({
   useAuthStore: () => ({ user: { id: 1 } }),
 }))
 
+vi.mock('vue-router', async () => ({
+  ...await vi.importActual<typeof import('vue-router')>('vue-router'),
+  useRoute: () => ({ query: {} }),
+  useRouter: () => ({ replace: vi.fn() }),
+}))
+
 vi.mock('@/api/channelMonitorV2', () => ({ getMatrix }))
 
 vi.mock('@/stores/onboarding', () => ({
@@ -274,6 +280,8 @@ const mountView = async () => {
   const wrapper = mount(KeysView, {
     global: {
       stubs: {
+        UserKeyRiskNotices: true,
+        ApiKeyGroupDialog: true,
         RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
         AppLayout: AppLayoutStub,
         TablePageLayout: TablePageLayoutStub,

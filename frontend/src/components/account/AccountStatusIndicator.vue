@@ -186,8 +186,10 @@ const isQualityPaused = computed(() => props.account.status === 'quality_paused'
 const hasQualityModels = computed(() => accountQualityModels(props.account.extra).length > 0)
 
 // Computed: is rate limited (429)
+const isOpenAIInactive = computed(() => props.account.platform === 'openai' && props.account.status === 'inactive')
+
 const isRateLimited = computed(() => {
-  if (!props.account.rate_limit_reset_at) return false
+  if (isOpenAIInactive.value || !props.account.rate_limit_reset_at) return false
   return new Date(props.account.rate_limit_reset_at) > new Date()
 })
 
@@ -199,6 +201,7 @@ type AccountModelStatusItem = {
 
 // Computed: active model statuses (普通模型限流 + 积分耗尽 + 走积分中)
 const activeModelStatuses = computed<AccountModelStatusItem[]>(() => {
+  if (isOpenAIInactive.value) return []
   const extra = props.account.extra as Record<string, unknown> | undefined
   const modelLimits = extra?.model_rate_limits as
     | Record<string, { rate_limited_at: string; rate_limit_reset_at: string }>
@@ -281,13 +284,13 @@ const formatScopeName = (scope: string): string => {
 
 // Computed: is overloaded (529)
 const isOverloaded = computed(() => {
-  if (!props.account.overload_until) return false
+  if (isOpenAIInactive.value || !props.account.overload_until) return false
   return new Date(props.account.overload_until) > new Date()
 })
 
 // Computed: is temp unschedulable
 const isTempUnschedulable = computed(() => {
-  if (!props.account.temp_unschedulable_until) return false
+  if (isOpenAIInactive.value || !props.account.temp_unschedulable_until) return false
   return new Date(props.account.temp_unschedulable_until) > new Date()
 })
 

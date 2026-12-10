@@ -30,6 +30,8 @@ type AccountIntelligenceInput struct {
 	ReasoningEffort          string `json:"reasoning_effort"`
 	Prompt                   string `json:"prompt"`
 	RequestedReasoningEffort string `json:"-"`
+	ScheduleRevision         int64  `json:"-"`
+	ScheduleLeaseID          string `json:"-"`
 }
 type AccountIntelligenceTest struct {
 	ID                       string     `json:"id"`
@@ -40,6 +42,8 @@ type AccountIntelligenceTest struct {
 	Model                    string     `json:"model"`
 	ReasoningEffort          string     `json:"reasoning_effort"`
 	RequestedReasoningEffort string     `json:"requested_reasoning_effort,omitempty"`
+	ScheduleRevision         int64      `json:"schedule_revision,omitempty"`
+	ScheduleLeaseID          string     `json:"schedule_lease_id,omitempty"`
 	Prompt                   string     `json:"prompt"`
 	ExpectedAnswer           string     `json:"expected_answer,omitempty"`
 	ScoringVersion           string     `json:"scoring_version"`
@@ -167,6 +171,7 @@ func validateIntelligenceModel(a *Account, model string) error {
 }
 func newAccountIntelligenceTest(id int64, in AccountIntelligenceInput) *AccountIntelligenceTest {
 	item := &AccountIntelligenceTest{ID: uuid.NewString(), RequestID: in.RequestID, AccountID: id, Source: "manual", Kind: in.Kind, Model: in.Model, ReasoningEffort: in.ReasoningEffort, RequestedReasoningEffort: in.RequestedReasoningEffort, Prompt: in.Prompt, ScoringVersion: "candy-21-v1", Status: "running", CreatedAt: time.Now()}
+	item.ScheduleRevision, item.ScheduleLeaseID = in.ScheduleRevision, in.ScheduleLeaseID
 	if in.Kind == "candy" {
 		item.ExpectedAnswer = "21"
 	} else {
@@ -217,7 +222,7 @@ func truncateIntelligenceText(s string, n int) string {
 	}
 	return s
 }
-func (s *AccountTestService) finishAccountIntelligence(repo AccountIntelligenceRepository, item *AccountIntelligenceTest) {
+func (s *AccountTestService) finishAccountIntelligence(repo AccountIntelligenceRepository, item *AccountIntelligenceTest) error {
 	now := time.Now()
 	item.FinishedAt = &now
 	if item.LatencyMs == 0 {
@@ -225,8 +230,24 @@ func (s *AccountTestService) finishAccountIntelligence(repo AccountIntelligenceR
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := repo.IntelligenceFinish(ctx, item); err != nil { /* History marks abandoned running jobs after the execution deadline. */
+	if item.Source == "scheduled" && item.ScheduleLeaseID != "" {
+		atomic, ok := repo.(AccountIntelligenceAtomicRepository)
+		if !ok {
+			return errors.New("atomic IQ persistence is unavailable")
+		}
+		var err error
+		for attempt := 0; attempt < 3; attempt++ {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			err = atomic.IntelligenceFinishScheduled(ctx, item)
+			if err == nil {
+				return nil
+			}
+		}
+		return err
 	}
+	return repo.IntelligenceFinish(ctx, item)
 }
 func (s *AccountTestService) AccountIntelligenceHistory(ctx context.Context, ids []int64, limit, offset int) ([]AccountIntelligenceTest, error) {
 	repo, err := s.intelligenceRepo()
