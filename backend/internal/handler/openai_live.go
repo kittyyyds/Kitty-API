@@ -117,7 +117,13 @@ func (h *OpenAIGatewayHandler) Live(c *gin.Context) {
 	defer userRelease()
 
 	identity := liveCallIdentity(c, apiKey, subject.UserID, subscription)
-	created, err := h.gatewayService.CreateLiveCall(c.Request.Context(), request, identity, subject.Concurrency)
+	liveCtx := service.WithAccountModerationHook(c.Request.Context(), func(accountID int64) error {
+		if d := checkSelectedAccountModeration(c, accountID); d != nil && !d.Allowed {
+			return &accountModerationBlockedError{decision: d}
+		}
+		return nil
+	})
+	created, err := h.gatewayService.CreateLiveCall(liveCtx, request, identity, subject.Concurrency)
 	if err != nil {
 		h.writeLiveCreateError(c, err)
 		return
@@ -182,6 +188,11 @@ func liveCallIdentity(
 }
 
 func (h *OpenAIGatewayHandler) writeLiveCreateError(c *gin.Context, err error) {
+	var modErr *accountModerationBlockedError
+	if errors.As(err, &modErr) {
+		h.openAIContentModerationError(c, modErr.decision)
+		return
+	}
 	switch {
 	case errors.Is(err, service.ErrLiveConcurrencyFull):
 		h.errorResponse(c, http.StatusTooManyRequests, "rate_limit_error", userfacing.LiveConcurrencyReached)

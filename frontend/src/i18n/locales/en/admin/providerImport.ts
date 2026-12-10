@@ -73,9 +73,16 @@ export default {
       PROVIDER_KEY_SECRET_UNAVAILABLE: 'The provider did not return the complete API key. Try again later.',
       PROVIDER_LOGIN_UNAVAILABLE: 'The saved provider login could not be read. Sign in to the site again in Upstream Management.',
       PROVIDER_LOGIN_FAILED: 'Provider login failed: the saved credential is invalid or expired. Sign in to the site again in Upstream Management.',
+      PROVIDER_TURNSTILE_REQUIRED: 'The provider site enables Turnstile human verification. Switch this provider to token login in Upstream Management.',
+      PROVIDER_CAPTCHA_REQUIRED: 'The provider site enables CAPTCHA verification. Switch this provider to token login in Upstream Management.',
+      PROVIDER_CHALLENGE_BLOCKED: 'The provider site blocked the request with a Cloudflare or WAF security challenge. Use token login or allowlist this server’s IP.',
+      PROVIDER_TWO_FACTOR_REQUIRED: 'This provider account requires two-factor authentication (2FA). Switch it to token login in Upstream Management.',
       PROVIDER_TOKEN_EXPIRED: 'The provider access token has expired. Create a new one on the provider site and update it in Upstream Management.',
       PROVIDER_TOKEN_RETIRED: 'The provider has retired legacy system access tokens. Create a nap_ personal access token under its Security settings → Access tokens and update it in Upstream Management.',
-      PROVIDER_SCOPE_DENIED: 'The provider access token lacks the {scope} permission. Grant it to the token on the provider site and try again.'
+      PROVIDER_SCOPE_DENIED: 'The provider access token lacks the {scope} permission. Grant it to the token on the provider site and try again.',
+      PROVIDER_BINDING_CONFLICT: 'Cannot combine a provider API key with a manual API key. Choose only one source.',
+      PROVIDER_BINDING_INCOMPLETE: 'Choose both a provider and one of its API keys.',
+      PROVIDER_PLATFORM_UNSUPPORTED: 'Importing a key from a provider is not supported for this account platform or type.'
     }
   }
 }

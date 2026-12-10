@@ -20,6 +20,7 @@
           :aria-pressed="modelValue === amt"
           :class="[
             'amount-input__preset',
+            quoteFor(amt).percent > 0 ? 'amount-input__preset--tiered' : '',
             modelValue === amt
               ? 'amount-input__preset--active'
               : '',

@@ -47,22 +47,48 @@ func (h *AccountHandler) IntelligenceHistory(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	response.Success(c, result)
 }
-func (h *AccountHandler) IntelligenceRecent(c *gin.Context) {
-	parts := strings.Split(c.Query("ids"), ",")
+func parseIntelligenceAccountIDs(raw string) ([]int64, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, false
+	}
+	parts := strings.Split(raw, ",")
 	if len(parts) > 100 {
-		response.BadRequest(c, "Too many accounts")
-		return
+		return nil, false
 	}
 	ids := make([]int64, 0, len(parts))
 	for _, part := range parts {
-		id, e := strconv.ParseInt(part, 10, 64)
+		id, e := strconv.ParseInt(strings.TrimSpace(part), 10, 64)
 		if e != nil || id <= 0 {
-			response.BadRequest(c, "Invalid account ID")
-			return
+			return nil, false
 		}
 		ids = append(ids, id)
 	}
+	return ids, len(ids) > 0
+}
+
+func (h *AccountHandler) IntelligenceRecent(c *gin.Context) {
+	ids, ok := parseIntelligenceAccountIDs(c.Query("ids"))
+	if !ok {
+		response.BadRequest(c, "Invalid account ID")
+		return
+	}
 	result, err := h.accountTestService.AccountIntelligenceHistory(c.Request.Context(), ids, 20, 0)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	response.Success(c, result)
+}
+
+func (h *AccountHandler) IntelligenceSchedulesBatch(c *gin.Context) {
+	ids, ok := parseIntelligenceAccountIDs(c.Query("ids"))
+	if !ok {
+		response.BadRequest(c, "Invalid account ID")
+		return
+	}
+	result, err := h.accountTestService.GetIntelligenceSchedulesBatch(c.Request.Context(), ids)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -91,12 +117,15 @@ func (h *AccountHandler) SaveIntelligenceSchedule(c *gin.Context) {
 		response.BadRequest(c, "Invalid account ID")
 		return
 	}
-	var in service.AccountIntelligenceSchedule
+	var in struct {
+		service.AccountIntelligenceSchedule
+		RunNow bool `json:"run_now"`
+	}
 	if c.ShouldBindJSON(&in) != nil {
 		response.BadRequest(c, "Invalid schedule input")
 		return
 	}
-	result, err := h.accountTestService.SaveIntelligenceSchedule(c.Request.Context(), id, in)
+	result, err := h.accountTestService.SaveIntelligenceScheduleWithOptions(c.Request.Context(), id, in.AccountIntelligenceSchedule, in.RunNow)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return

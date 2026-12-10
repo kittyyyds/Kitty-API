@@ -293,7 +293,8 @@ func providerFailureKind(err error) string {
 	case errors.As(err, &scope):
 		return "scope"
 	case errors.Is(err, errProviderAuthentication), errors.Is(err, errProviderStoredLogin),
-		errors.Is(err, errProviderTwoFactor), errors.Is(err, errProviderTurnstile):
+		errors.Is(err, errProviderTwoFactor), errors.Is(err, errProviderTurnstile),
+		errors.Is(err, errProviderCaptcha):
 		return "auth"
 	default:
 		return ""

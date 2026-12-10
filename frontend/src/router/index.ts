@@ -1,3 +1,4 @@
+import { studioDemo } from '@/features/studio-demo/mode'
 import { settingsLocation } from '@/utils/settingsSearch'
 /**
  * Vue Router configuration for Sub2API frontend
@@ -19,6 +20,11 @@ import { resolveRouteDocumentTitle } from './title'
  * Route definitions with lazy loading
  */
 const routes: RouteRecordRaw[] = [
+  {
+    path: '/studio', name: 'StudioExplorer', component: () => import('@/views/user/StudioExplorerView.vue'),
+    meta: { requiresAuth: true, title: '全站预览目录' },
+    beforeEnter: () => studioDemo ? true : '/dashboard',
+  },
   // ==================== Setup Routes ====================
   {
     path: '/setup',
@@ -279,7 +285,19 @@ const routes: RouteRecordRaw[] = [
     path: '/gpt-direct',
     name: 'GPTDirect',
     component: () => import('@/views/user/GPTDirectView.vue'),
-    meta: { requiresAuth: true, requiresAdmin: false, title: 'GPT Direct', titleKey: 'gptDirect.title', descriptionKey: 'gptDirect.subtitle' }
+    meta: { requiresAuth: true, requiresAdmin: false, requiresGptDirect: true, title: 'GPT Direct', titleKey: 'gptDirect.title', descriptionKey: 'gptDirect.subtitle' }
+  },
+  {
+    path: '/image',
+    name: 'ImageWorkbench',
+    component: () => import('@/views/user/ImageStudioView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: false, title: '生图', mediaKind: 'image' }
+  },
+  {
+    path: '/video',
+    name: 'VideoWorkbench',
+    component: () => import('@/views/user/VideoStudioView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: false, title: '视频生成', mediaKind: 'video' }
   },
   {
     path: '/apps',
@@ -398,6 +416,7 @@ const routes: RouteRecordRaw[] = [
     meta: {
       requiresAuth: true,
       requiresAdmin: false,
+      requiresMCP: true,
       title: 'MCP Connection',
       titleKey: 'mcp.title',
       descriptionKey: 'mcp.description'
@@ -410,6 +429,7 @@ const routes: RouteRecordRaw[] = [
     meta: {
       requiresAuth: true,
       requiresAdmin: false,
+      requiresMCP: true,
       title: 'Authorize MCP Application',
       titleKey: 'mcp.consentTitle'
     }
@@ -440,6 +460,9 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/payment', redirect: '/purchase' },
+  { path: '/recharge', redirect: '/purchase' },
+  {
     path: '/purchase',
     name: 'PurchaseSubscription',
     component: () => import('@/views/user/PaymentView.vue'),
@@ -464,7 +487,7 @@ const routes: RouteRecordRaw[] = [
       requiresPayment: true
     }
   },
-  { path: '/coupons', name: 'UserCoupons', component: () => import('@/views/user/UserCouponsView.vue'), meta: { requiresAuth: true, requiresAdmin: false, title: 'My coupons', titleKey: 'coupon.title' } },
+  { path: '/coupons', name: 'UserCoupons', component: () => import('@/views/user/UserCouponsView.vue'), meta: { requiresAuth: true, requiresAdmin: false, requiresCoupons: true, title: 'My coupons', titleKey: 'coupon.title' } },
   {
     path: '/invoices',
     name: 'UserInvoices',
@@ -613,53 +636,25 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/admin/risk-control',
-    name: 'AdminRiskControl',
-    component: () => import('@/views/admin/RiskControlView.vue'),
+    redirect: to => ({ path: '/admin/risk-distill', query: { tab: 'moderation', ...to.query }, hash: to.hash })
+  },
+  {
+    path: '/admin/risk-distill',
+    name: 'AdminRiskDistill',
+    component: () => import('@/views/admin/RiskDistillView.vue'),
     meta: {
       requiresAuth: true,
       requiresAdmin: true,
-      title: 'Risk Control',
-      titleKey: 'admin.riskControl.title',
-      descriptionKey: 'admin.riskControl.description',
-      requiresRiskControl: true
+      title: 'Risk Control Center',
+      titleKey: 'admin.riskDistill.center.title',
+      descriptionKey: 'admin.riskDistill.center.subtitle'
     }
-  },
-  {
-    path: '/security-records', name: 'SecurityRecords',
-    component: () => import('@/features/security-penalties/SecurityRecordsView.vue'),
-    meta: { requiresAuth: true, title: 'Security records', titleKey: 'securityRecords.title' }
   },
   {
     path: '/admin/ip-audit',
     name: 'AdminIPAudit',
     component: () => import('@/features/ip-audit/IPAuditView.vue'),
     meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'ipAudit.title' }
-  },
-  {
-    path: '/admin/prompt-audit',
-    name: 'AdminPromptAudit',
-    component: () => import('@/features/prompt-audit/PromptAuditView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: true,
-      title: 'Prompt Audit',
-      titleKey: 'admin.promptAudit.title',
-      descriptionKey: 'admin.promptAudit.description',
-      requiresRiskControl: true
-    }
-  },
-  {
-    path: '/admin/safety-prompt-audit',
-    name: 'AdminSafetyPromptAudit',
-    component: () => import('@/views/admin/SafetyPromptAuditView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: true,
-      title: 'Safety Injection Audit',
-      titleKey: 'admin.safetyPromptAudit.title',
-      descriptionKey: 'admin.safetyPromptAudit.description',
-      requiresRiskControl: true
-    }
   },
   {
     path: '/admin/audit-logs',
@@ -826,7 +821,7 @@ const routes: RouteRecordRaw[] = [
     path: '/admin/qqbot/records',
     name: 'AdminQQBotRecords',
     component: () => import('@/views/admin/QQBotRecordsView.vue'),
-    meta: { requiresAuth: true, requiresAdmin: true, title: 'QQ Activity Records', titleKey: 'qqbot.recordsTitle' }
+    meta: { requiresAuth: true, requiresAdmin: true, title: 'QQ Records and Diagnostics', titleKey: 'qqbot.workspace.records' }
   },
   {
     path: '/admin/qqbot/activities',
@@ -912,6 +907,7 @@ const routes: RouteRecordRaw[] = [
     meta: {
       requiresAuth: true,
       requiresAdmin: true,
+      requiresPromoCode: true,
       title: 'Promo Code Management',
       titleKey: 'admin.promo.title',
       descriptionKey: 'admin.promo.description'
@@ -1003,7 +999,7 @@ const routes: RouteRecordRaw[] = [
     path: '/admin/orders/coupons',
     name: 'AdminCoupons',
     component: () => import('@/views/admin/orders/AdminCouponsView.vue'),
-    meta: { requiresAuth: true, requiresAdmin: true, title: 'Recharge coupons', titleKey: 'coupon.adminTitle' }
+    meta: { requiresAuth: true, requiresAdmin: true, requiresCoupons: true, title: 'Recharge coupons', titleKey: 'coupon.adminTitle' }
   },
   {
     path: '/admin/orders/invoices',
@@ -1242,9 +1238,16 @@ router.beforeEach(async (to, _from, next) => {
     return
   }
 
-  if (to.meta.requiresSuperAdmin && !authStore.isSuperAdmin) {
-    next(authStore.isAdmin ? '/admin/dashboard' : '/dashboard')
-    return
+  if (to.meta.requiresSuperAdmin) {
+    // Only these legacy system pages opt in; other super-admin routes stay strict.
+    const isSystemAdminPage = to.name === 'AdminSettings' || to.name === 'AdminPlugins'
+    const canAccessSuperAdminRoute = isSystemAdminPage
+      ? authStore.canAccessSystemAdminPages
+      : authStore.isSuperAdmin
+    if (!canAccessSuperAdminRoute) {
+      next(authStore.isAdmin ? '/admin/dashboard' : '/dashboard')
+      return
+    }
   }
 
 
@@ -1266,7 +1269,7 @@ router.beforeEach(async (to, _from, next) => {
   // 公共设置可能尚未加载（App.vue 的 onMounted 异步拉取晚于首次导航，且纯静态部署
   // 无 __APP_CONFIG__ 注入）。此时 cachedPublicSettings 为空可能把功能开关
   // 误判为“未启用”而错误拦截，故这里先确保设置加载完成。
-  if ((to.meta.requiresPayment || to.meta.requiresRiskControl || to.meta.requiresChannelQualityPublic || to.meta.requiresChannelMonitor || to.meta.requiresSubscription || to.meta.requiresSupportTickets) && !appStore.publicSettingsLoaded) {
+  if ((to.meta.requiresPayment || to.meta.requiresRiskControl || to.meta.requiresChannelQualityPublic || to.meta.requiresChannelMonitor || to.meta.requiresSubscription || to.meta.requiresSupportTickets || to.meta.requiresCoupons || to.meta.requiresPromoCode || to.meta.requiresMCP || to.meta.requiresGptDirect) && !appStore.publicSettingsLoaded) {
     try {
       await appStore.fetchPublicSettings()
     } catch (error) {
@@ -1276,7 +1279,31 @@ router.beforeEach(async (to, _from, next) => {
 
 
   if (to.meta.requiresChannelQualityPublic && appStore.publicSettingsLoaded &&
-      appStore.cachedPublicSettings?.channel_quality_public_enabled === false) {
+      appStore.cachedPublicSettings?.channel_quality_public_enabled !== true) {
+    next(authStore.isAdmin ? '/admin/dashboard' : '/dashboard')
+    return
+  }
+
+  if (to.meta.requiresCoupons && appStore.publicSettingsLoaded &&
+      appStore.cachedPublicSettings?.coupons_enabled !== true) {
+    next(authStore.isAdmin ? '/admin/dashboard' : '/dashboard')
+    return
+  }
+
+  if (to.meta.requiresPromoCode && appStore.publicSettingsLoaded &&
+      appStore.cachedPublicSettings?.promo_code_enabled !== true) {
+    next(authStore.isAdmin ? '/admin/dashboard' : '/dashboard')
+    return
+  }
+
+  if (to.meta.requiresMCP && appStore.publicSettingsLoaded &&
+      appStore.cachedPublicSettings?.mcp_enabled !== true) {
+    next(authStore.isAdmin ? '/admin/dashboard' : '/dashboard')
+    return
+  }
+
+  if (to.meta.requiresGptDirect && appStore.publicSettingsLoaded &&
+      appStore.cachedPublicSettings?.gpt_direct_enabled !== true) {
     next(authStore.isAdmin ? '/admin/dashboard' : '/dashboard')
     return
   }

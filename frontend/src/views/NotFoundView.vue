@@ -1,78 +1,25 @@
 <template>
-  <div
-    class="relative flex min-h-screen items-center justify-center overflow-hidden bg-gray-50 px-4 dark:bg-dark-950"
-  >
-    <!-- Background Decoration -->
-    <div class="pointer-events-none absolute inset-0 overflow-hidden">
-      <div
-        class="absolute -right-40 -top-40 h-80 w-80 rounded-full bg-primary-400/10 blur-3xl"
-      ></div>
-      <div
-        class="absolute -bottom-40 -left-40 h-80 w-80 rounded-full bg-primary-500/10 blur-3xl"
-      ></div>
-    </div>
-
-    <div class="relative z-10 w-full max-w-md text-center">
-      <!-- 404 Display -->
-      <div class="mb-8">
-        <div class="relative inline-block">
-          <span class="text-[12rem] font-bold leading-none text-gray-100 dark:text-dark-800"
-            >404</span
-          >
-          <div class="absolute inset-0 flex items-center justify-center">
-            <div
-              class="flex h-24 w-24 items-center justify-center rounded-2xl bg-gradient-to-br from-primary-500 to-primary-600 shadow-lg shadow-primary-500/30"
-            >
-              <svg
-                class="h-12 w-12 text-white"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                stroke-width="1.5"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"
-                />
-              </svg>
-            </div>
-          </div>
+  <div class="kitty-notfound-page flex min-h-screen items-center justify-center px-4">
+    <div class="kitty-notfound-card text-center">
+      <div class="kitty-notfound-eyebrow">ERROR 404 · PAGE NOT FOUND</div>
+      <div class="kitty-notfound-illust">
+        <span class="kitty-notfound-digits" aria-hidden="true">404</span>
+        <div class="kitty-notfound-mascot">
+          <KittyMascotSvg variant="sleepy" :size="92" />
         </div>
       </div>
-
-      <!-- Text Content -->
-      <div class="mb-8">
-        <h1 class="mb-3 text-2xl font-bold text-gray-900 dark:text-white">
-          {{ t('errors.pageNotFound') }}
-        </h1>
-        <p class="text-gray-500 dark:text-dark-400">
-          The page you are looking for doesn't exist or has been moved.
-        </p>
-      </div>
-
-      <!-- Action Buttons -->
-      <div class="flex flex-col justify-center gap-3 sm:flex-row">
-        <button @click="goBack" class="btn btn-secondary">
-          <Icon name="arrowLeft" size="md" class="mr-2" />
-          Go Back
+      <h1 class="kitty-notfound-title">{{ t('errors.pageNotFound') }}</h1>
+      <p class="kitty-notfound-desc">当前访问的页面路径不存在或已迁移，可返回上一页或前往工作台首页。</p>
+      <div class="mt-7 flex flex-wrap items-center justify-center gap-3">
+        <button type="button" @click="goBack" class="btn btn-secondary">
+          <Icon name="arrowLeft" size="sm" class="mr-1.5" />
+          返回上一页
         </button>
         <router-link to="/dashboard" class="btn btn-primary">
-          <Icon name="home" size="md" class="mr-2" />
-          Go to Dashboard
+          <Icon name="home" size="sm" class="mr-1.5" />
+          回到仪表盘
         </router-link>
       </div>
-
-      <!-- Help Link -->
-      <p class="mt-8 text-sm text-gray-400 dark:text-dark-500">
-        Need help?
-        <a
-          href="#"
-          class="text-primary-600 transition-colors hover:text-primary-500 dark:text-primary-400 dark:hover:text-primary-300"
-        >
-          Contact support
-        </a>
-      </p>
     </div>
   </div>
 </template>
@@ -81,6 +28,7 @@
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import Icon from '@/components/icons/Icon.vue'
+import KittyMascotSvg from '@/components/common/KittyMascotSvg.vue'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -89,3 +37,60 @@ function goBack(): void {
   router.back()
 }
 </script>
+
+<style scoped>
+.kitty-notfound-page {
+  background: var(--studio-canvas, #f7f7f2);
+  color: var(--studio-ink, #141413);
+}
+.kitty-notfound-card {
+  max-width: 480px;
+  width: 100%;
+  padding: 44px 36px;
+  border-radius: 26px;
+  background: var(--studio-surface, #fffefa);
+  border: 1px solid var(--studio-line, #e4e3da);
+  box-shadow: 0 18px 48px rgba(20, 20, 19, 0.05);
+}
+.kitty-notfound-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--studio-accent, #a85432);
+  margin-bottom: 12px;
+}
+.kitty-notfound-illust {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 136px;
+  margin-bottom: 12px;
+}
+.kitty-notfound-digits {
+  font-family: var(--font-serif);
+  font-size: 122px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: rgba(20, 20, 19, 0.06);
+  user-select: none;
+}
+.kitty-notfound-mascot {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.kitty-notfound-title {
+  font-family: var(--font-serif);
+  font-size: 26px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.kitty-notfound-desc {
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--studio-ink-muted, #6f6e66);
+}
+</style>

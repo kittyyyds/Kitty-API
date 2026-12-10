@@ -106,11 +106,13 @@ func (h *AccountHandler) PreviewUpstreamGroup(c *gin.Context) {
 		return
 	}
 	var req struct {
-		AccountID int64  `json:"account_id" binding:"min=0"`
-		Platform  string `json:"platform"`
-		BaseURL   string `json:"base_url"`
-		APIKey    string `json:"api_key"`
-		ProxyID   *int64 `json:"proxy_id" binding:"omitempty,gt=0"`
+		AccountID     int64  `json:"account_id" binding:"min=0"`
+		ProviderID    string `json:"provider_id"`
+		ProviderKeyID string `json:"provider_key_id"`
+		Platform      string `json:"platform"`
+		BaseURL       string `json:"base_url"`
+		APIKey        string `json:"api_key"`
+		ProxyID       *int64 `json:"proxy_id" binding:"omitempty,gt=0"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid group preview request")
@@ -120,7 +122,7 @@ func (h *AccountHandler) PreviewUpstreamGroup(c *gin.Context) {
 	var account *service.Account
 	if req.AccountID > 0 {
 		// A stored key must only be sent with its stored URL, headers and proxy.
-		if req.Platform != "" || req.BaseURL != "" || req.APIKey != "" || req.ProxyID != nil {
+		if req.Platform != "" || req.BaseURL != "" || req.APIKey != "" || req.ProxyID != nil || hasProviderKeySelection(req.ProviderID, req.ProviderKeyID) {
 			response.BadRequest(c, "Use either a saved account or draft credentials")
 			return
 		}
@@ -129,6 +131,32 @@ func (h *AccountHandler) PreviewUpstreamGroup(c *gin.Context) {
 		if err != nil {
 			response.ErrorFrom(c, err)
 			return
+		}
+	} else if hasProviderKeySelection(req.ProviderID, req.ProviderKeyID) {
+		if strings.TrimSpace(req.APIKey) != "" {
+			response.BadRequest(c, "A provider import cannot also include a manual API key")
+			return
+		}
+		if !service.IsUpstreamBillingProbeIdentity(req.Platform, service.AccountTypeAPIKey) || !isSupportedProviderImportPlatform(req.Platform) {
+			response.BadRequest(c, "A supported platform is required for provider group preview")
+			return
+		}
+		resolved, err := h.resolveProviderSelection(ctx, req.ProviderID, req.ProviderKeyID, req.Platform)
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
+		account = &service.Account{
+			Platform: req.Platform, Type: service.AccountTypeAPIKey, ProxyID: req.ProxyID,
+			Credentials: map[string]any{"base_url": resolved.baseURL, "api_key": resolved.key.secret},
+		}
+		if req.ProxyID != nil {
+			proxy, err := h.adminService.GetProxy(ctx, *req.ProxyID)
+			if err != nil {
+				response.ErrorFrom(c, err)
+				return
+			}
+			account.Proxy = proxy
 		}
 	} else {
 		if !service.IsUpstreamBillingProbeIdentity(req.Platform, service.AccountTypeAPIKey) || strings.TrimSpace(req.BaseURL) == "" || strings.TrimSpace(req.APIKey) == "" {

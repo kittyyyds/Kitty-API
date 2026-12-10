@@ -20,21 +20,7 @@
           <span>{{ tab.label }}</span>
         </button>
       </div>
-      <div class="checkout-body" :class="{ 'is-package-selection': !cashierOpen && activeTab === 'recharge' && paymentPhase === 'select' }">
-      <header v-show="cashierOpen || activeTab !== 'recharge' || paymentPhase !== 'select'" class="checkout-heading">
-        <div class="checkout-heading__mark" aria-hidden="true">
-          <Icon name="creditCard" size="lg" :stroke-width="1.8" />
-        </div>
-        <div class="min-w-0 flex-1">
-          <h1>{{ t('payment.cashierTitle') }}</h1>
-          <p class="checkout-heading__copy">{{ t('payment.checkoutSubtitle') }}</p>
-        </div>
-        <div class="checkout-protection">
-          <Icon name="shield" size="sm" :stroke-width="2" />
-          <span>{{ t('payment.protectedPayment') }}</span>
-        </div>
-      </header>
-
+      <div class="checkout-body">
       <div v-if="loading" class="checkout-loading" role="status" :aria-label="t('common.loading')">
         <div class="checkout-spinner" />
       </div>
@@ -48,6 +34,7 @@
             :qr-code="paymentState.qrCode"
             :expires-at="paymentState.expiresAt"
             :payment-type="paymentState.paymentType"
+            :provider-key="paymentState.providerKey"
             :pay-url="paymentState.payUrl"
             :order-type="paymentState.orderType"
             :currency="paymentState.currency || selectedCurrency"
@@ -70,31 +57,25 @@
             </div>
 
             <template v-else>
-              <div v-if="renderedBonusNotice" class="prose dark:prose-invert mb-4 max-w-none" v-html="renderedBonusNotice" />
-              <RechargePackages v-show="!cashierOpen" :amounts="rechargeAmounts" :bonus-rules="checkout.recharge_bonus_rules" :bonus-tiers="rechargeBonusTiers" :bonus-mode="rechargeBonusMode"
-                :recharge-multiplier="balanceRechargeMultiplier" :min="globalMinAmount" :max="globalMaxAmount" :currency="selectedCurrency"
-                :balance="balancePreviewReady ? user?.balance ?? 0 : null" @select="selectRechargePackage" />
-              <button v-if="cashierOpen" type="button" class="checkout-back-packages" @click="backToPackages"><Icon name="arrowLeft" size="sm" />{{ t('payment.packages.back') }}</button>
-            <div v-show="cashierOpen" class="checkout-shell">
+            <div class="checkout-shell checkout-shell--recharge" data-testid="native-recharge-checkout">
               <div class="checkout-flow">
-                <section class="checkout-selected-package" aria-labelledby="checkout-amount-title">
-                  <span>{{ t('payment.packages.selected') }}</span>
-                  <h2 id="checkout-amount-title" tabindex="-1">{{ formatSelectedPaymentAmount(validAmount) }}</h2>
-                  <p>{{ t('payment.creditedBalance') }} <strong>${{ creditedAmount.toFixed(2) }}</strong></p>
-                  <p v-if="balanceRechargeMultiplier !== 1">{{ t('payment.rechargeRatePreview', { currency: selectedCurrency, usd: balanceRechargeMultiplier.toFixed(2) }) }}</p>
+                <section class="checkout-section" aria-labelledby="checkout-amount-title">
+                  <div class="checkout-section__heading">
+                    <span class="studio-checkout-section-icon" aria-hidden="true"><Icon name="dollar" size="sm" /></span>
+                    <h2 id="checkout-amount-title">充值金额</h2>
+                  </div>
+                  <AmountInput v-model="amount" :amounts="rechargeAmounts" :bonus-rules="checkout.recharge_bonus_rules" :bonus-tiers="rechargeBonusTiers" :bonus-mode="rechargeBonusMode" :recharge-multiplier="balanceRechargeMultiplier" :min="globalMinAmount" :max="globalMaxAmount" :currency="selectedCurrency" />
+                  <div v-if="renderedBonusNotice" class="prose dark:prose-invert checkout-bonus-notice" v-html="renderedBonusNotice" />
                   <p v-if="activeBonusRule" class="checkout-selected-bonus">{{ t(activeBonusRule.validity_days === 0 ? 'payment.permanentTierBonus' : 'payment.tierBonus', { amount: activeBonusRule.bonus_amount.toFixed(2), days: activeBonusRule.validity_days }) }}</p>
                 </section>
 
                 <section class="checkout-section" aria-labelledby="checkout-method-title">
                   <div class="checkout-section__heading">
-                    <span class="checkout-step checkout-step--mint">1</span>
-                    <div>
-                      <h2 id="checkout-method-title">{{ t('payment.selectMethod') }}</h2>
-                      <p>{{ t('payment.selectMethodHint') }}</p>
-                    </div>
+                    <span class="studio-checkout-section-icon" aria-hidden="true"><Icon name="creditCard" size="sm" /></span>
+                    <h2 id="checkout-method-title">{{ t('payment.selectMethod') }}</h2>
                   </div>
                   <PaymentMethodSelector
-                    detailed
+                    compact
                     :methods="methodOptions"
                     :selected="selectedMethod"
                     @select="selectedMethod = $event"
@@ -106,99 +87,106 @@
 
               <aside class="checkout-sidebar">
                 <section class="checkout-summary" aria-labelledby="checkout-summary-title">
-                <div class="checkout-summary__total">
-                  <p id="checkout-summary-title">{{ t('payment.actualPay') }}</p>
-                  <strong>{{ formatSelectedPaymentAmount(totalAmount) }}</strong>
-                </div>
+                  <header class="studio-receipt-heading"><h2 id="checkout-summary-title">订单摘要</h2><small>{{ selectedCurrency }}</small></header>
+                  <div class="studio-receipt-customer"><span>充值账户</span><strong>{{ user?.username || user?.email || '—' }}</strong><p>当前余额 <b>{{ balancePreviewReady ? '$' + (user?.balance ?? 0).toFixed(2) : '—' }}</b></p></div>
 
-                <dl class="checkout-breakdown">
-                  <div>
-                    <dt>{{ t('payment.paymentAmount') }}</dt>
-                    <dd>{{ formatSelectedPaymentAmount(validAmount) }}</dd>
-                  </div>
-                  <div v-if="discountAmount > 0" class="checkout-breakdown__accent">
-                    <dt>{{ t('payment.rechargeBonus.discountLabelWithPercent', { percent: bonusQuote.percent }) }}</dt>
-                    <dd>-{{ formatSelectedPaymentAmount(discountAmount) }}</dd>
-                  </div>
-                  <div v-if="couponQuote && couponQuote.discount_amount > 0" class="checkout-breakdown__accent">
-                    <dt>{{ t('coupon.discount') }}</dt><dd>-{{ formatSelectedPaymentAmount(couponQuote.discount_amount) }}</dd>
-                  </div>
-                  <div v-if="feeRate > 0">
-                    <dt>{{ t('payment.fee') }} ({{ feeRate }}%)</dt>
-                    <dd>{{ formatSelectedPaymentAmount(feeAmount) }}</dd>
-                  </div>
-                  <div>
-                    <dt>{{ t('payment.baseCredit') }}</dt>
-                    <dd data-testid="base-credit">${{ baseCreditAmount.toFixed(2) }}</dd>
-                  </div>
-                  <div v-if="showBonusRow" class="checkout-breakdown__accent">
-                    <dt>{{ t('payment.siteRechargeBonus') }}</dt><dd>+${{ bonusQuote.bonus.toFixed(2) }}</dd>
-                  </div>
-                  <div v-if="couponQuote && couponQuote.coupon_bonus > 0" class="checkout-breakdown__accent">
-                    <dt>{{ t('coupon.couponBonus') }}</dt><dd>+${{ couponQuote.coupon_bonus.toFixed(2) }}</dd>
-                  </div>
-                  <div v-if="activeBonusRule" class="checkout-breakdown__accent">
-                    <dt>{{ t('payment.siteRechargeBonus') }} / {{ activeBonusRule.validity_days === 0 ? t('payment.neverExpires') : activeBonusRule.validity_days + ' ' + t('payment.days') }}</dt>
-                    <dd data-testid="new-bonus">+${{ activeBonusRule.bonus_amount.toFixed(2) }}</dd>
-                  </div>
-                  <div class="checkout-breakdown__accent">
-                    <dt>{{ t('payment.creditedBalance') }}</dt>
-                    <dd data-testid="total-credit">${{ creditedAmount.toFixed(2) }}</dd>
-                  </div>
-                </dl>
-
-                <button
-                  type="button"
-                  :class="['btn checkout-submit', paymentButtonClass]"
-                  :disabled="!canSubmit || submitting"
-                  @click="handleSubmitRecharge"
-                >
-                  <span v-if="submitting" class="checkout-submit__content">
-                    <span class="checkout-submit__spinner" />
-                    {{ t('common.processing') }}
-                  </span>
-                  <span v-else class="checkout-submit__content">
-                    {{ t('payment.createOrder') }} {{ formatSelectedPaymentAmount(totalAmount) }}
-                    <Icon name="arrowRight" size="sm" :stroke-width="2" />
-                  </span>
-                </button>
-
-                <div class="checkout-summary__security">
-                  <Icon name="lock" size="xs" :stroke-width="2" />
-                  <span>{{ t('payment.paymentSecurityHint') }}</span>
-                </div>
-                <p v-if="balanceRechargeMultiplier !== 1" class="checkout-account__note">
-                  {{ t('payment.rechargeRatePreview', { currency: selectedCurrency, usd: formatBalanceRechargeMultiplier(balanceRechargeMultiplier) }) }}
-                </p>
-                </section>
-
-                <section class="checkout-account" aria-labelledby="checkout-account-title">
-                  <div class="checkout-account__heading">
-                    <span class="checkout-summary__avatar" aria-hidden="true"><Icon name="user" size="sm" /></span>
-                    <div class="min-w-0">
-                      <h2 id="checkout-account-title">{{ t('payment.rechargeAccount') }}</h2>
-                      <p>{{ user?.username || '-' }}</p>
-                    </div>
-                  </div>
-                  <dl class="checkout-balances">
+                  <dl class="checkout-breakdown">
                     <div>
-                      <dt>{{ t('payment.currentBalance') }}</dt>
-                      <dd data-testid="current-balance">{{ balancePreviewReady ? '$' + (user?.balance ?? 0).toFixed(2) : '-' }}</dd>
+                      <dt>{{ t('payment.paymentAmount') }}</dt>
+                      <dd data-testid="receipt-amount">{{ validAmount > 0 ? formatSelectedPaymentAmount(validAmount) : '—' }}</dd>
+                    </div>
+                    <div v-if="discountAmount > 0" class="checkout-breakdown__accent">
+                      <dt>{{ t('payment.rechargeBonus.discountLabelWithPercent', { percent: bonusQuote.percent }) }}</dt>
+                      <dd>-{{ formatSelectedPaymentAmount(discountAmount) }}</dd>
+                    </div>
+                    <div v-if="couponQuote && couponQuote.discount_amount > 0" class="checkout-breakdown__accent">
+                      <dt>{{ t('coupon.discount') }}</dt><dd>-{{ formatSelectedPaymentAmount(couponQuote.discount_amount) }}</dd>
                     </div>
                     <div>
-                      <dt>{{ t('payment.projectedBalance') }}</dt>
-                      <dd data-testid="projected-balance">{{ balancePreviewReady && canSubmit ? '$' + projectedBalance.toFixed(2) : '-' }}</dd>
+                      <dt>{{ t('payment.fee') }}<template v-if="feeRate > 0"> ({{ feeRate }}%)</template></dt>
+                      <dd data-testid="receipt-fee">{{ validAmount > 0 ? formatSelectedPaymentAmount(feeAmount) : '—' }}</dd>
+                    </div>
+                    <div v-if="validAmount > 0">
+                      <dt>{{ t('payment.baseCredit') }}</dt>
+                      <dd data-testid="base-credit">${{ baseCreditAmount.toFixed(2) }}</dd>
+                    </div>
+                    <div v-if="showBonusRow" class="checkout-breakdown__accent">
+                      <dt>{{ bonusQuote.percent > 0 ? t('payment.rechargeBonus.amountLabelWithPercent', { percent: formatRechargeBonusNumber(bonusQuote.percent) }) : t('payment.siteRechargeBonus') }}</dt><dd>+${{ bonusQuote.bonus.toFixed(2) }}</dd>
+                    </div>
+                    <div v-if="couponQuote && couponQuote.coupon_bonus > 0" class="checkout-breakdown__accent">
+                      <dt>{{ t('coupon.couponBonus') }}</dt><dd>+${{ couponQuote.coupon_bonus.toFixed(2) }}</dd>
+                    </div>
+                    <div v-if="activeBonusRule" class="checkout-breakdown__accent">
+                      <dt>{{ t('payment.siteRechargeBonus') }} / {{ activeBonusRule.validity_days === 0 ? t('payment.neverExpires') : activeBonusRule.validity_days + ' ' + t('payment.days') }}</dt>
+                      <dd data-testid="new-bonus">+${{ activeBonusRule.bonus_amount.toFixed(2) }}</dd>
+                    </div>
+                    <div v-if="validAmount > 0" class="checkout-breakdown__accent">
+                      <dt>{{ t('payment.creditedBalance') }}</dt>
+                      <dd data-testid="total-credit">${{ creditedAmount.toFixed(2) }}</dd>
                     </div>
                   </dl>
-                  <p v-if="(checkout.recharge_bonus_summary?.available_amount ?? 0) > 0" class="checkout-account__note">
-                    {{ t('payment.includedBonusBalance', { amount: (checkout.recharge_bonus_summary?.available_amount ?? 0).toFixed(2) }) }}
-                  </p>
-                  <p v-if="checkout.recharge_bonus_summary?.next_expires_at" class="checkout-account__note">
-                    {{ t('payment.nextBonusExpiry', { time: formatBonusExpiry(checkout.recharge_bonus_summary.next_expires_at) }) }}
-                  </p>
-                  <p class="checkout-account__note checkout-account__note--muted">{{ t(balancePreviewReady ? 'payment.balanceEstimateNotice' : 'payment.balanceUnavailable') }}</p>
+                  <div class="checkout-summary__total">
+                    <p>{{ t('payment.actualPay') }}</p>
+                    <strong data-testid="receipt-total">{{ formatSelectedPaymentAmount(totalAmount) }}</strong>
+                  </div>
+                  <p v-if="validAmount <= 0" class="studio-receipt-hint">选择或输入金额后即可支付</p>
+
+                  <button
+                    type="button"
+                    :class="['btn checkout-submit', paymentButtonClass]"
+                    :disabled="!canSubmit || submitting"
+                    @click="handleSubmitRecharge"
+                  >
+                    <span v-if="submitting" class="checkout-submit__content">
+                      <span class="checkout-submit__spinner" />
+                      {{ t('common.processing') }}
+                    </span>
+                    <span v-else class="checkout-submit__content">
+                      {{ t('payment.createOrder') }} {{ formatSelectedPaymentAmount(totalAmount) }}
+                      <Icon v-if="canSubmit" name="arrowRight" size="sm" :stroke-width="2" />
+                    </span>
+                  </button>
+
+                  <RouterLink to="/billing?tab=orders" class="studio-receipt-orders">查看订单 →</RouterLink>
                 </section>
-                <CheckoutSupport />
+
+                <div class="studio-receipt-extra">
+                  <div class="checkout-summary__security">
+                    <Icon name="lock" size="xs" :stroke-width="2" />
+                    <span>{{ t('payment.paymentSecurityHint') }}</span>
+                  </div>
+                  <details class="studio-receipt-details"><summary>账户与到账明细 <Icon name="chevronDown" size="xs" /></summary><div class="checkout-account" aria-labelledby="checkout-account-title">
+                    <div class="checkout-account__heading">
+                      <span class="checkout-summary__avatar" aria-hidden="true"><Icon name="user" size="sm" /></span>
+                      <div class="min-w-0">
+                        <h2 id="checkout-account-title">{{ t('payment.rechargeAccount') }}</h2>
+                        <p>{{ user?.username || '-' }}</p>
+                      </div>
+                    </div>
+                    <dl class="checkout-balances">
+                      <div>
+                        <dt>{{ t('payment.currentBalance') }}</dt>
+                        <dd data-testid="current-balance">{{ balancePreviewReady ? '$' + (user?.balance ?? 0).toFixed(2) : '-' }}</dd>
+                      </div>
+                      <div>
+                        <dt>{{ t('payment.projectedBalance') }}</dt>
+                        <dd data-testid="projected-balance">{{ balancePreviewReady && canSubmit ? '$' + projectedBalance.toFixed(2) : '-' }}</dd>
+                      </div>
+                    </dl>
+                    <p v-if="(checkout.recharge_bonus_summary?.available_amount ?? 0) > 0" class="checkout-account__note">
+                      {{ t('payment.includedBonusBalance', { amount: (checkout.recharge_bonus_summary?.available_amount ?? 0).toFixed(2) }) }}
+                    </p>
+                    <p v-if="checkout.recharge_bonus_summary?.next_expires_at" class="checkout-account__note">
+                      {{ t('payment.nextBonusExpiry', { time: formatBonusExpiry(checkout.recharge_bonus_summary.next_expires_at) }) }}
+                    </p>
+                    <p v-if="balanceRechargeMultiplier !== 1" class="checkout-account__note">
+                      {{ t('payment.rechargeRatePreview', { currency: selectedCurrency, usd: formatBalanceRechargeMultiplier(balanceRechargeMultiplier) }) }}
+                    </p>
+                    <p class="checkout-account__note checkout-account__note--muted">{{ t(balancePreviewReady ? 'payment.balanceEstimateNotice' : 'payment.balanceUnavailable') }}</p>
+                  </div></details>
+                </div>
+
+                <div class="studio-checkout-support"><CheckoutSupport /></div>
               </aside>
             </div>
             </template>
@@ -525,9 +513,9 @@ import { extractApiErrorMessage, extractI18nErrorMessage } from '@/utils/apiErro
 import { isMobileDevice } from '@/utils/device'
 import { hasPeakRate, formatPeakRateWindow, serverTimezoneLabel, type PeakRateFields } from '@/utils/peak-rate'
 import type { SubscriptionPlan, CheckoutInfoResponse, CreateOrderResult, OrderType, SubscriptionRenewalMode } from '@/types/payment'
-import { formatBalanceRechargeMultiplier, normalizeRechargeBonusMode, normalizeRechargeBonusTiers, quoteRechargeBonus } from '@/utils/rechargeBonus'
+import { formatBalanceRechargeMultiplier, formatRechargeBonusNumber, normalizeRechargeBonusMode, normalizeRechargeBonusTiers, normalizeRechargeQuickAmounts, quoteRechargeBonus } from '@/utils/rechargeBonus'
 import AppLayout from '@/components/layout/AppLayout.vue'
-import RechargePackages from '@/components/payment/RechargePackages.vue'
+import AmountInput from '@/components/payment/AmountInput.vue'
 import RechargeCouponPicker from '@/components/payment/RechargeCouponPicker.vue'
 import type { CouponQuote } from '@/api/coupons'
 import CheckoutSupport from '@/components/payment/CheckoutSupport.vue'
@@ -587,31 +575,11 @@ const errorMessage = ref('')
 const errorHintMessage = ref('')
 const activeTab = ref<'recharge' | 'subscription'>('recharge')
 const amount = ref<number | null>(null)
-const cashierOpen = ref(false)
-async function selectRechargePackage(value: number) {
-  if (!rechargeAmounts.includes(value)) return
-  amount.value = value
-  cashierOpen.value = true
-  await router.push({ path: route.path, query: { ...route.query, checkout: '1', amount: String(value) } })
-  await nextTick()
-  const heading = document.getElementById('checkout-amount-title')
-  document.querySelector('.checkout-page')?.scrollIntoView({ block: 'start', behavior: 'auto' })
-  heading?.focus({ preventScroll: true })
-}
-async function backToPackages() {
-  cashierOpen.value = false
-  const query = { ...route.query }
-  delete query.checkout
-  delete query.amount
-  await router.push({ path: route.path, query })
-  await nextTick()
-  document.querySelector<HTMLButtonElement>(`[data-package-amount="${amount.value}"] button`)?.focus()
-}
+// Existing checkout deep links still prefill the amount; there is no second step.
 function syncCheckoutRoute() {
   if (hasWechatResumeQuery(route.query)) return
   const value = Number(route.query.amount)
-  cashierOpen.value = route.query.checkout === '1' && rechargeAmounts.includes(value)
-  if (cashierOpen.value) amount.value = value
+  if (Number.isFinite(value) && value > 0) amount.value = value
 }
 watch(() => [route.query.checkout, route.query.amount], syncCheckoutRoute)
 const selectedMethod = ref('')
@@ -667,6 +635,7 @@ function emptyPaymentState(): PaymentRecoverySnapshot {
     qrCode: '',
     expiresAt: '',
     paymentType: '',
+    providerKey: '',
     payUrl: '',
     outTradeNo: '',
     clientSecret: '',
@@ -829,7 +798,7 @@ const checkout = ref<CheckoutInfoResponse>({
   methods: {}, global_min: 0, global_max: 0,
   plans: [], balance_disabled: false, balance_recharge_multiplier: 1, subscription_usd_to_cny_rate: 0, recharge_fee_rate: 0, help_text: '', help_image_url: '', stripe_publishable_key: '',
   recharge_bonus_rules: [], recharge_bonus_summary: { available_amount: 0, active_grants: 0 },
-  recharge_bonus_tiers: [], recharge_bonus_mode: 'bonus', recharge_bonus_notice: '',
+  recharge_bonus_tiers: [], recharge_bonus_mode: 'bonus', recharge_bonus_notice: '', recharge_quick_amounts: [],
 })
 
 const renderedHelpText = computed(() => DOMPurify.sanitize(
@@ -872,7 +841,7 @@ const balanceRechargeMultiplier = computed(() => {
 })
 const matchingBonusRule = computed(() => (checkout.value.recharge_bonus_rules ?? []).find(rule => Math.abs(rule.recharge_amount - validAmount.value) < 0.00000001) || null)
 const activeBonusRule = computed(() => selectedCouponId.value && !couponQuote.value?.stackable ? null : matchingBonusRule.value)
-const rechargeAmounts = [5, 10, 30, 50, 100, 500, 1000, 5000]
+const rechargeAmounts = computed(() => normalizeRechargeQuickAmounts(checkout.value.recharge_quick_amounts))
 
 // 订阅 CNY 换算汇率（1 USD = X CNY）。0 = 未配置，订阅保持 price 直付（与后端 opt-in 条件严格镜像）。
 const subscriptionUsdToCnyRate = computed(() => {
@@ -1556,9 +1525,6 @@ onMounted(async () => {
         return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi)
       })
       selectedMethod.value = sorted[0]
-      amount.value = rechargeAmounts.find(value => sorted.some(method =>
-        visibleMethods.value[method]?.available !== false && amountFitsMethod(value, method)
-      )) ?? null
     }
     if (typeof window !== 'undefined') {
       if (hasWechatResumeQuery(route.query)) {
@@ -1612,8 +1578,6 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.checkout-body.is-package-selection { padding: 0; border: 0; background: transparent; }
-.checkout-back-packages { display: inline-flex; align-items: center; gap: 8px; padding: 8px 0; margin-bottom: 16px; color: var(--kc-accent-strong,#9c3f00); font-size: 14px; }
 .checkout-selected-package { padding: 24px; border: 1px solid var(--kc-line,#e2e7e4); border-radius: 16px; background: var(--kc-panel-muted,#f7f8f5); }
 .checkout-selected-package > span { font-size: 13px; color: var(--kc-muted,#68736e); }
 .checkout-selected-package h2 { margin: 10px 0; font-size: 38px; line-height: 1.3; font-weight: 700; color: var(--kc-ink,#182b29); }
@@ -1623,20 +1587,20 @@ onMounted(async () => {
 
 .checkout-page {
   scroll-margin-top: calc(var(--kc-header-height, 72px) + 24px);
-  --checkout-ink: var(--kc-ink, #19201e);
-  --checkout-muted: var(--kc-muted, #66706c);
-  --checkout-line: var(--kc-line, rgba(38, 52, 47, 0.13));
-  --checkout-line-strong: var(--kc-line-strong, rgba(38, 52, 47, 0.22));
-  --checkout-surface: var(--kc-panel, #ffffff);
-  --checkout-surface-soft: var(--kc-panel-muted, #f4f6f5);
-  --checkout-coral: var(--kc-action, #e96f62);
-  --checkout-coral-soft: var(--kc-accent-soft, #fff0ec);
-  --checkout-mint: var(--kc-accent-strong, #23847d);
-  --checkout-mint-soft: var(--kc-accent-soft, #e8f5f1);
-  --checkout-blue: var(--kc-action, #3977bd);
-  --checkout-settlement: var(--kc-panel-muted, #f6faf9);
-  --checkout-shadow: var(--kc-shadow, 0 18px 50px rgba(67, 72, 66, 0.08));
-  width: min(100%, 1240px);
+  --checkout-ink: var(--studio-ink);
+  --checkout-muted: var(--studio-ink-muted);
+  --checkout-line: var(--studio-line);
+  --checkout-line-strong: var(--studio-line-strong);
+  --checkout-surface: var(--studio-surface);
+  --checkout-surface-soft: var(--studio-soft);
+  --checkout-coral: var(--studio-ink);
+  --checkout-coral-soft: var(--studio-soft);
+  --checkout-mint: var(--studio-sage);
+  --checkout-mint-soft: var(--studio-sage-soft);
+  --checkout-blue: var(--studio-ink);
+  --checkout-settlement: var(--studio-soft);
+  --checkout-shadow: none;
+  width: 100%;
   min-width: 0;
   margin: 0 auto;
   color: var(--checkout-ink);
@@ -2265,15 +2229,17 @@ onMounted(async () => {
 }
 
 .checkout-empty {
-  display: grid;
-  min-height: 220px;
-  place-items: center;
-  align-content: center;
-  gap: 10px;
-  margin-top: 22px;
-  padding: 28px;
-  color: var(--checkout-muted);
-  text-align: center;
+  display:flex;
+  min-height:250px;
+  padding:40px 24px;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:16px;
+  border:1px dashed var(--studio-line-strong);
+  border-radius:18px;
+  color:var(--studio-ink-muted);
+  background:var(--studio-surface);
 }
 
 .checkout-empty p {

@@ -114,3 +114,17 @@ func (r *channelRepository) DeleteCS1Provider(ctx context.Context, id string, re
 	}
 	return e
 }
+
+func (r *channelRepository) BindCS1ProviderAccount(ctx context.Context, walletID, accountID int64) error {
+	if walletID <= 0 || accountID <= 0 {
+		return nil
+	}
+	_, err := r.db.ExecContext(ctx,
+		`INSERT INTO kitty_supplier_bindings(account_id,wallet_id)
+		 SELECT $1,$2
+		 WHERE EXISTS(SELECT 1 FROM kitty_supplier_wallets WHERE id=$2 AND active=TRUE)
+		   AND NOT EXISTS(SELECT 1 FROM kitty_supplier_bindings WHERE account_id=$1 AND ended_at IS NULL)`,
+		accountID, walletID,
+	)
+	return err
+}

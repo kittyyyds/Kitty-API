@@ -311,6 +311,10 @@ export interface PublicSettings {
   usage_show_cache_rate_to_users?: boolean
   /** 是否向终端用户展示上游响应里声明的实际模型。缺失时按关闭处理。 */
   usage_show_upstream_response_model_to_users?: boolean
+  /** 优惠礼券模块开关（后端未启用或缺失时默认隐藏） */
+  coupons_enabled?: boolean
+  /** OpenAI VM 托管创建向导开关（后端未启用或缺失时默认隐藏） */
+  openai_vm_managed_enabled?: boolean
 }
 
 export interface AuthResponse {
@@ -381,12 +385,18 @@ export interface AnnouncementTargeting {
   any_of?: AnnouncementConditionGroup[]
 }
 
+export type AnnouncementCategory = 'system' | 'pricing' | 'model'
+
 export interface Announcement {
   id: number
   title: string
   content: string
+  category?: AnnouncementCategory
   status: AnnouncementStatus
   notify_mode: AnnouncementNotifyMode
+  is_pinned?: boolean
+  is_category_pinned?: boolean
+  read_count?: number
   targeting: AnnouncementTargeting
   starts_at?: string
   ends_at?: string
@@ -400,6 +410,9 @@ export interface UserAnnouncement {
   id: number
   title: string
   content: string
+  category?: AnnouncementCategory
+  is_pinned?: boolean
+  is_category_pinned?: boolean
   notify_mode: AnnouncementNotifyMode
   starts_at?: string
   ends_at?: string
@@ -411,8 +424,11 @@ export interface UserAnnouncement {
 export interface CreateAnnouncementRequest {
   title: string
   content: string
+  category?: AnnouncementCategory
   status?: AnnouncementStatus
   notify_mode?: AnnouncementNotifyMode
+  is_pinned?: boolean
+  is_category_pinned?: boolean
   targeting: AnnouncementTargeting
   starts_at?: number
   ends_at?: number
@@ -421,11 +437,26 @@ export interface CreateAnnouncementRequest {
 export interface UpdateAnnouncementRequest {
   title?: string
   content?: string
+  category?: AnnouncementCategory
   status?: AnnouncementStatus
   notify_mode?: AnnouncementNotifyMode
+  is_pinned?: boolean
+  is_category_pinned?: boolean
   targeting?: AnnouncementTargeting
   starts_at?: number
   ends_at?: number
+}
+
+export interface AnnouncementStats {
+  total: number
+  active: number
+  global_pinned: number
+  category_pinned: number
+}
+
+export interface AnnouncementPinResponse {
+  announcement: Announcement
+  replaced_announcement_id?: number
 }
 
 export interface AnnouncementUserReadStatus {
@@ -613,6 +644,7 @@ export interface Group {
 	user_concurrency_limit?: number // Per-user concurrent request cap inside this group (0 = unlimited)
   reasoning_effort_mappings?: ReasoningEffortMapping[]
   is_exclusive: boolean
+  studio_only?: boolean
   status: 'active' | 'inactive'
   subscription_type: SubscriptionType
   daily_limit_usd: number | null
@@ -902,6 +934,7 @@ export interface CreateGroupRequest {
   platform?: GroupPlatform
   rate_multiplier?: number
   is_exclusive?: boolean
+  studio_only?: boolean
   subscription_type?: SubscriptionType
   daily_limit_usd?: number | null
   weekly_limit_usd?: number | null
@@ -984,6 +1017,7 @@ export interface UpdateGroupRequest {
   platform?: GroupPlatform
   rate_multiplier?: number
   is_exclusive?: boolean
+  studio_only?: boolean
   status?: 'active' | 'inactive'
   subscription_type?: SubscriptionType
   daily_limit_usd?: number | null

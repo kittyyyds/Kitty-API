@@ -237,6 +237,9 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 		sessionHash = ensureOpenAIPoolModeSessionHash(sessionHash, account)
 		reqLog.Debug("openai.images.account_selected", zap.Int64("account_id", account.ID), zap.String("account_name", account.Name))
 		setOpsSelectedAccount(c, account.ID, account.Platform)
+		if rejectSelectedAccountIfModerated(c, account.ID, selectionReleaseFunc(selection), h.openAIContentModerationError) {
+			return
+		}
 
 		accountReleaseFunc, slotResult := h.acquireResponsesAccountSlot(c, apiKey.GroupID, sessionHash, selection, parsed.Stream, &streamStarted, reqLog)
 		if slotResult == openAISlotAcquireProfitVetoed {
@@ -291,6 +294,7 @@ func (h *OpenAIGatewayHandler) Images(c *gin.Context) {
 						h.gatewayService.ReportOpenAIAccountScheduleResult(account, openAIAccountScheduleModel(c, account, requestModel, false, result), false, nil, err)
 					} else {
 						h.gatewayService.ReportOpenAIAccountScheduleResult(account, openAIAccountScheduleModel(c, account, requestModel, false, result), true, nil)
+						h.recordOpenAIImagesSafetyRefusal(c, apiKey, account, clientRequestedModel(c, requestModel), parsed.Prompt, imageUpstreamErr)
 					}
 					logEvent := "openai.images.upstream_user_error"
 					if retryableServerError {

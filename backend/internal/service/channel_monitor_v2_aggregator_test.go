@@ -236,3 +236,42 @@ func TestChannelMonitorV2AggregatorSeedsRecentTwoHours(t *testing.T) {
 		})
 	}
 }
+
+func TestChannelMonitorV2AggregatorRecentTimeoutShrinksAndRecovers(t *testing.T) {
+	now := time.Date(2026, 12, 4, 5, 0, 0, 0, time.UTC)
+	through := now.Add(-6 * time.Hour)
+	repo := &channelMonitorV2AggregatorRepo{watermark: &ChannelMonitorV2AggregationWatermark{
+		HasData: true, DataThrough: through, BackfillCursor: now.Add(-channelMonitorV2RetentionMax),
+	}}
+	failTimeout := true
+	repo.recompute = func(context.Context, time.Time, time.Time) error {
+		if failTimeout {
+			failTimeout = false
+			return errors.New("pq: canceling statement due to user request")
+		}
+		return nil
+	}
+	s := NewChannelMonitorV2Aggregator(repo, nil, nil)
+	require.Equal(t, 2*time.Hour, s.effectiveRecentChunk())
+
+	// First tick hits statement cancel: shrinks recentChunk 2h -> 1h and requests fast catch-up.
+	catchUp := s.runOnceAt(now)
+	require.True(t, catchUp)
+	require.Equal(t, time.Hour, s.effectiveRecentChunk())
+	require.Equal(t, through, repo.watermark.DataThrough)
+
+	// Next tick catches up 1h from (through - 10m), succeeds fast, grows 1.5x -> 90m, and keeps catching up.
+	catchUp = s.runOnceAt(now.Add(time.Minute))
+	require.True(t, catchUp)
+	require.Len(t, repo.committed, 1)
+	require.Equal(t, through.Add(-10*time.Minute), repo.committed[0].start)
+	require.Equal(t, through.Add(50*time.Minute), repo.committed[0].end)
+	require.Equal(t, 90*time.Minute, s.effectiveRecentChunk())
+
+	// Repeated timeouts floor at channelMonitorV2MinRecentChunk (15m) so forward progress >= +5m.
+	s.recordRecentTimeout()
+	s.recordRecentTimeout()
+	s.recordRecentTimeout()
+	s.recordRecentTimeout()
+	require.Equal(t, channelMonitorV2MinRecentChunk, s.effectiveRecentChunk())
+}

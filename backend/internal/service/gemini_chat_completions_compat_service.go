@@ -198,6 +198,13 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 			}
 		}
 
+		if passthrough, rebuilt := s.contentPolicy403PassthroughInLoop(resp); passthrough {
+			resp = rebuilt
+			break
+		} else {
+			resp = rebuilt
+		}
+
 		checked, rebuilt := s.checkErrorPolicyInLoop(ctx, account, resp, mappedModel)
 		resp = rebuilt
 		checkedPolicy = checked
@@ -266,6 +273,12 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 
 	if resp.StatusCode >= 400 {
 		respBody := s.readUpstreamErrorBody(resp)
+		if isUpstreamContentPolicy403(resp.StatusCode, respBody) {
+			return nil, s.writeGeminiContentPolicy403Error(c, account, respBody, requestID, account.Type == AccountTypeOAuth, func(msg string) error {
+				MarkResponseCommitted(c)
+				return s.writeChatCompletionsError(c, http.StatusForbidden, "permission_error", msg)
+			})
+		}
 		policy := ErrorPolicyNone
 		if s.rateLimitService != nil {
 			policy = s.finalErrorPolicy(ctx, account, resp.StatusCode, respBody, mappedModel, checkedPolicy)

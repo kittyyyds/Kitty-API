@@ -712,8 +712,12 @@ func (r *AccountSelectionResult) ProfitGateActive() bool {
 
 // ClaudeUsage 表示Claude API返回的usage信息
 type ClaudeUsage struct {
-	InputTokens              int `json:"input_tokens"`
-	OutputTokens             int `json:"output_tokens"`
+	antiDistillationCacheKnown bool
+	antiDistillationCacheRead  int
+	antiDistillationInvalid    bool
+	antiDistillationCompleted  bool
+	InputTokens                int `json:"input_tokens"`
+	OutputTokens               int `json:"output_tokens"`
 	CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
 	CacheReadInputTokens     int `json:"cache_read_input_tokens"`
 	CacheCreation5mTokens    int // 5分钟缓存创建token（来自嵌套 cache_creation 对象）
@@ -736,7 +740,8 @@ type AudioUsage struct {
 }
 
 type ForwardResult struct {
-	RequestID string
+	RequestID                 string
+	antiDistillationRequestID string
 	// UpstreamHeaders 是直接上游的响应头，用于按账户配置解析上游请求标识。
 	UpstreamHeaders http.Header
 	Usage           ClaudeUsage

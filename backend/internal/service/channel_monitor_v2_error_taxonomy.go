@@ -18,7 +18,7 @@ func ClassifyChannelMonitorV2Error(input ChannelMonitorV2ErrorInput) string {
 	owner := strings.ToLower(strings.TrimSpace(input.ErrorOwner))
 	text := strings.ToLower(strings.Join([]string{input.ErrorType, input.ErrorSource, input.Message}, " "))
 
-	if errorType == "cyber_policy" || channelMonitorV2ContainsAny(text, "content policy", "content_policy", "safety policy", "moderation", "blocked keyword") {
+	if errorType == "cyber_policy" || channelMonitorV2ContainsAny(text, "content policy", "content_policy", "safety policy", "moderation", "blocked keyword", "内容审计", "防蒸馏", "安全策略", "违规类型", "已拦截") {
 		return "content_policy"
 	}
 	if input.StatusCode == 401 || input.UpstreamStatusCode == 401 || channelMonitorV2ContainsAny(text, "unauthorized", "invalid api key", "invalid_api_key", "authentication", "api_key_disabled") {
@@ -39,7 +39,8 @@ func ClassifyChannelMonitorV2Error(input ChannelMonitorV2ErrorInput) string {
 	if channelMonitorV2ContainsAny(text, "run out of credits", "insufficient balance", "insufficient quota", "subscription", "quota exceeded", "billing hard limit") {
 		return "quota_or_balance"
 	}
-	if channelMonitorV2ContainsAny(text, "no available accounts", "no healthy account", "no healthy upstream account", "failover budget exhausted", "account pool") {
+	if channelMonitorV2ContainsAny(text, "no available accounts", "no available account", "no healthy account", "no healthy upstream account", "failover budget exhausted", "account pool") ||
+		(strings.Contains(text, "no available ") && strings.Contains(text, "account")) {
 		return "account_pool_unavailable"
 	}
 	if input.StatusCode == 429 || input.UpstreamStatusCode == 429 || channelMonitorV2ContainsAny(text, "rate limit", "rate_limit", "high demand", "overloaded", "concurrency limit", "capacity") {

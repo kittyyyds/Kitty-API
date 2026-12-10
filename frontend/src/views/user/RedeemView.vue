@@ -1,33 +1,16 @@
 <template>
   <AppLayout>
     <div class="w-full min-w-0  space-y-6">
-      <!-- Current Balance Card -->
-      <div class="card overflow-hidden">
-        <div class="bg-gradient-to-br from-primary-500 to-primary-600 px-6 py-8 text-center">
-          <div
-            class="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm"
-          >
-            <Icon name="creditCard" size="xl" class="text-white" />
-          </div>
-          <p class="text-sm font-medium text-primary-100">{{ t('redeem.currentBalance') }}</p>
-          <p class="mt-2 text-4xl font-bold text-white">
-            ${{ user?.balance?.toFixed(2) || '0.00' }}
-          </p>
-          <p class="mt-2 text-sm text-primary-100">
-            {{ t('redeem.concurrency') }}: {{ user?.concurrency || 0 }} {{ t('redeem.requests') }}
-          </p>
-        </div>
-      </div>
-
-      <!-- Redeem Form -->
-      <div class="card">
-        <div class="p-6">
-          <form @submit.prevent="handleRedeem" class="space-y-5">
+      <div class="studio-redeem-top">
+        <section class="studio-redeem-ticket" data-testid="redeem-ticket">
+          <div class="studio-redeem-ticket__main">
+            <h2>{{ t('redeem.redeemCodeLabel') }}</h2>
+          <form @submit.prevent="handleRedeem" class="studio-redeem-form">
             <div>
               <label for="code" class="input-label">
                 {{ t('redeem.redeemCodeLabel') }}
               </label>
-              <div class="relative mt-1">
+              <div class="studio-redeem-input relative mt-1">
                 <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4">
                   <Icon name="gift" size="md" class="text-gray-400 dark:text-dark-500" />
                 </div>
@@ -38,7 +21,7 @@
                   required
                   :placeholder="t('redeem.redeemCodePlaceholder')"
                   :disabled="submitting"
-                  class="input py-3 pl-12 text-lg"
+                  class="input py-3 pl-12"
                 />
               </div>
               <p class="input-hint">
@@ -49,7 +32,7 @@
             <button
               type="submit"
               :disabled="!redeemCode || submitting"
-              class="btn btn-primary w-full py-3"
+              class="btn btn-primary studio-redeem-submit"
             >
               <svg
                 v-if="submitting"
@@ -75,7 +58,45 @@
               {{ submitting ? t('redeem.redeeming') : t('redeem.redeemButton') }}
             </button>
           </form>
+          </div>
+          <dl class="studio-redeem-ticket__stub"><div><dt>{{ t('redeem.currentBalance') }}</dt><dd>${{ user?.balance?.toFixed(2) || '0.00' }}</dd></div><div><dt>{{ t('profile.concurrencyLimit') }}</dt><dd>{{ user?.concurrency || 0 }} <small>{{ t('redeem.requests') }}</small></dd></div></dl>
+        </section>
+      <!-- Information Card -->
+      <div
+        class="studio-redeem-instructions"
+      >
+        <div class="">
+          <div class="flex items-start gap-4">
+            <div
+              class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-primary-100 dark:bg-primary-900/30"
+            >
+              <Icon name="infoCircle" size="md" class="text-primary-600 dark:text-primary-400" />
+            </div>
+            <div class="flex-1">
+              <h3 class="text-sm font-semibold text-primary-800 dark:text-primary-300">
+                {{ t('redeem.aboutCodes') }}
+              </h3>
+              <ul
+                class="mt-2 list-inside list-disc space-y-1 text-sm text-primary-700 dark:text-primary-400"
+              >
+                <li>{{ t('redeem.codeRule1') }}</li>
+                <li>{{ t('redeem.codeRule2') }}</li>
+                <li>
+                  {{ t('redeem.codeRule3') }}
+                  <span
+                    v-if="contactInfo"
+                    class="ml-1.5 inline-flex items-center rounded-md bg-primary-200/50 px-2 py-0.5 text-xs font-medium text-primary-800 dark:bg-primary-800/40 dark:text-primary-200"
+                  >
+                    {{ contactInfo }}
+                  </span>
+                </li>
+                <li>{{ t('redeem.codeRule4') }}</li>
+              </ul>
+            </div>
+          </div>
         </div>
+      </div>
+
       </div>
 
       <!-- Success Message -->
@@ -161,42 +182,6 @@
           </div>
         </div>
       </transition>
-
-      <!-- Information Card -->
-      <div
-        class="card border-primary-200 bg-primary-50 dark:border-primary-800/50 dark:bg-primary-900/20"
-      >
-        <div class="p-6">
-          <div class="flex items-start gap-4">
-            <div
-              class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-primary-100 dark:bg-primary-900/30"
-            >
-              <Icon name="infoCircle" size="md" class="text-primary-600 dark:text-primary-400" />
-            </div>
-            <div class="flex-1">
-              <h3 class="text-sm font-semibold text-primary-800 dark:text-primary-300">
-                {{ t('redeem.aboutCodes') }}
-              </h3>
-              <ul
-                class="mt-2 list-inside list-disc space-y-1 text-sm text-primary-700 dark:text-primary-400"
-              >
-                <li>{{ t('redeem.codeRule1') }}</li>
-                <li>{{ t('redeem.codeRule2') }}</li>
-                <li>
-                  {{ t('redeem.codeRule3') }}
-                  <span
-                    v-if="contactInfo"
-                    class="ml-1.5 inline-flex items-center rounded-md bg-primary-200/50 px-2 py-0.5 text-xs font-medium text-primary-800 dark:bg-primary-800/40 dark:text-primary-200"
-                  >
-                    {{ contactInfo }}
-                  </span>
-                </li>
-                <li>{{ t('redeem.codeRule4') }}</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </div>
 
       <!-- Recent Activity -->
       <div class="card">

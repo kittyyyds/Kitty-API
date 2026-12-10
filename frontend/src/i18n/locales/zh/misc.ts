@@ -122,7 +122,30 @@ export default {
     "total": "条公告",
     "emptyDescription": "暂时没有任何系统公告",
     "readStatus": "您已阅读此公告",
-    "markReadHint": "点击\"已读\"标记此公告"
+    "markReadHint": "点击\"已读\"标记此公告",
+    "categories": {
+      "all": "全部",
+      "system": "系统公告",
+      "pricing": "价格变动",
+      "model": "模型动态"
+    },
+    "globalPinned": "全局置顶",
+    "categoryPinned": "板块置顶",
+    "backToList": "返回列表",
+    "closeAnnouncement": "关闭",
+    "detailEmptyTitle": "选择一条公告",
+    "detailEmptyCopy": "在左侧选择任意公告查看完整内容",
+    "emptyCategory": "该分类暂无公告",
+    "emptyCategoryDescription": "切换其他分类或查看全部公告",
+    "filterLabel": "公告分类",
+    "loading": "正在加载公告…",
+    "readFailed": "标记已读失败，请重试",
+    "showAll": "显示全部",
+    "totalCount": "共 {count} 条公告",
+    "unreadCount": "{count} 条未读",
+    "stats": "公告统计",
+    "togglePin": "切换全局置顶",
+    "toggleCategoryPin": "切换板块置顶"
   },
   "userSubscriptions": {
     "title": "我的订阅",
@@ -163,8 +186,8 @@ export default {
     },
     "admin": {
       "welcome": {
-        "title": "👋 欢迎使用 Sub2API",
-        "description": "<div style=\"line-height: 1.8;\"><p style=\"margin-bottom: 16px;\">Sub2API 是一个强大的 AI 服务中转平台，让您轻松管理和分发 AI 服务。</p><p style=\"margin-bottom: 12px;\"><b>🎯 核心功能：</b></p><ul style=\"margin-left: 20px; margin-bottom: 16px;\"><li>📦 <b>分组管理</b> - 创建不同的服务套餐（VIP、免费试用等）</li><li>🔗 <b>账号池</b> - 连接多个上游 AI 服务商账号</li><li>🔑 <b>密钥分发</b> - 为用户生成独立的 API Key</li><li>💰 <b>计费管理</b> - 灵活的费率和配额控制</li></ul><p style=\"color: #10b981; font-weight: 600;\">接下来，我们将用 3 分钟带您完成首次配置 →</p></div>",
+        "title": "👋 欢迎使用 Kitty Code",
+        "description": "<div style=\"line-height: 1.8;\"><p style=\"margin-bottom: 16px;\">Kitty Code 是新一代企业级 AI 服务中转平台，让您轻松管理和分发 AI 服务。</p><p style=\"margin-bottom: 12px;\"><b>🎯 核心功能：</b></p><ul style=\"margin-left: 20px; margin-bottom: 16px;\"><li>📦 <b>分组管理</b> - 创建不同的服务套餐（VIP、免费试用等）</li><li>🔗 <b>账号池</b> - 连接多个上游 AI 服务商账号</li><li>🔑 <b>密钥分发</b> - 为用户生成独立的 API Key</li><li>💰 <b>计费管理</b> - 灵活的费率和配额控制</li></ul><p style=\"color: #10b981; font-weight: 600;\">接下来，我们将用 3 分钟带您完成首次配置 →</p></div>",
         "nextBtn": "开始配置 🚀",
         "prevBtn": "跳过"
       },
@@ -262,7 +285,7 @@ export default {
     },
     "user": {
       "welcome": {
-        "title": "👋 欢迎使用 Sub2API",
+        "title": "👋 欢迎使用 Kitty Code",
         "description": "<div style=\"line-height: 1.8;\"><p style=\"margin-bottom: 16px;\">您好！欢迎来到 Sub2API AI 服务平台。</p><p style=\"margin-bottom: 12px;\"><b>🎯 快速开始：</b></p><ul style=\"margin-left: 20px; margin-bottom: 16px;\"><li>🔑 创建 API 密钥</li><li>📋 复制密钥到您的应用</li><li>🚀 开始使用 AI 服务</li></ul><p style=\"color: #10b981; font-weight: 600;\">只需 1 分钟，让我们开始吧 →</p></div>",
         "nextBtn": "开始 🚀",
         "prevBtn": "跳过"
@@ -303,7 +326,7 @@ export default {
       "amountLabelWithPercent": "赠送额度 (+{percent}%)",
       "discountLabelWithPercent": "优惠 ({percent}% OFF)"
     },
-    "quickAmounts": "充值套餐",
+    "quickAmounts": "快捷金额",
     "customAmount": "自定义金额",
     "enterAmount": "输入金额",
     "paymentMethod": "支付方式",
@@ -313,6 +336,7 @@ export default {
     "methods": {
       "easypay": "易支付",
       "alipay": "支付宝",
+      "alipay_bill": "支付宝备用",
       "wxpay": "微信支付",
       "stripe": "Stripe",
       "airwallex": "Airwallex",
@@ -362,7 +386,14 @@ export default {
       "reopenAlipay": "重新打开支付宝",
       "saveQRCode": "保存二维码",
       "alipaySaveAndScanHint": "保存二维码后，打开支付宝扫一扫，从相册选择二维码",
-      "openInCurrentWindow": "弹窗未打开？在当前页面继续付款"
+      "openInCurrentWindow": "弹窗未打开？在当前页面继续付款",
+      "alipayBillExactAmountTitle": "请付款精确实付金额（含小数）",
+      "copyExactAmount": "复制金额",
+      "alipayBillFixedQrHint": "请用支付宝扫描下方收款码，并严格输入 {amount} 完成付款，多付或少付将无法自动到账。",
+      "alipayBillPidAmountHint": "扫码后将自动填入金额与订单备注，请核对无误后直接确认付款，切勿修改金额或备注。",
+      "openAlipayApp": "打开支付宝付款",
+      "verifyPaymentNow": "我已付款，立即查账",
+      "verifyPendingTip": "暂未查询到账单入账（支付宝账单通常有 3-5 秒同步延迟），系统正在持续自动核对。"
     },
     "orders": {
       "title": "我的订单",

@@ -101,7 +101,16 @@ export default {
     "errorAccounts": "Errors",
     "accountsHealthy": "No accounts need attention",
     "activeKeys": "active",
-    "usageTrends": "Usage trends"
+    "usageTrends": "Usage trends",
+    "overviewTitle": "Overview",
+    "overviewHint": "Today alongside all-time; dots flag thresholds.",
+    "totalActualCost": "All-time spend",
+    "costHint": "Upstream account cost",
+    "lifetime": "All-time",
+    "lifetimeHint": "Since launch",
+    "tokenLedger": "Token ledger",
+    "tokenLedgerHint": "Exact today vs all-time figures; bars show mix, table shows counts.",
+    "tokenKind": "Type"
   },
   "backup": {
     "title": "Database Backup",
@@ -876,6 +885,23 @@ export default {
     "failedToToggleSvip": "Failed to update SVIP"
   },
   "groups": {
+    "antiDistillation": {
+      "title": "Anti-distillation protection (non-streaming zero-cache rule)",
+      "enable": "Protect non-streaming requests in this group",
+      "rule": "Across a customer's API keys, pause new non-streaming requests for the same group and model when at least 18 of its latest 20 fully completed non-streaming text requests with explicit cache statistics report zero cache reads. Email notification is asynchronous. Streaming requests and unknown cache statistics are excluded.",
+      "signalHint": "Zero cache is a protection signal, not a finding of distillation. Normal new conversations and uncached workloads can also trigger it.",
+      "pauseMinutes": "Pause duration (minutes)",
+      "minutesHint": "Set an integer from 1 to 1440; default: 5 minutes. The triggering group determines the duration. An active pause is never extended.",
+      "invalidMinutes": "Enter an integer between 1 and 1440.",
+      "scopeHint": "Streaming requests remain exempt, including during a pause. Other customers, groups and models are unaffected. A downstream relay is treated as one customer; its end users are not identified. Requests are not moved to a more expensive group.",
+      "saveHint": "Save this setting separately; it takes effect within 10 seconds. The group save button below is not required. Disabling protection releases this group once the setting takes effect.",
+      "createHint": "Disabled by default. Create the group first, then edit it to configure and save protection separately.",
+      "save": "Save protection settings",
+      "saved": "Protection settings saved; effective within 10 seconds",
+      "loadFailed": "Could not load protection settings. Reload successfully before saving to avoid overwriting the existing configuration.",
+      "saveFailed": "Could not save protection settings. Please try again.",
+      "retry": "Reload"
+    },
     "title": "Group Management",
     "description": "Manage API key groups and rate multipliers",
     "searchGroups": "Search groups...",

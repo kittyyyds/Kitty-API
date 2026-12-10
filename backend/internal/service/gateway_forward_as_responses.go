@@ -539,6 +539,7 @@ func (s *GatewayService) handleResponsesBufferedStreamingResponse(
 			writeResponsesError(c, upstreamErr.Status, upstreamErr.responsesCode(), upstreamErr.Message)
 			return nil, fmt.Errorf("upstream stream error: %s: %s", upstreamErr.Type, upstreamErr.Message)
 		}
+		usage.observeAntiDistillationEvent([]byte(payload))
 		streamStatus.observe(&event, payload)
 
 		// message_start carries the initial response structure

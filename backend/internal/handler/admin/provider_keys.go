@@ -250,21 +250,51 @@ func (h *AccountHandler) CreateProviderKey(c *gin.Context) {
 	})
 }
 
-// applyProviderKeyBinding turns a provider key selection into account
-// credentials. The browser names the selection; it never handles the key.
-func (h *AccountHandler) applyProviderKeyBinding(ctx context.Context, req *CreateAccountRequest) error {
-	if strings.TrimSpace(req.ProviderID) == "" && strings.TrimSpace(req.ProviderKeyID) == "" {
+func isSupportedProviderImportPlatform(platform string) bool {
+	return slicesContainsProvider([]string{
+		service.PlatformOpenAI,
+		service.PlatformAnthropic,
+		service.PlatformGemini,
+		service.PlatformGrok,
+	}, platform)
+}
+
+func hasProviderKeySelection(providerID, keyID string) bool {
+	return strings.TrimSpace(providerID) != "" || strings.TrimSpace(keyID) != ""
+}
+
+func validateProviderKeyBindingInput(req *CreateAccountRequest) error {
+	if req == nil || !hasProviderKeySelection(req.ProviderID, req.ProviderKeyID) {
 		return nil
 	}
-	if req.Type != "apikey" || !slicesContainsProvider([]string{"openai", "anthropic", "gemini", "grok"}, req.Platform) {
+	if req.Type != service.AccountTypeAPIKey || !isSupportedProviderImportPlatform(req.Platform) {
 		return infraerrors.BadRequest("PROVIDER_PLATFORM_UNSUPPORTED", "Provider import requires a supported API Key account")
 	}
 	if key, _ := req.Credentials["api_key"].(string); strings.TrimSpace(key) != "" {
 		return infraerrors.BadRequest("PROVIDER_BINDING_CONFLICT", "A provider import cannot also include a manual API key")
 	}
+	providerID, keyID := strings.TrimSpace(req.ProviderID), strings.TrimSpace(req.ProviderKeyID)
+	if providerID == "" || keyID == "" {
+		return infraerrors.BadRequest("PROVIDER_BINDING_INCOMPLETE", "Choose both a provider and one of its API keys")
+	}
+	if !validProviderKeyID(keyID) {
+		return infraerrors.BadRequest("PROVIDER_KEY_ID_INVALID", "Invalid provider API key")
+	}
+	return nil
+}
+
+// applyProviderKeyBinding turns a provider key selection into account
+// credentials. The browser names the selection; it never handles the key.
+func (h *AccountHandler) applyProviderKeyBinding(ctx context.Context, req *CreateAccountRequest) (*providerResolvedKey, error) {
+	if req == nil || !hasProviderKeySelection(req.ProviderID, req.ProviderKeyID) {
+		return nil, nil
+	}
+	if err := validateProviderKeyBindingInput(req); err != nil {
+		return nil, err
+	}
 	resolved, err := h.resolveProviderSelection(ctx, req.ProviderID, req.ProviderKeyID, req.Platform)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if req.Credentials == nil {
 		req.Credentials = map[string]any{}
@@ -275,7 +305,7 @@ func (h *AccountHandler) applyProviderKeyBinding(ctx context.Context, req *Creat
 		req.Extra = map[string]any{}
 	}
 	req.Extra[providerKeyBindingExtraKey] = resolved.binding()
-	return nil
+	return resolved, nil
 }
 
 // resolveProviderSelection reads one active provider key with its complete
@@ -336,6 +366,9 @@ func (h *AccountHandler) providerRecordByID(ctx context.Context, id string) (pro
 	if id == "" || len(id) > 128 {
 		return providerRecord{}, infraerrors.BadRequest("PROVIDER_ID_INVALID", "Invalid provider")
 	}
+	if h.providerSettings == nil {
+		return providerRecord{}, infraerrors.InternalServer("PROVIDER_LOAD_FAILED", "Failed to load providers")
+	}
 	var records []providerRecord
 	if err := h.providerSettings.LoadProviderRecords(ctx, &records); err != nil {
 		return providerRecord{}, infraerrors.InternalServer("PROVIDER_LOAD_FAILED", "Failed to load providers")
@@ -361,7 +394,8 @@ func providerCreateFailure(err error) error {
 		return err
 	}
 	var scope *providerScopeError
-	if errors.Is(err, errProviderAuthentication) || errors.Is(err, errProviderTurnstile) || errors.As(err, &scope) {
+	if errors.Is(err, errProviderAuthentication) || errors.Is(err, errProviderTurnstile) ||
+		errors.Is(err, errProviderCaptcha) || errors.Is(err, errProviderTwoFactor) || errors.As(err, &scope) {
 		return err
 	}
 	return &providerKeyCreateUncertainError{cause: err}
@@ -398,6 +432,14 @@ func providerKeyError(err error) error {
 			denied = denied.WithMetadata(map[string]string{"scope": scope.scope})
 		}
 		return denied
+	case errors.Is(err, errProviderTurnstile):
+		return infraerrors.New(http.StatusBadGateway, "PROVIDER_TURNSTILE_REQUIRED", providerPublicError(err))
+	case errors.Is(err, errProviderCaptcha):
+		return infraerrors.New(http.StatusBadGateway, "PROVIDER_CAPTCHA_REQUIRED", providerPublicError(err))
+	case errors.Is(err, errProviderChallenge):
+		return infraerrors.New(http.StatusBadGateway, "PROVIDER_CHALLENGE_BLOCKED", providerPublicError(err))
+	case errors.Is(err, errProviderTwoFactor):
+		return infraerrors.New(http.StatusBadGateway, "PROVIDER_TWO_FACTOR_REQUIRED", providerPublicError(err))
 	case errors.Is(err, errProviderTokenExpired):
 		return infraerrors.New(http.StatusBadGateway, "PROVIDER_TOKEN_EXPIRED", providerPublicError(err))
 	case errors.Is(err, errProviderTokenRetired):

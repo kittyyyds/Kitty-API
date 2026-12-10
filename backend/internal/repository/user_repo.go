@@ -357,7 +357,9 @@ func (r *userRepository) Update(ctx context.Context, userIn *service.User, field
 	}
 
 	if activating {
-		// Kitty 950/952: users.usage_policy_unban_at is retired; preserve banned API key restore only.
+		if err := clearUserUnbanTimestamp(txCtx, txClient, userIn.ID); err != nil {
+			return err
+		}
 		if existing.Status == service.StatusDisabled || fields.RestoreBannedAPIKeys {
 			if err := restoreBannedAPIKeys(txCtx, txClient, []int64{userIn.ID}); err != nil {
 				return err
@@ -372,6 +374,15 @@ func (r *userRepository) Update(ctx context.Context, userIn *service.User, field
 	}
 
 	userIn.UpdatedAt = updated.UpdatedAt
+	return nil
+}
+
+func clearUserUnbanTimestamp(ctx context.Context, tx sqlExecutor, userID int64) error {
+	if _, err := tx.ExecContext(ctx, `
+UPDATE users SET risk_distill_unban_at = NULL
+WHERE id = $1 AND risk_distill_unban_at IS NOT NULL`, userID); err != nil {
+		return fmt.Errorf("clear risk distill unban timestamp: %w", err)
+	}
 	return nil
 }
 

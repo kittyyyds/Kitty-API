@@ -1,12 +1,8 @@
 <template>
   <AppLayout>
     <div class="channel-status-page">
-    <section class="card channel-status-summary">
-    <header class="channel-status-heading"><div><h2>{{ ht('homeOverview.channel') }}</h2><p>{{ ht('homeOverview.channelHint') }}</p></div><span>{{ ht('homeOverview.channelCount', { n: items.length }) }}</span></header>
-    <div v-if="items.length" class="channel-status-counts">
-      <span v-for="count in statusCounts" :key="count.status" :class="`is-${count.tone}`"><strong>{{ count.count }}</strong> {{ count.label }}</span>
-    </div>
-    <MonitorHero
+    <MonitorSummary :total="items.length" :healthy="summaryHealthy" :abnormal="summaryAbnormal" :unknown="items.length-summaryHealthy-summaryAbnormal" :availability="summaryAvailability">
+      <template #controls>    <MonitorHero
       :overall-status="overallStatus"
       :interval-seconds="DEFAULT_INTERVAL_SECONDS"
       :window="currentWindow"
@@ -16,7 +12,8 @@
       @update:window="handleWindowChange"
       @refresh="refresh()"
     />
-    </section>
+</template>
+    </MonitorSummary>
 
     <MonitorStatusBoard
       :items="items"
@@ -54,6 +51,7 @@ import MonitorHero, {
   type MonitorWindow,
   type OverallStatus,
 } from '@/components/user/monitor/MonitorHero.vue'
+import MonitorSummary from '@/components/user/monitor/MonitorSummary.vue'
 import MonitorStatusBoard from '@/components/user/monitor/MonitorStatusBoard.vue'
 import MonitorDetailDialog from '@/components/user/MonitorDetailDialog.vue'
 import { DEFAULT_INTERVAL_SECONDS, STATUS_OPERATIONAL } from '@/constants/channelMonitor'
@@ -62,7 +60,6 @@ import '@/styles/dashboard-home.css'
 
 
 const { t } = useI18n()
-const { t: ht } = useI18n()
 const appStore = useAppStore()
 
 // ── State ──
@@ -99,19 +96,16 @@ const overallStatus = computed<OverallStatus>(() => {
   return 'operational'
 })
 
+const summaryHealthy = computed(() => items.value.filter(item => item.primary_status === 'operational').length)
+const summaryAbnormal = computed(() => items.value.filter(item => ['degraded','failed','error'].includes(item.primary_status)).length)
+const summaryAvailability = computed(() => {
+  const values = items.value.map(item => item.availability_7d).filter(value => Number.isFinite(value) && value >= 0 && value <= 100)
+  return values.length ? values.reduce((a,b)=>a+b,0)/values.length : null
+})
+
 const detailTitle = computed(() => {
   return detailTarget.value?.name || t('channelStatus.detailTitle')
 })
-
-const statusCounts = computed(() => [
-  { status: 'operational', tone: 'good', label: t('monitorCommon.cardStatus.operational') },
-  { status: 'degraded', tone: 'warn', label: t('monitorCommon.cardStatus.degraded') },
-  { status: 'failed', tone: 'bad', label: t('monitorCommon.cardStatus.failed') },
-  { status: 'unknown', tone: 'muted', label: t('monitorCommon.cardStatus.error') },
-].map(row => ({ ...row, count: items.value.filter(item =>
-  row.status === 'failed' ? ['failed', 'error'].includes(item.primary_status)
-    : row.status === 'unknown' ? !['operational', 'degraded', 'failed', 'error'].includes(item.primary_status)
-      : item.primary_status === row.status).length })).filter(row => row.count > 0))
 
 // ── Loaders ──
 async function reload(silent = false) {

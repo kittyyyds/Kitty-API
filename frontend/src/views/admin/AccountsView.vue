@@ -286,7 +286,7 @@
             <span class="font-mono text-xs text-gray-500 dark:text-gray-400">#{{ value }}</span>
           </template>
           <template #cell-name="{ row, value }">
-            <div class="flex flex-col">
+            <div class="flex min-w-[180px] max-w-[260px] flex-col">
               <div class="flex items-center gap-1">
                 <HelpTooltip
                   v-if="accountHomepageUrl(row)"
@@ -320,11 +320,18 @@
               </div>
               <span
                 v-if="accountDisplayEmail(row)"
-                class="text-xs text-gray-500 dark:text-gray-400 truncate max-w-[200px]"
+                class="max-w-[240px] truncate text-xs text-gray-500 dark:text-gray-400"
                 :title="accountDisplayEmail(row) + (row.parent_chatgpt_account_id ? ' · ' + row.parent_chatgpt_account_id : '')"
               >
                 {{ accountDisplayEmail(row) }}
               </span>
+              <div
+                v-if="!authStore.isSimpleMode && accountGroupsForRow(row).length > 0"
+                class="mt-1.5"
+                data-testid="account-name-groups"
+              >
+                <AccountGroupsCell :groups="accountGroupsForRow(row)" :max-display="4" />
+              </div>
             </div>
           </template>
           <template #cell-notes="{ value }">
@@ -382,7 +389,13 @@
               <AccountStatusIndicator :account="row" @show-temp-unsched="handleShowTempUnsched" />
               <OpenAIVMManagedBadge :account="row" @open="handleVMManaged" />
             </div>
-            <AccountIntelligenceHistory :items="intelligenceByAccount[row.id] || []" @open="intelligenceAccount = row" />
+            <AccountIntelligenceHistory
+              :items="intelligenceByAccount[row.id] || []"
+              :schedule="intelligenceScheduleByAccount[row.id] || null"
+              :now="intelligenceNow"
+              @open="handleOpenIntelligence(row)"
+              @open-schedule="handleSchedule(row)"
+            />
             <p v-if="row.retired_reason" class="mt-1 max-w-[16rem] text-xs text-amber-700 dark:text-amber-300" data-testid="retired-bps-credential">{{ t('admin.accounts.retiredBPSCredential') }}</p>
           </template>
           <template #cell-schedulable="{ row }">
@@ -395,9 +408,6 @@
               :stats="todayStatsByAccountId[String(row.id)] ?? null"
               :loading="todayStatsLoading"
             />
-          </template>
-          <template #cell-groups="{ row }">
-            <AccountGroupsCell :groups="accountGroupsForRow(row)" :max-display="4" />
           </template>
           <template #header-usage="{ column }">
             <div class="flex items-center">
@@ -553,7 +563,16 @@
     <CreateAccountModal :show="showCreate" :proxies="proxies" :groups="groups" @close="showCreate = false" @created="reload" @create-vm-managed="openVMManagedCreate" />
     <EditAccountModal :show="showEdit" :account="edAcc" :proxies="proxies" :groups="groups" @close="showEdit = false" @updated="handleAccountUpdated" />
     <ReAuthAccountModal :show="showReAuth" :account="reAuthAcc" @close="closeReAuthModal" @reauthorized="handleAccountUpdated" />
-    <AccountIntelligenceModal v-if="intelligenceAccount" :key="intelligenceAccount.id" :account="intelligenceAccount" @close="intelligenceAccount = null" @updated="refreshIntelligence" @schedule="handleSchedule(intelligenceAccount)" />
+    <AccountIntelligenceModal
+      v-if="intelligenceAccount"
+      :key="intelligenceAccount.id"
+      :account="intelligenceAccount"
+      :model-options="intelligenceModelOptions"
+      :models-loading="intelligenceModelsLoading"
+      @close="closeIntelligenceModal"
+      @updated="handleIntelligenceModalUpdated"
+      @schedule="handleSchedule(intelligenceAccount)"
+    />
     <AccountTestModal :show="showTest" :account="testingAcc" @close="closeTestModal" @tested="reload" />
     <AccountStatsModal :show="showStats" :account="statsAcc" @close="closeStatsModal" />
     <OpenAIIPv6Modal :show="showOpenAIIPv6" :account="openaiIPv6Acc" @close="closeOpenAIIPv6Modal" @updated="reload" />
@@ -561,8 +580,16 @@
     <OpenAIVMManagedModal :show="showVMManaged" :account="vmManagedAcc" :proxies="proxies" @close="closeVMManagedModal" @updated="reload" />
     <OpenAIVMManagedCreateModal :show="showVMManagedCreate" :proxies="proxies" :groups="groups" @close="showVMManagedCreate = false" @created="handleVMManagedCreated" @batch="openVMManagedBatch" />
     <OpenAIVMManagedBatchModal :show="showVMManagedBatch" :proxies="proxies" :groups="groups" @close="showVMManagedBatch = false" @updated="reload" />
-    <AccountIntelligenceScheduleModal v-if="showSchedulePanel && scheduleAcc" :key="scheduleAcc.id" :account="scheduleAcc" :model-options="scheduleModelOptions" @close="closeSchedulePanel" @updated="refreshIntelligence" />
-    <AccountActionMenu :show="menu.show" :account="menu.acc" :anchor-rect="menu.anchorRect" :syncing-upstream-models="menu.acc ? syncingUpstreamModelIds[menu.acc.id] === true : false" @close="menu.show = false" @test="handleTest" @intelligence="intelligenceAccount = $event" @stats="handleViewStats" @schedule="handleSchedule" @duplicate="handleDuplicateAccount" @reauth="handleReAuth" @refresh-token="handleRefresh" @recover-state="handleRecoverState" @reset-quota="handleResetQuota" @set-privacy="handleSetPrivacy" @create-spark-shadow="handleCreateSparkShadow" @openai-vm="handleOpenAIVM" @openai-vm-managed="handleVMManaged" @openai-ipv6="handleOpenAIIPv6" @sync-models="handleSyncUpstreamModels" />
+    <AccountIntelligenceScheduleModal
+      v-if="showSchedulePanel && scheduleAcc"
+      :key="scheduleAcc.id"
+      :account="scheduleAcc"
+      :model-options="scheduleModelOptions"
+      :models-loading="scheduleModelsLoading"
+      @close="closeSchedulePanel"
+      @updated="handleScheduleUpdated"
+    />
+    <AccountActionMenu :show="menu.show" :account="menu.acc" :anchor-rect="menu.anchorRect" :syncing-upstream-models="menu.acc ? syncingUpstreamModelIds[menu.acc.id] === true : false" @close="menu.show = false" @test="handleTest" @intelligence="handleOpenIntelligence" @stats="handleViewStats" @schedule="handleSchedule" @duplicate="handleDuplicateAccount" @reauth="handleReAuth" @refresh-token="handleRefresh" @recover-state="handleRecoverState" @reset-quota="handleResetQuota" @set-privacy="handleSetPrivacy" @create-spark-shadow="handleCreateSparkShadow" @openai-vm="handleOpenAIVM" @openai-vm-managed="handleVMManaged" @openai-ipv6="handleOpenAIIPv6" @sync-models="handleSyncUpstreamModels" />
     <SyncFromCrsModal :show="showSync" @close="showSync = false" @synced="reload" />
     <ImportDataModal :show="showImportData" @close="showImportData = false" @imported="handleDataImported" />
     <BulkEditAccountModal
@@ -624,7 +651,7 @@ import AccountTableFilters from '@/components/admin/account/AccountTableFilters.
 import AccountBulkActionsBar from '@/components/admin/account/AccountBulkActionsBar.vue'
 import AccountIntelligenceModal from '@/components/admin/account/AccountIntelligenceModal.vue'
 import AccountIntelligenceHistory from '@/components/admin/account/AccountIntelligenceHistory.vue'
-import { accountIntelligence, type AccountIntelligenceTest } from '@/api/admin/accountIntelligence'
+import { accountIntelligence, type AccountIntelligenceSchedule, type AccountIntelligenceTest } from '@/api/admin/accountIntelligence'
 import AccountActionMenu from '@/components/admin/account/AccountActionMenu.vue'
 import ImportDataModal from '@/components/admin/account/ImportDataModal.vue'
 import ReAuthAccountModal from '@/components/admin/account/ReAuthAccountModal.vue'
@@ -732,19 +759,86 @@ const showDeleteDialog = ref(false)
 const showCreateShadowDialog = ref(false)
 const showReAuth = ref(false)
 const intelligenceAccount = ref<AccountListItem | null>(null)
+const intelligenceModelOptions = ref<{ value: string; label: string }[]>([])
+const intelligenceModelsLoading = ref(false)
 const intelligenceByAccount = ref<Record<number, AccountIntelligenceTest[]>>({})
+const intelligenceScheduleByAccount = ref<Record<number, AccountIntelligenceSchedule>>({})
+const intelligenceNow = ref(Date.now())
 let intelligenceSequence = 0
+let intelligenceCountdownTimer: ReturnType<typeof setInterval> | null = null
+let intelligencePostDueTimers: ReturnType<typeof setTimeout>[] = []
+const dueNotifiedKeys = new Set<string>()
+const clearIntelligencePostDueTimers = () => {
+ for (const timer of intelligencePostDueTimers) clearTimeout(timer)
+ intelligencePostDueTimers = []
+}
+const scheduleIntelligenceFollowUp = (delayMs: number, reloadList = false) => {
+ const t = setTimeout(() => {
+  void refreshIntelligence()
+  if (reloadList && !loading.value && !document.hidden) {
+   void reload()
+  }
+ }, delayMs)
+ intelligencePostDueTimers.push(t)
+}
+const syncIntelligenceCountdownTimer = () => {
+ const hasActiveSchedule = Object.values(intelligenceScheduleByAccount.value).some(s => s?.enabled && s?.next_run_at)
+ if (hasActiveSchedule && !intelligenceCountdownTimer) {
+  intelligenceNow.value = Date.now()
+  intelligenceCountdownTimer = setInterval(() => {
+   const nowTs = Date.now()
+   intelligenceNow.value = nowTs
+   if (document.hidden) return
+   let dueTriggered = false
+   for (const sched of Object.values(intelligenceScheduleByAccount.value)) {
+    if (!sched?.enabled || !sched.next_run_at) continue
+    const targetTs = Date.parse(sched.next_run_at)
+    if (Number.isNaN(targetTs) || nowTs < targetTs) continue
+    const key = `${sched.account_id}:${sched.revision}:${sched.next_run_at}`
+    if (!dueNotifiedKeys.has(key)) {
+     dueNotifiedKeys.add(key)
+     dueTriggered = true
+    }
+   }
+   if (dueTriggered) {
+    scheduleIntelligenceFollowUp(3000, false)
+    scheduleIntelligenceFollowUp(12000, true)
+   }
+  }, 1000)
+ } else if (!hasActiveSchedule && intelligenceCountdownTimer) {
+  clearInterval(intelligenceCountdownTimer)
+  intelligenceCountdownTimer = null
+ }
+}
 async function refreshIntelligence() {
  const ids = accounts.value.filter(a => ['openai', 'anthropic'].includes(a.platform)).map(a => a.id)
  const sequence = ++intelligenceSequence
- if (!ids.length) { intelligenceByAccount.value = {}; return }
+ if (!ids.length) {
+  intelligenceByAccount.value = {}
+  intelligenceScheduleByAccount.value = {}
+  syncIntelligenceCountdownTimer()
+  return
+ }
  try {
   const chunks: number[][] = []; for (let i = 0; i < ids.length; i += 100) chunks.push(ids.slice(i, i + 100))
-  const records = (await Promise.all(chunks.map(chunk => accountIntelligence.recent(chunk)))).flat()
+  const [recentRes, scheduleRes] = await Promise.allSettled([
+   Promise.all(chunks.map(chunk => accountIntelligence.recent(chunk))).then(parts => parts.flat()),
+   typeof accountIntelligence.schedulesBatch === 'function'
+    ? Promise.all(chunks.map(chunk => accountIntelligence.schedulesBatch(chunk))).then(parts => parts.flat())
+    : Promise.resolve([] as AccountIntelligenceSchedule[]),
+  ])
   if (sequence !== intelligenceSequence) return
-  const grouped: Record<number, AccountIntelligenceTest[]> = {}
-  for (const item of records) (grouped[item.account_id] ||= []).push(item)
-  intelligenceByAccount.value = grouped
+  if (recentRes.status === 'fulfilled') {
+   const grouped: Record<number, AccountIntelligenceTest[]> = {}
+   for (const item of recentRes.value) (grouped[item.account_id] ||= []).push(item)
+   intelligenceByAccount.value = grouped
+  }
+  if (scheduleRes.status === 'fulfilled') {
+   const schedMap: Record<number, AccountIntelligenceSchedule> = {}
+   for (const sched of scheduleRes.value) schedMap[sched.account_id] = sched
+   intelligenceScheduleByAccount.value = schedMap
+  }
+  syncIntelligenceCountdownTimer()
  } catch { /* Preserve the last verified samples during a transient read failure. */ }
 }
 const showTest = ref(false)
@@ -769,6 +863,7 @@ const openaiVMAcc = ref<Account | null>(null)
 const showSchedulePanel = ref(false)
 const scheduleAcc = ref<AccountListItem | null>(null)
 const scheduleModelOptions = ref<{ value: string; label: string }[]>([])
+const scheduleModelsLoading = ref(false)
 const togglingSchedulable = ref<number | null>(null)
 const menu = reactive<{show:boolean, acc:Account|null, anchorRect:DOMRect|null}>({ show: false, acc: null, anchorRect: null })
 const exportingData = ref(false)
@@ -1186,7 +1281,7 @@ const loadSavedColumns = () => {
   try {
     const saved = localStorage.getItem(HIDDEN_COLUMNS_KEY)
     if (saved) {
-      const parsed = JSON.parse(saved) as string[]
+      const parsed = (JSON.parse(saved) as string[]).filter(key => key !== 'groups')
       parsed.forEach(key => {
         hiddenColumns.add(key)
       })
@@ -2276,9 +2371,6 @@ const allColumns = computed(() => {
     { key: 'status', label: t('admin.accounts.columns.status'), sortable: true },
     { key: 'schedulable', label: t('admin.accounts.columns.schedulable'), sortable: true }
   ]
-  if (!authStore.isSimpleMode) {
-    c.push({ key: 'groups', label: t('admin.accounts.columns.groups'), sortable: false })
-  }
   c.push({ key: 'usage', label: t('admin.accounts.columns.usageWindows'), sortable: false })
   c.push(
     { key: 'today_stats', label: t('admin.accounts.columns.todayStats'), sortable: false },
@@ -2923,10 +3015,33 @@ const handleViewStats = async (a: AccountListItem) => {
   statsAcc.value = account
   showStats.value = true
 }
+const handleOpenIntelligence = async (a: AccountListItem) => {
+  intelligenceAccount.value = a
+  intelligenceModelOptions.value = []
+  intelligenceModelsLoading.value = true
+  try {
+    const models = await adminAPI.accounts.getAvailableModels(a.id)
+    if (intelligenceAccount.value?.id !== a.id) return
+    intelligenceModelOptions.value = models.map((m: ClaudeModel) => ({ value: m.id, label: m.display_name || m.id }))
+  } catch {
+    if (intelligenceAccount.value?.id === a.id) intelligenceModelOptions.value = []
+  } finally {
+    if (intelligenceAccount.value?.id === a.id) intelligenceModelsLoading.value = false
+  }
+}
+const closeIntelligenceModal = () => {
+  intelligenceAccount.value = null
+  intelligenceModelOptions.value = []
+  intelligenceModelsLoading.value = false
+}
+const handleIntelligenceModalUpdated = () => {
+  void refreshIntelligence()
+}
 const handleSchedule = async (a: AccountListItem) => {
   intelligenceAccount.value = null
   scheduleAcc.value = a
   scheduleModelOptions.value = []
+  scheduleModelsLoading.value = true
   showSchedulePanel.value = true
   try {
     const models = await adminAPI.accounts.getAvailableModels(a.id)
@@ -2934,9 +3049,21 @@ const handleSchedule = async (a: AccountListItem) => {
     scheduleModelOptions.value = models.map((m: ClaudeModel) => ({ value: m.id, label: m.display_name || m.id }))
   } catch {
     if (scheduleAcc.value?.id === a.id) scheduleModelOptions.value = []
+  } finally {
+    if (scheduleAcc.value?.id === a.id) scheduleModelsLoading.value = false
   }
 }
-const closeSchedulePanel = () => { showSchedulePanel.value = false; scheduleAcc.value = null; scheduleModelOptions.value = [] }
+const closeSchedulePanel = () => {
+  showSchedulePanel.value = false
+  scheduleAcc.value = null
+  scheduleModelOptions.value = []
+  scheduleModelsLoading.value = false
+}
+const handleScheduleUpdated = () => {
+  void refreshIntelligence()
+  scheduleIntelligenceFollowUp(3500, false)
+  scheduleIntelligenceFollowUp(10000, true)
+}
 const handleSyncUpstreamModels = async (a: Pick<Account, 'id'>) => {
   if (syncingUpstreamModelIds.value[a.id]) return
 
@@ -3098,6 +3225,9 @@ const handleToggleSchedulable = async (a: Account) => {
   try {
     const updated = await adminAPI.accounts.setSchedulable(a.id, nextSchedulable)
     updateSchedulableInList([a.id], updated?.schedulable ?? nextSchedulable)
+    if (nextSchedulable) {
+      void refreshIntelligence()
+    }
     enterAutoRefreshSilentWindow()
   } catch (error) {
     console.error('Failed to toggle schedulable:', error)
@@ -3212,6 +3342,11 @@ onMounted(async () => {
 
 onUnmounted(() => {
   platformCountsController?.abort()
+  if (intelligenceCountdownTimer !== null) {
+    clearInterval(intelligenceCountdownTimer)
+    intelligenceCountdownTimer = null
+  }
+  clearIntelligencePostDueTimers()
   if (recentRequestsRefreshTimer !== null) {
     clearInterval(recentRequestsRefreshTimer)
     recentRequestsRefreshTimer = null

@@ -47,6 +47,7 @@ func checkAnthropicMessagesCredential(account *Account) error {
 }
 
 func (s *GatewayService) buildUpstreamRequest(ctx context.Context, c *gin.Context, account *Account, body []byte, token, tokenType, modelID string, reqStream bool, mimicClaudeCode bool) (*http.Request, []byte, error) {
+	setAnthropicToolMarkupScope(c, nil, "", nil)
 	if err := checkAnthropicMessagesCredential(account); err != nil {
 		return nil, nil, err
 	}
@@ -167,6 +168,7 @@ func (s *GatewayService) buildUpstreamRequest(ctx context.Context, c *gin.Contex
 	// base 取值同源，仅实际上游为 ollama.com 且映射后出站模型
 	// 为 DeepSeek 系时压到 cap，详见 helper 注释。
 	body = clampOllamaCloudAnthropicMessagesMaxTokens(account, baseURL, body)
+	setAnthropicToolMarkupScope(c, account, modelID, body)
 
 	req, err := http.NewRequestWithContext(ctx, "POST", targetURL, bytes.NewReader(body))
 	if err != nil {

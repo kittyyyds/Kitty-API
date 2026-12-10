@@ -25,6 +25,61 @@
     </div>
 
     <div class="space-y-4 p-4">
+      <!-- 快捷充值金额 -->
+      <div class="border-b border-gray-100 pb-4 dark:border-dark-700" data-testid="recharge-quick-amounts-section">
+        <div class="mb-1.5 flex items-center justify-between gap-2">
+          <label class="input-label mb-0">
+            {{ t('admin.settings.payment.rechargeBonus.quickAmountsLabel') }}
+          </label>
+          <button
+            type="button"
+            class="text-xs font-medium text-primary-600 hover:underline dark:text-primary-400"
+            data-testid="recharge-quick-amounts-reset"
+            @click="resetQuickAmounts"
+          >
+            {{ t('admin.settings.payment.rechargeBonus.quickAmountsReset') }}
+          </button>
+        </div>
+        <input
+          :value="quickAmountsDraft"
+          type="text"
+          class="input"
+          :placeholder="t('admin.settings.payment.rechargeBonus.quickAmountsPlaceholder')"
+          data-testid="recharge-quick-amounts-input"
+          @input="onQuickAmountsInput"
+        />
+        <p class="mt-1 text-xs text-gray-400">
+          {{ t('admin.settings.payment.rechargeBonus.quickAmountsHint') }}
+        </p>
+        <p
+          v-if="quickAmountsError"
+          class="mt-1 text-xs text-red-600 dark:text-red-400"
+          data-testid="recharge-quick-amounts-error"
+        >
+          {{ t('admin.settings.payment.rechargeBonus.quickAmountsInvalid') }}
+        </p>
+        <div
+          v-if="previewQuickItems.length > 0"
+          class="mt-2 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400"
+          data-testid="recharge-quick-amounts-preview"
+        >
+          <span class="font-medium text-gray-700 dark:text-gray-300">
+            {{ t('admin.settings.payment.rechargeBonus.quickAmountsPreview') }}
+          </span>
+          <span
+            v-for="item in previewQuickItems"
+            :key="item.amount"
+            class="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-gray-50 px-2 py-0.5 tabular-nums text-gray-700 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-200"
+          >
+            <span>{{ formatRechargeBonusNumber(item.amount) }}</span>
+            <span
+              v-if="item.badge"
+              class="rounded bg-red-100 px-1 py-0.5 text-[10px] font-semibold text-red-600 dark:bg-red-900/40 dark:text-red-300"
+            >{{ item.badge }}</span>
+          </span>
+        </div>
+      </div>
+
       <!-- 模式：整条阶梯共用 -->
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span class="text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -176,19 +231,24 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import Icon from '@/components/icons/Icon.vue'
 import {
+  DEFAULT_RECHARGE_QUICK_AMOUNTS,
   MAX_RECHARGE_BONUS_PERCENT,
   MAX_RECHARGE_BONUS_TIERS,
   describeRechargeBonusIntervals,
   formatRechargeBonusNumber,
+  formatRechargeQuickAmountsInput,
   isDuplicateRechargeBonusMinAmount,
   isRechargeBonusMinAmountValid,
   isRechargeBonusPercentValidForMode,
   normalizeRechargeBonusMode,
+  normalizeRechargeQuickAmounts,
+  parseRechargeQuickAmountsInput,
+  quoteRechargeBonus,
   sanitizeRechargeBonusTiersForSubmit,
   type RechargeBonusInterval,
   type RechargeBonusMode,
@@ -201,13 +261,67 @@ const props = defineProps<{
   modelValue?: RechargeBonusTierDraft[] | null
   mode?: RechargeBonusMode | string | null
   notice?: string | null
+  quickAmounts?: number[] | null
 }>()
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: RechargeBonusTierDraft[]): void
   (e: 'update:mode', value: RechargeBonusMode): void
   (e: 'update:notice', value: string): void
+  (e: 'update:quickAmounts', value: number[]): void
 }>()
+
+const quickAmountsDraft = ref(formatRechargeQuickAmountsInput(props.quickAmounts))
+const quickAmountsError = ref(false)
+
+watch(
+  () => props.quickAmounts,
+  (next) => {
+    const normalized = normalizeRechargeQuickAmounts(next)
+    const parsed = quickAmountsError.value ? null : parseRechargeQuickAmountsInput(quickAmountsDraft.value).amounts
+    if (parsed && parsed.length === normalized.length && parsed.every((v, i) => v === normalized[i])) {
+      return
+    }
+    quickAmountsDraft.value = formatRechargeQuickAmountsInput(normalized)
+    quickAmountsError.value = false
+  },
+  { deep: true },
+)
+
+const sanitizedTiers = computed(() => sanitizeRechargeBonusTiersForSubmit(props.modelValue ?? []))
+
+const previewQuickItems = computed(() => {
+  const list = normalizeRechargeQuickAmounts(props.quickAmounts)
+  return list.map((amount) => {
+    const quote = quoteRechargeBonus(sanitizedTiers.value, amount, { mode: currentMode.value })
+    const badge =
+      quote.percent > 0
+        ? currentMode.value === 'discount'
+          ? `${formatRechargeBonusNumber(quote.percent)}% OFF`
+          : `+${formatRechargeBonusNumber(quote.percent)}%`
+        : ''
+    return { amount, badge }
+  })
+})
+
+function onQuickAmountsInput(event: Event) {
+  const raw = (event.target as HTMLInputElement).value
+  quickAmountsDraft.value = raw
+  const parsed = parseRechargeQuickAmountsInput(raw)
+  if (parsed.error) {
+    quickAmountsError.value = true
+    return
+  }
+  quickAmountsError.value = false
+  emit('update:quickAmounts', parsed.amounts)
+}
+
+function resetQuickAmounts() {
+  const defaults = [...DEFAULT_RECHARGE_QUICK_AMOUNTS]
+  quickAmountsError.value = false
+  quickAmountsDraft.value = formatRechargeQuickAmountsInput(defaults)
+  emit('update:quickAmounts', defaults)
+}
 
 const tiers = computed(() => props.modelValue ?? [])
 const currentMode = computed<RechargeBonusMode>(() => normalizeRechargeBonusMode(props.mode))

@@ -2,14 +2,19 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AppLayout from '../AppLayout.vue'
 
-vi.mock('@/stores', () => ({
-  useAppStore: () => ({ sidebarCollapsed: false })
-}))
+const app = vi.hoisted(() => ({ sidebarCollapsed: false }))
+vi.mock('@/stores', () => ({ useAppStore: () => app }))
+
+const route = vi.hoisted(() => ({ path: '/dashboard', meta: {} }))
+vi.mock('vue-router', () => ({ useRoute: () => route }))
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, locale: ref('zh-CN') }) }))
+vi.mock('@/features/studio-demo/mode', () => ({ studioDemo: false }))
 
 const auth = vi.hoisted(() => ({ isAdmin: false, user: { role: 'user' } }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
@@ -45,9 +50,9 @@ afterEach(() => {
   document.body.className = ''
 })
 
-beforeEach(() => { auth.isAdmin = false })
+beforeEach(() => { auth.isAdmin = false; route.path = '/dashboard'; app.sidebarCollapsed = false })
 
-describe('default SUB2API application layout', () => {
+describe('Editorial application layout', () => {
   it('uses the standard shell for an ordinary customer without mutating the body theme', () => {
     document.body.classList.add('existing-body-class')
 
@@ -56,7 +61,7 @@ describe('default SUB2API application layout', () => {
     })
 
     expect(wrapper.classes()).toEqual(
-      expect.arrayContaining(['min-h-screen', 'bg-gray-50', 'dark:bg-dark-950'])
+      expect.arrayContaining(['min-h-screen', 'kitty-console-shell', 'kitty-studio-shell', 'kitty-customer-shell'])
     )
     expect(wrapper.classes()).not.toContain('customer-console-shell')
     expect(wrapper.find('.bg-mesh-gradient').exists()).toBe(false)
@@ -71,10 +76,13 @@ describe('default SUB2API application layout', () => {
     const customer = mount(AppLayout, {
       slots: { default: '<section data-testid="content">content</section>' }
     })
-    expect(Array.from(customer.get('main').element.children).map(child => child.getAttribute('data-testid'))).toEqual(['page-tabs', 'content'])
+    expect(customer.get('[aria-current="page"]').text()).toBe('nav.dashboard')
+    expect(customer.get('time').attributes('datetime')).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(Array.from(customer.get('main').element.children).slice(-2).map(child => child.getAttribute('data-testid'))).toEqual(['page-tabs', 'content'])
     customer.unmount()
 
     auth.isAdmin = true
+    route.path = '/admin/dashboard'
     const admin = mount(AppLayout, {
       slots: { default: '<section data-testid="content">content</section>' }
     })
@@ -99,15 +107,58 @@ describe('default SUB2API application layout', () => {
 
   it('preserves administrator dimensions while sharing the customer theme with portaled controls', () => {
     auth.isAdmin = true
+    route.path = '/admin/dashboard'
     const wrapper = mount(AppLayout)
     expect(wrapper.classes()).toContain('kitty-admin-shell')
     expect(wrapper.classes()).not.toContain('kitty-customer-shell')
     expect(wrapper.get('.kitty-console-main').classes()).toContain('lg:ml-[230px]')
-    expect(wrapper.get('main').classes()).toContain('lg:p-5')
+    expect(wrapper.get('main').classes()).toContain('is-admin-content')
     expect(wrapper.find('.bg-mesh-gradient').exists()).toBe(false)
     expect(document.documentElement.classList.contains('kitty-console-theme')).toBe(true)
     wrapper.unmount()
     expect(document.documentElement.classList.contains('kitty-console-theme')).toBe(false)
+  })
+
+  it('uses the customer workspace for administrators visiting customer routes', () => {
+    auth.isAdmin = true
+    const wrapper = mount(AppLayout)
+    expect(wrapper.classes()).toContain('kitty-customer-shell')
+    expect(wrapper.find('[data-testid="page-tabs"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('places the full-window header outside the sidebar-offset main column', () => {
+    const wrapper = mount(AppLayout)
+    const header = wrapper.get('[data-testid="header"]').element
+    expect(header.parentElement).toBe(wrapper.element)
+    expect(wrapper.get('[data-testid="sidebar"]').element.parentElement).toBe(wrapper.element)
+    expect(wrapper.get('.kitty-console-main').find('header').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shares a collapse marker between the sidebar width and content offset', () => {
+    app.sidebarCollapsed = true
+    const wrapper = mount(AppLayout)
+    expect(wrapper.classes()).toContain('is-sidebar-collapsed')
+    expect(wrapper.get('.kitty-console-main').classes()).toContain('lg:ml-[72px]')
+    wrapper.unmount()
+  })
+
+  it('keeps contained workspaces below the header without a second viewport-height column', () => {
+    const wrapper = mount(AppLayout, { props: { contained: true } })
+    expect(wrapper.classes()).toEqual(expect.arrayContaining(['app-layout-contained', 'h-dvh', 'flex', 'flex-col']))
+    expect(wrapper.get('.kitty-console-main').classes()).toContain('flex-1')
+    expect(wrapper.get('.kitty-console-main').classes()).not.toContain('h-full')
+    wrapper.unmount()
+  })
+
+  it('removes the centered customer width cap while keeping overrides scoped to page wrappers', () => {
+    const css = readFileSync(resolve(sourceRoot, 'styles/kitty-studio.css'), 'utf8')
+    expect(css).not.toContain('max-width: 1580px')
+    expect(css).toContain('.kitty-console-content:is(.is-customer-content, .is-admin-content)')
+    expect(css).toContain('.kitty-console-content > :where(div, section, article)')
+    expect(css).toContain('margin-inline-start: calc(var(--studio-sidebar-width) + var(--studio-window-gutter)) !important')
+    expect(css).toContain('.kitty-console-sidebar[data-mobile-open="false"]')
   })
 
   it('keeps the retired customer scene and theme out of the application sources', () => {

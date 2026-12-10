@@ -75,12 +75,12 @@ vi.mock('vue-i18n', async () => {
 })
 
 const DataTableStub = defineComponent({
-  props: { data: { type: Array, default: () => [] }, loading: Boolean },
+  props: { columns: { type: Array, default: () => [] }, data: { type: Array, default: () => [] }, loading: Boolean },
   template: `
     <div>
       <template v-if="!loading"><div v-for="row in data" :key="row.id" :data-account-name="row.name">
+        <slot name="cell-name" :row="row" :value="row.name" />
         <slot name="cell-capacity" :row="row" />
-        <slot name="cell-groups" :row="row" />
         <slot name="cell-performance" :row="row" />
         <slot name="cell-actions" :row="row" />
       </div></template>
@@ -249,11 +249,13 @@ describe('admin AccountsView lite account list', () => {
     wrapper.unmount()
   })
 
-  it('maps group_ids through the group catalog for the table cell', async () => {
+  it('maps group_ids through the group catalog under the name cell without a standalone groups column', async () => {
     const wrapper = mountView()
     await flushPromises()
 
-    expect(wrapper.get('[data-test="account-groups"]').text()).toBe('codex')
+    expect(wrapper.get('[data-testid="account-name-groups"] [data-test="account-groups"]').text()).toBe('codex')
+    const cols = wrapper.getComponent(DataTableStub).props('columns') as Array<{ key: string }>
+    expect(cols.some(col => col.key === 'groups')).toBe(false)
     wrapper.unmount()
   })
 

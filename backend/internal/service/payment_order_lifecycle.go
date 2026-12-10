@@ -12,6 +12,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/paymentauditlog"
 	"github.com/Wei-Shaw/sub2api/ent/paymentorder"
 	"github.com/Wei-Shaw/sub2api/internal/payment"
+	"github.com/Wei-Shaw/sub2api/internal/payment/provider"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/servertiming"
 )
@@ -154,6 +155,18 @@ func (s *PaymentService) checkPaidWithOptions(ctx context.Context, o *dbent.Paym
 	if err != nil {
 		return ""
 	}
+	if prov.ProviderKey() == payment.TypeAlipayBill {
+		if ab, ok := prov.(*provider.AlipayBill); ok {
+			if _, recErr := s.reconcileAlipayBillForOrder(ctx, o, ab); recErr != nil {
+				slog.Warn("reconcile alipay_bill failed", "orderID", o.ID, "error", recErr)
+			}
+			cur, getErr := s.entClient.PaymentOrder.Get(ctx, o.ID)
+			if getErr == nil && (cur.Status == OrderStatusPaid || cur.Status == OrderStatusRecharging || cur.Status == OrderStatusCompleted) {
+				return checkPaidResultAlreadyPaid
+			}
+		}
+		return ""
+	}
 	queryRef := paymentOrderQueryReference(o, prov)
 	if queryRef == "" {
 		return ""
@@ -248,7 +261,7 @@ func paymentOrderQueryReference(order *dbent.PaymentOrder, prov payment.Provider
 	}
 
 	switch payment.GetBasePaymentType(providerKey) {
-	case payment.TypeAlipay, payment.TypeEasyPay, payment.TypeWxpay:
+	case payment.TypeAlipay, payment.TypeAlipayBill, payment.TypeEasyPay, payment.TypeWxpay:
 		return strings.TrimSpace(order.OutTradeNo)
 	default:
 		if tradeNo := strings.TrimSpace(order.PaymentTradeNo); tradeNo != "" {

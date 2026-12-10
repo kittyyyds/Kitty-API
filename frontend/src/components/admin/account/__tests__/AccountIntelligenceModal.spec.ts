@@ -14,13 +14,13 @@ describe('manual account intelligence', () => {
  it('shows the saved question and answer as text and starts only the selected account', async () => {
   const w = mount(AccountIntelligenceModal, options); await flushPromises()
   expect(w.text()).toContain('historical question'); expect(w.text()).toContain('29')
-  await w.find('button').trigger('click'); await flushPromises()
+  await w.get('[data-testid=manual-intelligence-start]').trigger('click'); await flushPromises()
   expect(accountIntelligence.start).toHaveBeenCalledWith(27, expect.objectContaining({ kind: 'candy', model: 'gpt-6-astra', request_id: expect.any(String) }))
-  expect(w.find('button').attributes('disabled')).toBeDefined();w.unmount()
+  expect(w.get('[data-testid=manual-intelligence-start]').attributes('disabled')).toBeDefined();w.unmount()
  })
  it('reuses the request identifier on an uncertain network failure', async () => {
   vi.mocked(accountIntelligence.start).mockRejectedValueOnce(new Error('network'))
-  const w = mount(AccountIntelligenceModal, options); await flushPromises(); await w.find('button').trigger('click'); await flushPromises(); await w.find('button').trigger('click'); await flushPromises()
+  const w = mount(AccountIntelligenceModal, options); await flushPromises(); await w.get('[data-testid=manual-intelligence-start]').trigger('click'); await flushPromises(); await w.get('[data-testid=manual-intelligence-start]').trigger('click'); await flushPromises()
   const calls = vi.mocked(accountIntelligence.start).mock.calls
   expect(calls[0][1].request_id).toBe(calls[1][1].request_id);w.unmount()
  })

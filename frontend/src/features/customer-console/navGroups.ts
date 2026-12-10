@@ -55,7 +55,7 @@ export const CUSTOMER_NAV_GROUPS: CustomerNavGroup[] = [
     members: [
       { path: '/purchase', labelKey: 'nav.recharge', flag: () => FeatureFlags.payment, hideInSimpleMode: true },
       { path: '/redeem', labelKey: 'nav.redeem', hideInSimpleMode: true },
-      { path: '/coupons', labelKey: 'coupon.title', hideInSimpleMode: true },
+      { path: '/coupons', labelKey: 'coupon.title', flag: () => FeatureFlags.coupons, hideInSimpleMode: true },
     ],
   },
 ]

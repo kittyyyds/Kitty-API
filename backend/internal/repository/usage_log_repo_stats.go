@@ -28,12 +28,14 @@ func (r *usageLogRepository) GetUserStatsAggregated(ctx context.Context, userID 
 			COALESCE(SUM(cache_read_tokens), 0) as total_cache_read_tokens,
 			COALESCE(SUM(total_cost), 0) as total_cost,
 			COALESCE(SUM(actual_cost), 0) as total_actual_cost,
-			COALESCE(AVG(COALESCE(duration_ms, 0)), 0) as avg_duration_ms
+			COALESCE(AVG(COALESCE(duration_ms, 0)), 0) as avg_duration_ms,
+			` + usageLogCacheRateSQL + ` as cache_hit_rate
 		FROM usage_logs
 		WHERE user_id = $1 AND created_at >= $2 AND created_at < $3
 	`
 
 	var stats usagestats.UsageStats
+	var cacheHitRate sql.NullFloat64
 	if err := scanSingleRow(
 		ctx,
 		r.sql,
@@ -48,9 +50,11 @@ func (r *usageLogRepository) GetUserStatsAggregated(ctx context.Context, userID 
 		&stats.TotalCost,
 		&stats.TotalActualCost,
 		&stats.AverageDurationMs,
+		&cacheHitRate,
 	); err != nil {
 		return nil, err
 	}
+	stats.CacheHitRate = nullableCacheHitRate(cacheHitRate)
 	stats.TotalTokens = stats.TotalInputTokens + stats.TotalOutputTokens + stats.TotalCacheTokens
 	return &stats, nil
 }
@@ -67,12 +71,14 @@ func (r *usageLogRepository) GetAPIKeyStatsAggregated(ctx context.Context, apiKe
 			COALESCE(SUM(cache_read_tokens), 0) as total_cache_read_tokens,
 			COALESCE(SUM(total_cost), 0) as total_cost,
 			COALESCE(SUM(actual_cost), 0) as total_actual_cost,
-			COALESCE(AVG(COALESCE(duration_ms, 0)), 0) as avg_duration_ms
+			COALESCE(AVG(COALESCE(duration_ms, 0)), 0) as avg_duration_ms,
+			` + usageLogCacheRateSQL + ` as cache_hit_rate
 		FROM usage_logs
 		WHERE api_key_id = $1 AND created_at >= $2 AND created_at < $3
 	`
 
 	var stats usagestats.UsageStats
+	var cacheHitRate sql.NullFloat64
 	if err := scanSingleRow(
 		ctx,
 		r.sql,
@@ -87,9 +93,11 @@ func (r *usageLogRepository) GetAPIKeyStatsAggregated(ctx context.Context, apiKe
 		&stats.TotalCost,
 		&stats.TotalActualCost,
 		&stats.AverageDurationMs,
+		&cacheHitRate,
 	); err != nil {
 		return nil, err
 	}
+	stats.CacheHitRate = nullableCacheHitRate(cacheHitRate)
 	stats.TotalTokens = stats.TotalInputTokens + stats.TotalOutputTokens + stats.TotalCacheTokens
 	return &stats, nil
 }
@@ -116,12 +124,14 @@ func (r *usageLogRepository) GetAccountStatsAggregated(ctx context.Context, acco
 			COALESCE(SUM(cache_read_tokens), 0) as total_cache_read_tokens,
 			COALESCE(SUM(total_cost), 0) as total_cost,
 			COALESCE(SUM(actual_cost), 0) as total_actual_cost,
-			COALESCE(AVG(COALESCE(duration_ms, 0)), 0) as avg_duration_ms
+			COALESCE(AVG(COALESCE(duration_ms, 0)), 0) as avg_duration_ms,
+			` + usageLogCacheRateSQL + ` as cache_hit_rate
 		FROM usage_logs
 		WHERE account_id = $1 AND created_at >= $2 AND created_at < $3
 	`
 
 	var stats usagestats.UsageStats
+	var cacheHitRate sql.NullFloat64
 	if err := scanSingleRow(
 		ctx,
 		r.sql,
@@ -136,9 +146,11 @@ func (r *usageLogRepository) GetAccountStatsAggregated(ctx context.Context, acco
 		&stats.TotalCost,
 		&stats.TotalActualCost,
 		&stats.AverageDurationMs,
+		&cacheHitRate,
 	); err != nil {
 		return nil, err
 	}
+	stats.CacheHitRate = nullableCacheHitRate(cacheHitRate)
 	stats.TotalTokens = stats.TotalInputTokens + stats.TotalOutputTokens + stats.TotalCacheTokens
 	return &stats, nil
 }
@@ -156,12 +168,14 @@ func (r *usageLogRepository) GetModelStatsAggregated(ctx context.Context, modelN
 			COALESCE(SUM(cache_read_tokens), 0) as total_cache_read_tokens,
 			COALESCE(SUM(total_cost), 0) as total_cost,
 			COALESCE(SUM(actual_cost), 0) as total_actual_cost,
-			COALESCE(AVG(COALESCE(duration_ms, 0)), 0) as avg_duration_ms
+			COALESCE(AVG(COALESCE(duration_ms, 0)), 0) as avg_duration_ms,
+			`+usageLogCacheRateSQL+` as cache_hit_rate
 		FROM usage_logs
 		WHERE %s = $1 AND created_at >= $2 AND created_at < $3
 	`, rawUsageLogModelColumn)
 
 	var stats usagestats.UsageStats
+	var cacheHitRate sql.NullFloat64
 	if err := scanSingleRow(
 		ctx,
 		r.sql,
@@ -176,9 +190,11 @@ func (r *usageLogRepository) GetModelStatsAggregated(ctx context.Context, modelN
 		&stats.TotalCost,
 		&stats.TotalActualCost,
 		&stats.AverageDurationMs,
+		&cacheHitRate,
 	); err != nil {
 		return nil, err
 	}
+	stats.CacheHitRate = nullableCacheHitRate(cacheHitRate)
 	stats.TotalTokens = stats.TotalInputTokens + stats.TotalOutputTokens + stats.TotalCacheTokens
 	return &stats, nil
 }
@@ -629,12 +645,14 @@ func (r *usageLogRepository) GetGlobalStats(ctx context.Context, startTime, endT
 			COALESCE(SUM(cache_creation_tokens + cache_read_tokens), 0) as total_cache_tokens,
 			COALESCE(SUM(total_cost), 0) as total_cost,
 			COALESCE(SUM(actual_cost), 0) as total_actual_cost,
-			COALESCE(AVG(duration_ms), 0) as avg_duration_ms
+			COALESCE(AVG(duration_ms), 0) as avg_duration_ms,
+			` + usageLogCacheRateSQL + ` as cache_hit_rate
 		FROM usage_logs
 		WHERE created_at >= $1 AND created_at < $2
 	`
 
 	stats := &UsageStats{}
+	var cacheHitRate sql.NullFloat64
 	if err := scanSingleRow(
 		ctx,
 		r.sql,
@@ -647,9 +665,11 @@ func (r *usageLogRepository) GetGlobalStats(ctx context.Context, startTime, endT
 		&stats.TotalCost,
 		&stats.TotalActualCost,
 		&stats.AverageDurationMs,
+		&cacheHitRate,
 	); err != nil {
 		return nil, err
 	}
+	stats.CacheHitRate = nullableCacheHitRate(cacheHitRate)
 	stats.TotalTokens = stats.TotalInputTokens + stats.TotalOutputTokens + stats.TotalCacheTokens
 	return stats, nil
 }
@@ -703,6 +723,10 @@ func (r *usageLogRepository) GetStatsWithFilters(ctx context.Context, filters Us
 			SELECT
 				COALESCE(NULLIF(TRIM(inbound_endpoint), ''), 'unknown') AS inbound_endpoint,
 				COALESCE(NULLIF(TRIM(upstream_endpoint), ''), 'unknown') AS upstream_endpoint,
+				request_type,
+				stream,
+				openai_ws_mode,
+				image_input_tokens,
 				input_tokens,
 				output_tokens,
 				cache_creation_tokens,
@@ -727,7 +751,8 @@ func (r *usageLogRepository) GetStatsWithFilters(ctx context.Context, filters Us
 			COALESCE(SUM(total_cost), 0) AS cost,
 			COALESCE(SUM(actual_cost), 0) AS actual_cost,
 			COALESCE(SUM(account_cost), 0) AS account_cost,
-			COALESCE(AVG(duration_ms), 0) AS avg_duration_ms
+			COALESCE(AVG(duration_ms), 0) AS avg_duration_ms,
+			`+usageLogCacheRateSQL+` AS cache_hit_rate
 		FROM scoped
 		GROUP BY GROUPING SETS (
 			(),
@@ -751,6 +776,7 @@ func (r *usageLogRepository) GetStatsWithFilters(ctx context.Context, filters Us
 			inboundEndpoint, upstreamEndpoint                                    sql.NullString
 			requests, inputTokens, outputTokens, cacheCreationTokens, cacheReads int64
 			cost, actualCost, accountCost, averageDurationMs                     float64
+			cacheHitRate                                                         sql.NullFloat64
 		)
 		if err := rows.Scan(
 			&inboundGrouped,
@@ -766,6 +792,7 @@ func (r *usageLogRepository) GetStatsWithFilters(ctx context.Context, filters Us
 			&actualCost,
 			&accountCost,
 			&averageDurationMs,
+			&cacheHitRate,
 		); err != nil {
 			return nil, err
 		}
@@ -784,6 +811,7 @@ func (r *usageLogRepository) GetStatsWithFilters(ctx context.Context, filters Us
 			stats.TotalActualCost = actualCost
 			totalAccountCost = accountCost
 			stats.AverageDurationMs = averageDurationMs
+			stats.CacheHitRate = nullableCacheHitRate(cacheHitRate)
 		case inboundGrouped == 0 && upstreamGrouped == 1:
 			stats.Endpoints = append(stats.Endpoints, EndpointStat{
 				Endpoint: inboundEndpoint.String, Requests: requests, TotalTokens: totalTokens,

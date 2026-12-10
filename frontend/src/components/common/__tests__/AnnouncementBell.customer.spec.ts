@@ -40,7 +40,6 @@ describe('AnnouncementBell customer trigger', () => {
     const wrapper = mount(AnnouncementBell, {
       global: {
         stubs: {
-          Icon: { props: ['name'], template: '<span :data-icon="name" />' },
           Teleport: true,
           Transition: false,
         },
@@ -51,7 +50,7 @@ describe('AnnouncementBell customer trigger', () => {
     expect(trigger.text()).toContain('公告')
     expect(trigger.attributes('aria-label')).toBe('公告')
     expect(trigger.classes()).toContain('announcement-header-button--unread')
-    expect(trigger.find('[data-icon="bell"]').exists()).toBe(true)
+    expect(trigger.find('[data-studio-icon="bell"]').exists()).toBe(true)
 
     wrapper.unmount()
   })

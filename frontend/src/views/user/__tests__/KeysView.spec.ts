@@ -259,6 +259,7 @@ const mountView = async () => {
   const wrapper = mount(KeysView, {
     global: {
       stubs: {
+        RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
         AppLayout: AppLayoutStub,
         TablePageLayout: TablePageLayoutStub,
         DataTable: DataTableStub,
@@ -426,7 +427,19 @@ describe('user KeysView column settings', () => {
     const endpointRow = wrapper.get('[data-test="keys-endpoint-row"]')
 
     expect(Array.from(toolbar.element.children)).toEqual([filterRow.element, actions.element])
-    expect(Array.from(layout.element.children)).toEqual([toolbar.element, endpointRow.element])
+    expect(Array.from(layout.element.children).slice(0, 2)).toEqual([toolbar.element, endpointRow.element])
+    expect(endpointRow.element.nextElementSibling?.classList.contains('key-rate-note')).toBe(true)
+    expect(layout.get('.key-rate-link').attributes('href')).toBe('/usage')
+    expect(wrapper.get('[data-testid="key-guide"]').classes()).toContain('key-action--primary')
+    for (const action of wrapper.findAll('.key-actions button')) {
+      expect(action.attributes('aria-label')).toBeTruthy()
+      expect(action.attributes('title')).toBe(action.attributes('aria-label'))
+    }
+    expect(wrapper.find('#key-form').exists()).toBe(false)
+    await actions.get('[data-tour="keys-create-btn"]').trigger('click')
+    expect(layout.find('#key-form').exists()).toBe(false)
+    expect(wrapper.get('[role=dialog]').find('#key-form').exists()).toBe(true)
+    expect(wrapper.get('.key-advanced-settings').attributes('open')).toBeUndefined()
     expect(toolbar.classes()).toContain('flex-wrap')
     expect(actions.find('[data-tour="keys-create-btn"]').exists()).toBe(true)
     wrapper.unmount()
@@ -583,7 +596,7 @@ describe('user KeysView column settings', () => {
     const cell = wrapper.get('[data-test="current-concurrency"]')
     const badge = cell.get('[title="Concurrency"]')
     expect(badge.find('svg').exists()).toBe(true)
-    expect(badge.classes()).toContain(current === 0 ? 'bg-gray-100' : 'bg-emerald-50')
+    expect(badge.attributes('data-load')).toBe(current === 0 ? 'idle' : 'busy')
     expect(cell.text()).toBe(`Concurrency ${current}`)
     expect(cell.text()).not.toMatch(/\/|No additional limit|Waiting/)
   })
@@ -596,8 +609,8 @@ describe('user KeysView column settings', () => {
     expect(cell.text()).toContain('Waiting 2 / 7')
   })
 
-  it.each([[0, 'gray'], [2, 'emerald'], [4, 'amber'], [5, 'amber']])(
-    'distinguishes concurrency %s against limit 4', async (current, color) => {
+  it.each([[0, 'idle'], [2, 'busy'], [4, 'full'], [5, 'full']])(
+    'distinguishes concurrency %s against limit 4', async (current, load) => {
       setKeys({ ...createApiKey(), concurrency_limit: 4 })
       getConcurrency.mockResolvedValue({ ...snapshot(), items: [
         { id: 1, current_concurrency: current as number, current_waiting: 0 },
@@ -605,7 +618,7 @@ describe('user KeysView column settings', () => {
       const wrapper = await mountView()
       const badge = wrapper.get('[data-test="current-concurrency"] [title="Concurrency"]')
       expect(badge.text()).toContain(`Concurrency ${current} / 4`)
-      expect(badge.classes().join(' ')).toContain(`text-${color}-`)
+      expect(badge.attributes('data-load')).toBe(load)
     }
   )
 
@@ -1075,7 +1088,7 @@ describe('user KeysView column settings', () => {
     }))
     const groupSelect = (wrapper: VueWrapper) => wrapper.findComponent('[data-tour="key-form-group"]')
     const optionIds = (wrapper: VueWrapper) => groupSelect(wrapper).props('groups').map((group: { id: number }) => group.id)
-    const chooseProvider = (wrapper: VueWrapper, value: string) => value === 'other' ? wrapper.get('[data-testid="key-provider-compatible"]').trigger('click') : wrapper.get(`input[name="key-provider"][value="${value}"]`).setValue()
+    const chooseProvider = (wrapper: VueWrapper, value: string) => wrapper.get(`input[name="key-provider"][value="${value}"]`).setValue()
     const openCreate = async () => {
       const wrapper = await mountView()
       await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
@@ -1089,20 +1102,16 @@ describe('user KeysView column settings', () => {
     it('classifies all configured platforms and retains the complete table filter', async () => {
       const wrapper = await openCreate()
       expect(groupSelect(wrapper).props('showPlatformTabs')).toBe(false)
-      expect(wrapper.findAll('input[name="key-provider"]')).toHaveLength(6)
+      expect(wrapper.findAll('input[name="key-provider"]')).toHaveLength(5)
       expect(optionIds(wrapper)).toEqual([1])
       await chooseProvider(wrapper, 'openai')
       expect(optionIds(wrapper)).toEqual([2])
       await chooseProvider(wrapper, 'domestic')
       expect(optionIds(wrapper)).toEqual([3, 4, 5, 6])
-      await chooseProvider(wrapper, 'gemini')
-      expect(optionIds(wrapper)).toEqual([7])
-      await chooseProvider(wrapper, 'grok')
-      expect(optionIds(wrapper)).toEqual([8])
       await chooseProvider(wrapper, 'video')
       expect(optionIds(wrapper)).toEqual([12])
       await chooseProvider(wrapper, 'other')
-      expect(optionIds(wrapper)).toEqual([9, 10, 11, 13])
+      expect(optionIds(wrapper)).toEqual([7, 8, 9, 10, 11, 13])
       expect(groupSelect(wrapper).props('showPlatformTabs')).toBe(false)
       expect(wrapper.findAllComponents({ name: 'Select' })[0].props('options')).toHaveLength(15)
     })
@@ -1152,6 +1161,7 @@ describe('user KeysView column settings', () => {
     })
 
     it('resets provider and group when reopening create, and preserves edit options', async () => {
+      setKeys({ ...createApiKey(), group_id: 2, group_ids: [2, 3] })
       const wrapper = await openCreate()
       await chooseProvider(wrapper, 'domestic')
       await groupSelect(wrapper).vm.$emit('update:modelValue', 5)
@@ -1161,9 +1171,11 @@ describe('user KeysView column settings', () => {
       expect(groupSelect(wrapper).props('modelValue')).toBeNull()
       await wrapper.get('[data-test="close-dialog"]').trigger('click')
       await getButtonByText(wrapper, 'common.edit').trigger('click')
-      expect(wrapper.find('[data-tour="key-form-provider"]').exists()).toBe(false)
-      expect(optionIds(wrapper)).toHaveLength(13)
-      expect(groupSelect(wrapper).props('showPlatformTabs')).toBe(true)
+      await flushPromises()
+      expect(wrapper.get<HTMLInputElement>('input[value="openai"]').element.checked).toBe(true)
+      expect(optionIds(wrapper)).toEqual([2])
+      expect(groupSelect(wrapper).props('modelValue')).toBe(2)
+      expect(groupSelect(wrapper).props('showPlatformTabs')).toBe(false)
     })
   })
 })

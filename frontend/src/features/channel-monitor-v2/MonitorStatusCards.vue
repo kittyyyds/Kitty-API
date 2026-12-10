@@ -18,11 +18,17 @@
     </div>
     <div v-else-if="!visibleItems.length" class="card py-16 text-center text-sm text-gray-500 dark:text-gray-400">{{ t('channelMonitorV2.empty.title') }}</div>
     <div v-else class="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" data-testid="monitor-card-grid">
-        <article v-for="row in visibleItems" :key="`${row.platform}-${row.group_id}`" class="min-w-0 rounded-3xl border border-gray-200/80 bg-white/80 p-5 shadow-sm dark:border-dark-700/70 dark:bg-dark-800/80" data-testid="monitor-group-card">
-          <header class="flex items-start gap-3">
-            <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary-50 text-primary-600 dark:bg-primary-900/20 dark:text-primary-300"><ProviderIcon :provider="row.platform" :size="23" /></span>
+        <article v-for="row in visibleItems" :key="`${row.platform}-${row.group_id}`" class="studio-monitor-card studio-monitor-group-card min-w-0 rounded-3xl border border-gray-200/80 bg-white/80 p-5 shadow-sm dark:border-dark-700/70 dark:bg-dark-800/80" data-testid="monitor-group-card">
+          <header class="relative flex items-start gap-3">
+            <span class="studio-provider-mark grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary-50 text-primary-600 dark:bg-primary-900/20 dark:text-primary-300"><ProviderIcon :provider="row.platform" :size="23" /></span>
             <div class="min-w-0 flex-1">
-              <h3 class="truncate text-base font-semibold text-gray-900 dark:text-gray-100" :title="row.group_name">{{ row.group_name || `#${row.group_id}` }}</h3>
+              <h3 class="truncate text-base font-semibold text-gray-900 dark:text-gray-100" :title="row.group_name">
+                <button v-if="filter" type="button" class="studio-monitor-card__link text-left" data-testid="monitor-model-details" :aria-label="`${row.group_name || `#${row.group_id}`} · ${t('channelMonitorV2.cards.models')}`" @click="openModels(row)">
+                  {{ row.group_name || `#${row.group_id}` }}
+                  <Icon name="arrowRight" size="xs" aria-hidden="true" />
+                </button>
+                <template v-else>{{ row.group_name || `#${row.group_id}` }}</template>
+              </h3>
               <div class="mt-1 flex flex-wrap gap-1 text-[10px]">
                 <span class="rounded px-1.5 py-0.5" :class="providerBadgeClass(row.platform)">{{ providerLabel(row.platform) }}</span>
                 <span v-if="row.group_rate_multiplier != null" class="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-gray-500 dark:bg-dark-700 dark:text-gray-400">{{ t('channelMonitorV2.cards.groupRate', { value: row.group_rate_multiplier.toFixed(2) }) }}</span>
@@ -31,13 +37,13 @@
             <span class="shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold" :class="healthBadge[row.health.overall]" :title="t('channelMonitorV2.cards.healthExplanation', { availability: formatMonitorPercent(1 - row.metrics.error_rate) })">{{ t(`channelMonitorV2.cards.health.${row.health.overall}`) }}</span>
           </header>
 
-          <button v-if="filter" type="button" class="mt-3 text-xs font-medium text-primary-600 underline-offset-4 hover:underline dark:text-primary-300" data-testid="monitor-model-details" @click="openModels(row)">{{ t('channelMonitorV2.cards.models') }}</button>
-          <dl class="mt-5 grid grid-cols-3 gap-2">
+          <dl class="studio-monitor-card__metrics mt-5 grid grid-cols-3 gap-2">
             <div v-for="metric in metrics(row)" :key="metric.name" class="min-w-0 rounded-2xl border border-gray-100 bg-gray-50/70 px-2.5 py-3 dark:border-dark-700/60 dark:bg-dark-900/40">
               <dt class="truncate text-[10px] tracking-wide text-gray-500 dark:text-gray-400" :title="metric.title || metric.name">{{ metric.name }}</dt>
               <dd class="mt-1.5 font-mono text-base font-semibold tabular-nums" :class="metric.color">{{ metric.value }}</dd>
             </div>
           </dl>
+          <div class="studio-monitor-card__availability"><span>可用率 · {{ availabilityByGroup ? '7 天' : filter?.range || '当前周期' }}</span><strong>{{ cardAvailability(row) }}</strong></div>
           <div class="mt-4 border-t border-gray-100 pt-3 dark:border-dark-700/70">
             <div class="mb-2 flex justify-between text-[10px] text-gray-500 dark:text-gray-400">
               <span>{{ timelineCaption(row) }}</span><span>{{ t('channelMonitorV2.cards.refreshIn', { seconds: countdown }) }}</span>
@@ -116,13 +122,14 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId,
 import { useI18n } from 'vue-i18n'
 import type { MonitorCandyResult, MonitorCoverage, MonitorMatrixBucket, MonitorMatrixRow, MonitorFilter } from '@/api/channelMonitorV2'
 import MonitorModelDetails from './MonitorModelDetails.vue'
+import { monitorGroupKey } from './monitorSummary'
 import ProviderIcon from '@/components/user/monitor/ProviderIcon.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
 import { formatMonitorMs, formatMonitorPercent } from './monitorFormat'
 import { candyDisplayState, candyHistoryLimit, candyHistorySlots, hasMonitorSamples, MONITOR_CARD_SLOT_COUNT, monitorCandyHistories, monitorCardTimeline } from './monitorCards'
 
-const props = defineProps<{ items: MonitorMatrixRow[]; coverage?: MonitorCoverage; countdown: number; loading: boolean; now: number; platformOrder?: string[]; filter?: MonitorFilter; admin?: boolean; showThroughput?: boolean }>()
+const props = defineProps<{ items: MonitorMatrixRow[]; coverage?: MonitorCoverage; countdown: number; loading: boolean; now: number; platformOrder?: string[]; filter?: MonitorFilter; admin?: boolean; showThroughput?: boolean; availabilityByGroup?: Record<string,number|null> }>()
 const { t, locale } = useI18n()
 const modelGroup = shallowRef<MonitorMatrixRow | null>(null)
 function openModels(row: MonitorMatrixRow) {
@@ -255,6 +262,10 @@ watch(selectedPlatform, () => {
   closeDetail()
   modelGroup.value = null
 })
+function cardAvailability(row: MonitorMatrixRow) {
+  const value = props.availabilityByGroup ? props.availabilityByGroup[monitorGroupKey(row)] : hasMonitorSamples(row.metrics) ? (1-row.metrics.error_rate)*100 : null
+  return value == null || !Number.isFinite(value) ? '—' : value.toFixed(2)+'%'
+}
 const healthBadge = { healthy: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300', warning: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300', critical: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300', unknown: 'bg-gray-100 text-gray-500 dark:bg-dark-700 dark:text-gray-400' }
 // Every bar is a sampled bucket and colour carries its state. Only a bucket the
 // server could not score is short, so a critical one cannot look empty.

@@ -232,4 +232,20 @@ describe('UpstreamView provider management', () => {
       vi.useRealTimers()
     }
   })
+
+  it('localizes known disconnected error messages on provider cards', async () => {
+    mocks.list.mockResolvedValue({
+      items: [{
+        ...provider,
+        status: 'disconnected',
+        last_error: 'provider requires Turnstile verification; use an existing dashboard Access Token'
+      }],
+      total: 1, page: 1, pages: 1,
+      overview: { provider_count: 1, connected_count: 0, upstream_total_balance: 15.79 }
+    })
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(wrapper.get('[data-provider-id="provider-1"] [role="status"]').text()).toBe('admin.upstream.errors.turnstile')
+    wrapper.unmount()
+  })
 })

@@ -1,5 +1,6 @@
 export const homeMessages = {
   zh: {
+    actions: { createKey: '创建密钥', usage: '使用记录', redeem: '兑换余额', modelPlaza: '模型广场', monitor: '渠道状态' },
     greeting: '{greeting}，{name}', lateNight: '夜深了', morning: '早上好', afternoon: '下午好', evening: '晚上好',
     topUp: '站内充值', contactSupport: '联系客服', accountStatus: '账户状态', keyRatio: '启用 / 总数', recentRpm: '近实时 RPM', recentTpm: '近实时 TPM',
     quotes: {
@@ -24,6 +25,7 @@ export const homeMessages = {
     channel: '渠道状态', channelHint: '可用性、响应速度与近期探测记录', channelEmpty: '暂无可见渠道', channelSearch: '搜索渠道、分组或模型', allProviders: '全部渠道', channelCount: '{n} 个渠道',
   },
   en: {
+    actions: { createKey: 'Create key', usage: 'Usage logs', redeem: 'Redeem code', modelPlaza: 'Model plaza', monitor: 'Channel status' },
     greeting: '{greeting}, {name}', lateNight: 'Working late', morning: 'Good morning', afternoon: 'Good afternoon', evening: 'Good evening',
     topUp: 'Add credit', contactSupport: 'Contact support', accountStatus: 'Account status', keyRatio: 'Active / total', recentRpm: 'Recent RPM', recentTpm: 'Recent TPM',
     quotes: {

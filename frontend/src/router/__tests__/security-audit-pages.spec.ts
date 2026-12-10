@@ -4,7 +4,7 @@ import { defineComponent } from 'vue'
 import { readFileSync } from 'node:fs'
 import IPRiskSettings from '@/features/ip-risk/IPRiskSettings.vue'
 import type { IPRiskSnapshot } from '@/features/ip-risk/api'
-import { flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import { RouterView } from 'vue-router'
 import { createI18n } from 'vue-i18n'
 import en from '@/i18n/locales/en'
@@ -12,9 +12,8 @@ import zh from '@/i18n/locales/zh'
 import { i18n } from '@/i18n'
 
 const state = vi.hoisted(() => ({
-  auth: { checkAuth: vi.fn(), isAuthenticated: true, isAdmin: true, isSuperAdmin: true, isObserver: false, canManageAccounts: true, isSimpleMode: false, hasPendingAuthSession: false },
+  auth: { checkAuth: vi.fn(), isAuthenticated: true, isAdmin: true, isSuperAdmin: true, canAccessSystemAdminPages: true, isObserver: false, canManageAccounts: true, isSimpleMode: false, hasPendingAuthSession: false, user: { id: 1 } },
   app: { siteName: 'Test', publicSettingsLoaded: true, cachedPublicSettings: { risk_control_enabled: true }, backendModeEnabled: false, showError: vi.fn(), showSuccess: vi.fn() },
-  prompt: { getConfig: vi.fn(), getRuntime: vi.fn(), listGroups: vi.fn(), listEvents: vi.fn() },
   listIPAudit: vi.fn(),
   risk: { get: vi.fn(), save: vi.fn(), events: vi.fn(), bans: vi.fn(), anonymousBans: vi.fn(), unban: vi.fn(), unbanAnonymous: vi.fn(), clearEvents: vi.fn(), check: vi.fn() },
 }))
@@ -25,9 +24,10 @@ vi.mock('@/stores/adminCompliance', () => ({ useAdminComplianceStore: () => ({ i
 vi.mock('@/composables/useNavigationLoading', () => ({ useNavigationLoadingState: () => ({ startNavigation: vi.fn(), endNavigation: vi.fn() }) }))
 vi.mock('@/composables/useRoutePrefetch', () => ({ useRoutePrefetch: () => ({ triggerPrefetch: vi.fn() }) }))
 vi.mock('@/features/ip-risk/api', () => ({ ipRiskAPI: state.risk }))
-vi.mock('@/features/prompt-audit/api', () => ({ default: state.prompt }))
 vi.mock('@/features/ip-audit/api', async () => ({ ...await vi.importActual('@/features/ip-audit/api'), listIPAudit: state.listIPAudit }))
 vi.mock('@/components/layout/AppLayout.vue', () => ({ default: defineComponent({ template: '<main><slot /></main>' }) }))
+vi.mock('@/components/admin/RiskDistillPanel.vue', () => ({ default: defineComponent({ template: '<div data-testid="risk-distill-panel">RiskDistill</div>' }) }))
+vi.mock('@/components/admin/GroupAntiDistillationPanel.vue', () => ({ default: defineComponent({ template: '<div data-testid="group-anti-distillation-panel">GroupAntiDistillation</div>' }) }))
 // Keep unrelated landing pages out of this focused route integration test.
 vi.mock('@/views/user/DashboardView.vue', () => ({ default: defineComponent({ template: '<div>Dashboard</div>' }) }))
 vi.mock('@/views/admin/SettingsView.vue', () => ({ default: defineComponent({ template: '<div>Settings</div>' }) }))
@@ -58,19 +58,18 @@ async function open(url: string, locale: 'en' | 'zh' = 'en') {
   i18n.global.locale.value = locale
   await router.push(url)
   await router.isReady()
-  wrapper = mount(RouterView, { global: { plugins: [createPinia(), router, createI18n({ legacy: false, locale, messages: { en, zh } })], stubs: { RuntimeOverview: true, EndpointPool: true, PolicyPanel: true, PenaltyPolicyPanel: true, EventWorkspace: true, EventDetailDialog: true, FilterDeleteDialog: true, ConfirmDialog: true } } })
+  wrapper = mount(RouterView, { global: { plugins: [createPinia(), router, createI18n({ legacy: false, locale, messages: { en, zh } })], stubs: { KeyRiskPanel: true, ConfirmDialog: true } } })
   await flushPromises()
   return wrapper
+}
+function dialog() {
+  return new DOMWrapper(document.querySelector('[role="dialog"]:not(.modal-leave-active)')!)
 }
 beforeEach(() => {
   vi.clearAllMocks()
   vi.stubGlobal('scrollTo', vi.fn())
   Object.assign(state.auth, { isAuthenticated: true, isAdmin: true, isSuperAdmin: true, isObserver: false })
   state.app.cachedPublicSettings.risk_control_enabled = true
-  state.prompt.getConfig.mockRejectedValue(new Error('prompt offline'))
-  state.prompt.getRuntime.mockResolvedValue(null)
-  state.prompt.listGroups.mockResolvedValue([])
-  state.prompt.listEvents.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20, pages: 0 })
   state.risk.get.mockResolvedValue(riskSnapshot())
   state.risk.save.mockImplementation(async config => structuredClone(config))
   state.risk.events.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20, pages: 1 })
@@ -81,14 +80,16 @@ beforeEach(() => {
 afterEach(() => { wrapper?.unmount(); wrapper = undefined; vi.unstubAllGlobals() })
 
 describe('security audit real routes', () => {
-  it('redirects the old IP tab before mounting prompt code and keeps other query/hash values', async () => {
+  it('redirects legacy /admin/prompt-audit?tab=ip and /admin/risk-control while keeping query/hash values', async () => {
     const page = await open('/admin/prompt-audit?tab=ip&source=login_failures#retained')
     expect(router.currentRoute.value.fullPath).toBe('/admin/ip-audit?source=login_failures#retained')
     expect(page.find('[data-testid="ip-audit-panel"]').exists()).toBe(true)
-    expect(state.prompt.getConfig).not.toHaveBeenCalled()
-    expect(page.text()).not.toContain(en.admin.promptAudit.description)
+
+    const riskPage = await open('/admin/risk-control?tab=behavior#keep')
+    expect(router.currentRoute.value.fullPath).toBe('/admin/risk-distill?tab=behavior#keep')
+    expect(riskPage.find('[data-testid="group-anti-distillation-panel"]').exists()).toBe(true)
   })
-  it.each(['en', 'zh'] as const)('renders separate full-width %s pages and active navigation', async locale => {
+  it.each(['en', 'zh'] as const)('renders separate full-width %s pages and active navigation between ip-audit and unified risk center', async locale => {
     const messages = locale === 'en' ? en : zh
     const page = await open('/admin/ip-audit', locale)
     expect(page.get('h1').text()).toBe(messages.ipAudit.title)
@@ -98,36 +99,30 @@ describe('security audit real routes', () => {
     const navigated = new Promise<void>(resolve => {
       const remove = router.afterEach(() => { remove(); resolve() })
     })
-    await page.get('a[href="/admin/prompt-audit"]').trigger('click')
+    await page.get('a[href="/admin/risk-distill"]').trigger('click')
     await navigated
     await flushPromises()
-    await vi.waitFor(() => expect(page.get('h1').text()).toBe(messages.admin.promptAudit.title))
-    expect(page.find('[data-testid="ip-audit-panel"]').exists()).toBe(false)
-    expect(page.find('[data-test="tab-ip"]').exists()).toBe(false)
-    expect(page.get('a[href="/admin/prompt-audit"]').attributes('aria-current')).toBe('page')
-    expect(page.html()).not.toContain('max-w-[1600px]')
+    await vi.waitFor(() => expect(page.get('h1').text()).toBe(messages.admin.riskDistill.center.title))
+    expect(page.find('[data-testid="unified-risk-center"]').exists()).toBe(true)
+    expect(page.find('[data-testid="risk-distill-panel"]').exists()).toBe(true)
   })
-  it('restores configuration/events deep links and browser back/forward without rewriting history', async () => {
-    const page = await open('/admin/prompt-audit?tab=config&keep=1')
-    expect(page.get('[data-test="tab-config"]').attributes('aria-selected')).toBe('true')
-    await page.get('[data-test="tab-events"]').trigger('click'); await flushPromises()
-    expect(router.currentRoute.value.query).toEqual({ tab: 'events', keep: '1' })
+  it('restores unified risk center tabs and browser back/forward without rewriting history', async () => {
+    const page = await open('/admin/risk-distill?tab=behavior&keep=1')
+    expect(page.get('[data-test="risk-center-tab-behavior"]').attributes('aria-selected')).toBe('true')
+    await page.get('[data-test="risk-center-tab-ip-risk"]').trigger('click'); await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ tab: 'ip-risk', keep: '1' })
     router.back()
-    await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('config'))
-    expect(page.get('[data-test="tab-config"]').attributes('aria-selected')).toBe('true')
+    await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('behavior'))
+    expect(page.get('[data-test="risk-center-tab-behavior"]').attributes('aria-selected')).toBe('true')
     router.forward()
-    await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('events'))
-    await router.push('/admin/prompt-audit?tab=ip')
-    await flushPromises()
-    expect(router.currentRoute.value.path).toBe('/admin/ip-audit')
-    expect(page.find('[data-test="tab-panel-config"]').exists()).toBe(false)
+    await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('ip-risk'))
+    expect(page.find('[data-testid="ip-risk-settings"]').exists()).toBe(true)
   })
   it.each(['observer', 'user'] as const)('keeps %s roles out of direct and legacy pages without sensitive requests', async role => {
     Object.assign(state.auth, { isAdmin: false, isObserver: role === 'observer' })
-    for (const url of ['/admin/prompt-audit?tab=config', '/admin/ip-audit', '/admin/prompt-audit?tab=ip', '/admin/ip-audit?tab=config', '/admin/settings?tab=security#ip-risk-settings']) {
+    for (const url of ['/admin/risk-distill', '/admin/risk-control', '/admin/ip-audit', '/admin/prompt-audit?tab=ip', '/admin/ip-audit?tab=config', '/admin/settings?tab=security#ip-risk-settings']) {
       await open(url)
       expect(router.currentRoute.value.path).toBe('/dashboard')
-      expect(state.prompt.getConfig).not.toHaveBeenCalled()
       expect(state.listIPAudit).not.toHaveBeenCalled()
       expect(state.risk.get).not.toHaveBeenCalled()
       expect(state.risk.events).not.toHaveBeenCalled()
@@ -141,20 +136,9 @@ describe('security audit real routes', () => {
     await open('/admin/prompt-audit?tab=ip')
     expect(router.currentRoute.value.path).toBe('/login')
     expect(router.currentRoute.value.query.redirect).toBe('/admin/ip-audit')
-    expect(state.prompt.getConfig).not.toHaveBeenCalled()
     expect(state.listIPAudit).not.toHaveBeenCalled()
   })
-  it('keeps prompt feature gating without preventing IP-only audit access', async () => {
-    state.app.cachedPublicSettings.risk_control_enabled = false
-    const page = await open('/admin/ip-audit')
-    expect(router.currentRoute.value.path).toBe('/admin/ip-audit')
-    expect(page.find('a[href="/admin/prompt-audit"]').exists()).toBe(false)
-    await router.push('/admin/prompt-audit?tab=config')
-    expect(router.currentRoute.value.path).toBe('/admin/settings')
-    expect(state.prompt.getConfig).not.toHaveBeenCalled()
-  })
 })
-
 
 describe('IP settings migration through real routes', () => {
   it('closes the blacklist dialog and releases scroll lock when leaving the cached configuration tab', async () => {
@@ -193,25 +177,66 @@ describe('IP settings migration through real routes', () => {
     const settings = page.getComponent(IPRiskSettings)
     expect(page.get('[role="tablist"]').classes()).toContain('flex-wrap')
     expect(settings.find('.overflow-x-auto').exists()).toBe(true)
-    expect(page.get('[data-test="ip-tab-config"]').text()).toBe(locale === 'zh' ? '风控配置与访问记录' : 'Risk settings and access records')
+    expect(page.get('[data-test="ip-tab-config"]').text()).toBe(locale === 'zh' ? '风控配置' : 'Risk settings')
     expect((settings.get('[data-testid="anonymous-threshold"]').element as HTMLInputElement).value).toBe('43')
     expect((settings.get('[data-testid="risk-enabled"]').element as HTMLInputElement).checked).toBe(true)
     expect((settings.get('[data-testid="risk-observe"]').element as HTMLInputElement).checked).toBe(false)
     expect(state.risk.save).not.toHaveBeenCalled()
-    await settings.get('[data-testid="risk-whitelist"]').setValue('192.0.2.10\n192.0.2.11')
+    await settings.get('[data-testid="risk-manage-whitelist"]').trigger('click')
+    await dialog().get('[data-testid="risk-add-rule"]').trigger('click')
+    await dialog().get('[data-testid="risk-rule-network"]').setValue('192.0.2.11')
+    await dialog().get('[data-testid="risk-rule-form"]').trigger('submit')
+    await dialog().get('[data-testid="risk-whitelist-apply"]').trigger('click')
     await page.get('[data-test="ip-tab-sources"]').trigger('click'); await flushPromises()
     expect(router.currentRoute.value.query.tab).toBe('sources')
     expect(page.find('[data-testid="ip-risk-settings"]').exists()).toBe(false)
     await page.get('[data-test="ip-tab-config"]').trigger('click'); await flushPromises()
     expect(state.risk.get).toHaveBeenCalledOnce()
-    expect((settings.get('[data-testid="risk-whitelist"]').element as HTMLTextAreaElement).value).toContain('192.0.2.11')
+    await settings.get('[data-testid="risk-manage-whitelist"]').trigger('click')
+    expect(dialog().get('[data-testid="risk-whitelist-table"]').text()).toContain('192.0.2.11')
+    await dialog().get('[data-testid="risk-whitelist-cancel"]').trigger('click')
     expect(state.risk.save).not.toHaveBeenCalled()
     await settings.get('form').trigger('submit'); await flushPromises()
     expect(state.risk.save).toHaveBeenCalledOnce()
-    expect(state.risk.save).toHaveBeenCalledWith({ ...riskSnapshot().config, whitelist: ['192.0.2.10', '192.0.2.11'] })
-    expect(page.find('[data-test="tab-panel-config"]').exists()).toBe(false)
-    expect(state.prompt.getConfig).not.toHaveBeenCalled()
+    expect(state.risk.save).toHaveBeenCalledWith({ ...riskSnapshot().config, whitelist: [], whitelist_rules: [
+      { network: '192.0.2.10', note: '', enabled: true, expires_at: 0 },
+      { network: '192.0.2.11', note: '', enabled: true, expires_at: 0 }
+    ] })
   })
+  it('opens access records independently, preserves config drafts and supports tab history', async () => {
+    const page = await open('/admin/ip-audit?tab=records&keep=1')
+    const settings = page.getComponent(IPRiskSettings)
+    expect(page.get('[data-test="ip-tab-records"]').attributes('aria-selected')).toBe('true')
+    expect(settings.get('[data-testid="risk-records-panel"]').isVisible()).toBe(true)
+    expect(settings.get('[data-testid="risk-config-panel"]').isVisible()).toBe(false)
+    await page.get('[data-test="ip-tab-config"]').trigger('click'); await flushPromises()
+    await settings.get('[data-testid="risk-login_failures-limit"]').setValue(21)
+    await page.get('[data-test="ip-tab-records"]').trigger('click'); await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ tab: 'records', keep: '1' })
+    expect(settings.get('[data-testid="risk-records-panel"]').isVisible()).toBe(true)
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('config'))
+    expect((settings.get('[data-testid="risk-login_failures-limit"]').element as HTMLInputElement).value).toBe('21')
+    expect(state.risk.get).toHaveBeenCalledOnce()
+    expect(state.risk.save).not.toHaveBeenCalled()
+  })
+
+  it('supports keyboard tab selection and closes dialogs when switching to access records', async () => {
+    const page = await open('/admin/ip-audit?tab=config')
+    await page.get('[data-testid="risk-manage-whitelist"]').trigger('click'); await flushPromises()
+    expect(document.body.classList.contains('modal-open')).toBe(true)
+    await page.get('[data-test="ip-tab-config"]').trigger('keydown', { key: 'ArrowRight' }); await flushPromises()
+    expect(router.currentRoute.value.query.tab).toBe('records')
+    expect(page.get('[data-test="ip-tab-records"]').attributes('tabindex')).toBe('0')
+    expect(document.body.classList.contains('modal-open')).toBe(false)
+    await page.get('[data-test="ip-tab-records"]').trigger('keydown', { key: 'Home' }); await flushPromises()
+    expect(router.currentRoute.value.query.tab).toBe('keys')
+    await page.get('[data-test="ip-tab-keys"]').trigger('keydown', { key: 'End' }); await flushPromises()
+    expect(router.currentRoute.value.query.tab).toBe('records')
+    expect(state.risk.get).toHaveBeenCalledOnce()
+    expect(state.risk.save).not.toHaveBeenCalled()
+  })
+
   it('opens settings from source management and restores both tabs through history', async () => {
     const page = await open('/admin/ip-audit?tab=sources')
     expect(state.risk.get).not.toHaveBeenCalled()
@@ -238,7 +263,8 @@ describe('IP settings migration through real routes', () => {
     state.risk.save.mockRejectedValueOnce(new Error('fixture self-lockout validation'))
     await settings.get('form').trigger('submit'); await flushPromises()
     expect(settings.get('[role="alert"]').text()).toBe('fixture self-lockout validation')
-    expect((settings.get('[data-testid="risk-whitelist"]').element as HTMLTextAreaElement).value).toBe('192.0.2.10')
+    await settings.get('[data-testid="risk-manage-whitelist"]').trigger('click')
+    expect(dialog().get('[data-testid="risk-whitelist-table"]').text()).toContain('192.0.2.10')
   })
   it('keeps unrelated settings routes and removes the duplicate settings form/import', async () => {
     const page = await open('/admin/settings?tab=security#settings-section-registration')

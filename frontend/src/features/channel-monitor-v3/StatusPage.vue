@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-5 sm:space-y-6" data-testid="monitor-v3-page">
-    <div class="flex flex-wrap items-center justify-end gap-2">
+    <MonitorSummary v-bind="monitorSummary" :range-label="summaryRange"><template #controls>    <div class="flex flex-wrap items-center justify-end gap-2">
       <slot name="actions" />
       <button
         type="button"
@@ -13,6 +13,8 @@
         {{ t('channelMonitorV3.page.refresh') }}
       </button>
     </div>
+
+</template></MonitorSummary>
 
     <div v-if="!status && loading" class="space-y-4" aria-busy="true">
       <div class="h-40 animate-pulse rounded-2xl bg-gray-100 dark:bg-dark-800" />
@@ -146,10 +148,10 @@
               <span class="shrink-0 text-gray-500 dark:text-gray-400">{{ t('channelMonitorV3.page.availabilityValue', { value: formatMonitorV3Availability(category.availability) }) }}</span>
             </div>
             <div v-show="!collapsed.has(category.id)" class="mt-4 space-y-5 sm:space-y-6">
-              <div v-for="component in category.components" :key="component.id" data-testid="monitor-v3-component">
+              <div v-for="component in category.components" :key="component.id" class="studio-monitor-component" data-testid="monitor-v3-component">
                 <div class="flex flex-col gap-1.5 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                   <div class="flex min-w-0 items-center gap-1.5">
-                    <StatusDot size="md" :status="component.status" :label="t(`channelMonitorV3.status.${component.status}`)" />
+                    <ProviderIcon v-if="componentProvider(component)" :provider="componentProvider(component)" :size="25" /><StatusDot size="md" :status="component.status" :label="t(`channelMonitorV3.status.${component.status}`)" />
                     <span class="min-w-0 break-words font-medium text-gray-800 dark:text-gray-100" :title="component.description || component.name">{{ component.name }}</span>
                     <span v-if="multiplier(component)" class="shrink-0 rounded-md bg-gray-100 px-1.5 py-px font-mono text-xs text-gray-500 dark:bg-dark-700 dark:text-gray-400">{{ multiplier(component) }}</span>
                   </div>
@@ -236,6 +238,8 @@
 </template>
 
 <script setup lang="ts">
+import MonitorSummary from '@/components/user/monitor/MonitorSummary.vue'
+import ProviderIcon from '@/components/user/monitor/ProviderIcon.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
@@ -267,6 +271,23 @@ const emit = defineEmits<{
 }>()
 const { t, te } = useI18n()
 const appStore = useAppStore()
+
+const summaryRange = computed(() => ({ '24h':'24 小时', '7d':'7 天', '30d':'30 天' }[props.status?.availability_range || '7d']))
+const monitorSummary = computed(() => {
+  const components = [...(props.status?.categories || []).flatMap(category => category.components)]
+  if (props.status?.featured && !components.some(component=>component.id===props.status?.featured?.id)) components.push(props.status.featured)
+  const rates = components.map(component=>component.availability).filter((value):value is number=>value!=null && Number.isFinite(value) && value>=0 && value<=100)
+  return { total:components.length, healthy:components.filter(component=>component.status==='operational').length, abnormal:components.filter(component=>['degraded','down'].includes(component.status)).length, unknown:components.filter(component=>component.status==='unknown').length, availability:rates.length ? rates.reduce((a,b)=>a+b,0)/rates.length : null }
+})
+function componentProvider(component: MonitorV3ComponentStatus) {
+  const name = `${component.model || ''} ${component.name}`.toLowerCase()
+  if (/claude|anthropic/.test(name)) return 'anthropic'
+  if (/gemini|google/.test(name)) return 'gemini'
+  if (/gpt|openai|codex/.test(name)) return 'openai'
+  if (/grok/.test(name)) return 'grok'
+  if (/deepseek/.test(name)) return 'deepseek'
+  return ''
+}
 
 const legend = ['operational', 'degraded', 'down', 'empty'] as const
 const siteName = computed(() => appStore.siteName || 'Sub2API')

@@ -29,6 +29,7 @@ type Group struct {
 	PeakEnd                    string
 	PeakRateMultiplier         float64
 	IsExclusive                bool
+	StudioOnly                 bool
 	SecurityPolicyEnabled      bool
 	SecurityPolicyMode         string
 	SecurityPolicyEmailEnabled bool

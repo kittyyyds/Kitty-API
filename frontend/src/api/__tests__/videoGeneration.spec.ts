@@ -257,7 +257,7 @@ describe('videoGeneration API', () => {
     })
     expect(buildGatewayUrl).toHaveBeenCalledWith('/v1/videos/request%2F5')
     expect(fetchMock).toHaveBeenCalledWith('https://gateway.test/v1/videos/request%2F5', {
-      method: 'GET',
+      method: 'GET', credentials: 'omit', redirect: 'error', cache: 'no-store',
       headers: { Authorization: 'Bearer sk-video' },
       signal: undefined,
     })
@@ -279,7 +279,7 @@ describe('videoGeneration API', () => {
     expect(fetchMock).toHaveBeenCalledWith(
       'https://gateway.test/v1/videos/video%20request/content',
       {
-        method: 'GET',
+        method: 'GET', credentials: 'omit', redirect: 'error', cache: 'no-store',
         headers: { Authorization: 'Bearer sk-video' },
         signal: undefined,
       }

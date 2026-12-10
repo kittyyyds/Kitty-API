@@ -141,7 +141,7 @@ type CreateAccountRequest struct {
 	Notes                   *string        `json:"notes"`
 	Platform                string         `json:"platform" binding:"required"`
 	Type                    string         `json:"type" binding:"required,oneof=oauth setup-token apikey upstream bedrock service_account"`
-	Credentials             map[string]any `json:"credentials" binding:"required"`
+	Credentials             map[string]any `json:"credentials"`
 	Extra                   map[string]any `json:"extra"`
 	ProxyID                 *int64         `json:"proxy_id"`
 	Concurrency             *int           `json:"concurrency"`
@@ -1073,6 +1073,14 @@ func (h *AccountHandler) Create(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
+	if !hasProviderKeySelection(req.ProviderID, req.ProviderKeyID) && len(req.Credentials) == 0 {
+		response.BadRequest(c, "Invalid request: credentials is required")
+		return
+	}
+	if err := validateProviderKeyBindingInput(&req); err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
 
 	// 确定是否跳过混合渠道检查
 	skipCheck := req.ConfirmMixedChannelRisk != nil && *req.ConfirmMixedChannelRisk
@@ -1082,28 +1090,38 @@ func (h *AccountHandler) Create(c *gin.Context) {
 	var createdAccount *service.Account
 
 	result, err := executeAdminIdempotent(c, "admin.accounts.create", req, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
+		createReq := req
+		createReq.Credentials = cloneAccountPayloadMap(req.Credentials)
+		createReq.Extra = cloneAccountPayloadMap(req.Extra)
+		resolvedProvider, bindErr := h.applyProviderKeyBinding(ctx, &createReq)
+		if bindErr != nil {
+			return nil, bindErr
+		}
 		account, execErr := h.adminService.CreateAccount(ctx, &service.CreateAccountInput{
-			Name:                  req.Name,
-			Notes:                 req.Notes,
-			Platform:              req.Platform,
-			Type:                  req.Type,
-			Credentials:           req.Credentials,
-			Extra:                 req.Extra,
-			ProxyID:               req.ProxyID,
-			Concurrency:           service.ResolveAccountCreateConcurrency(req.Platform, req.Type, req.Concurrency),
-			ConcurrencyProvided:   req.Concurrency != nil,
-			Priority:              req.Priority,
-			RateMultiplier:        req.RateMultiplier,
-			LoadFactor:            req.LoadFactor,
-			GroupIDs:              req.GroupIDs,
-			ExpiresAt:             req.ExpiresAt,
-			AutoPauseOnExpired:    req.AutoPauseOnExpired,
-			ProbeEnabled:          req.ProbeEnabled,
-			GroupSyncEnabled:      req.GroupSyncEnabled,
+			Name:                  createReq.Name,
+			Notes:                 createReq.Notes,
+			Platform:              createReq.Platform,
+			Type:                  createReq.Type,
+			Credentials:           createReq.Credentials,
+			Extra:                 createReq.Extra,
+			ProxyID:               createReq.ProxyID,
+			Concurrency:           service.ResolveAccountCreateConcurrency(createReq.Platform, createReq.Type, createReq.Concurrency),
+			ConcurrencyProvided:   createReq.Concurrency != nil,
+			Priority:              createReq.Priority,
+			RateMultiplier:        createReq.RateMultiplier,
+			LoadFactor:            createReq.LoadFactor,
+			GroupIDs:              createReq.GroupIDs,
+			ExpiresAt:             createReq.ExpiresAt,
+			AutoPauseOnExpired:    createReq.AutoPauseOnExpired,
+			ProbeEnabled:          createReq.ProbeEnabled,
+			GroupSyncEnabled:      createReq.GroupSyncEnabled,
 			SkipMixedChannelCheck: skipCheck,
 		})
 		if execErr != nil {
 			return nil, execErr
+		}
+		if resolvedProvider != nil && resolvedProvider.record.WalletID > 0 {
+			h.bindCS1ProviderAccount(ctx, resolvedProvider.record.WalletID, account.ID)
 		}
 		createdAccount = account
 		// OpenAI OAuth: 新账号直接设置隐私
@@ -2839,6 +2857,9 @@ func (h *AccountHandler) SetSchedulable(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
+	if req.Schedulable && h.accountTestService != nil {
+		h.accountTestService.ClearIntelligenceAutoPause(c.Request.Context(), accountID)
+	}
 
 	response.Success(c, h.buildAccountResponseWithRuntime(c.Request.Context(), account))
 }
@@ -3156,20 +3177,58 @@ func (h *AccountHandler) SyncUpstreamModels(c *gin.Context) {
 	response.Success(c, catalog)
 }
 
+func cloneAccountPayloadMap(src map[string]any) map[string]any {
+	if src == nil {
+		return nil
+	}
+	dst := make(map[string]any, len(src))
+	for k, v := range src {
+		dst[k] = v
+	}
+	return dst
+}
+
 // SyncUpstreamModelsPreview handles syncing live supported models using provided credentials (no account ID needed).
 // POST /api/v1/admin/accounts/models/sync-upstream-preview
 func (h *AccountHandler) SyncUpstreamModelsPreview(c *gin.Context) {
 	var req struct {
-		Platform     string            `json:"platform" binding:"required"`
-		Type         string            `json:"type" binding:"required"`
-		BaseURL      string            `json:"base_url"`
-		APIKey       string            `json:"api_key" binding:"required"`
-		ModelMapping map[string]string `json:"model_mapping"`
+		ProviderID    string            `json:"provider_id"`
+		ProviderKeyID string            `json:"provider_key_id"`
+		Platform      string            `json:"platform" binding:"required"`
+		Type          string            `json:"type" binding:"required"`
+		BaseURL       string            `json:"base_url"`
+		APIKey        string            `json:"api_key"`
+		ProxyID       *int64            `json:"proxy_id" binding:"omitempty,gt=0"`
+		ModelMapping  map[string]string `json:"model_mapping"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
+
+	apiKey := strings.TrimSpace(req.APIKey)
+	baseURL := strings.TrimSpace(req.BaseURL)
+	if hasProviderKeySelection(req.ProviderID, req.ProviderKeyID) {
+		if apiKey != "" {
+			response.ErrorFrom(c, infraerrors.BadRequest("PROVIDER_BINDING_CONFLICT", "A provider import cannot also include a manual API key"))
+			return
+		}
+		if req.Type != service.AccountTypeAPIKey || !isSupportedProviderImportPlatform(req.Platform) {
+			response.ErrorFrom(c, infraerrors.BadRequest("PROVIDER_PLATFORM_UNSUPPORTED", "Provider import requires a supported API Key account"))
+			return
+		}
+		resolved, err := h.resolveProviderSelection(c.Request.Context(), req.ProviderID, req.ProviderKeyID, req.Platform)
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
+		apiKey = resolved.key.secret
+		baseURL = resolved.baseURL
+	} else if apiKey == "" {
+		response.BadRequest(c, "Invalid request: api_key is required")
+		return
+	}
+
 	modelMapping := make(map[string]any, len(req.ModelMapping))
 	for sourceModel, upstreamModel := range req.ModelMapping {
 		modelMapping[sourceModel] = upstreamModel
@@ -3178,11 +3237,20 @@ func (h *AccountHandler) SyncUpstreamModelsPreview(c *gin.Context) {
 	tempAccount := &service.Account{
 		Platform: req.Platform,
 		Type:     req.Type,
+		ProxyID:  req.ProxyID,
 		Credentials: map[string]any{
-			"api_key":       req.APIKey,
-			"base_url":      req.BaseURL,
+			"api_key":       apiKey,
+			"base_url":      baseURL,
 			"model_mapping": modelMapping,
 		},
+	}
+	if req.ProxyID != nil && *req.ProxyID > 0 && h.adminService != nil {
+		proxy, err := h.adminService.GetProxy(c.Request.Context(), *req.ProxyID)
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
+		tempAccount.Proxy = proxy
 	}
 
 	if h.accountTestService == nil {

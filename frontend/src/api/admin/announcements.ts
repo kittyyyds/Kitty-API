@@ -5,6 +5,8 @@
 import { apiClient } from '../client'
 import type {
   Announcement,
+  AnnouncementPinResponse,
+  AnnouncementStats,
   AnnouncementUserReadStatus,
   BasePaginationResponse,
   CreateAnnouncementRequest,
@@ -16,6 +18,7 @@ export async function list(
   pageSize: number = 20,
   filters?: {
     status?: string
+    category?: string
     search?: string
     sort_by?: string
     sort_order?: 'asc' | 'desc'
@@ -28,6 +31,21 @@ export async function list(
     params: { page, page_size: pageSize, ...filters },
     signal: options?.signal
   })
+  return data
+}
+
+export async function stats(): Promise<AnnouncementStats> {
+  const { data } = await apiClient.get<AnnouncementStats>('/admin/announcements/stats')
+  return data
+}
+
+export async function togglePin(id: number): Promise<AnnouncementPinResponse> {
+  const { data } = await apiClient.post<AnnouncementPinResponse>(`/admin/announcements/${id}/pin`)
+  return data
+}
+
+export async function toggleCategoryPin(id: number): Promise<AnnouncementPinResponse> {
+  const { data } = await apiClient.post<AnnouncementPinResponse>(`/admin/announcements/${id}/category-pin`)
   return data
 }
 
@@ -76,11 +94,14 @@ export async function getReadStatus(
 
 const announcementsAPI = {
   list,
+  stats,
   getById,
   create,
   update,
   delete: deleteAnnouncement,
-  getReadStatus
+  getReadStatus,
+  togglePin,
+  toggleCategoryPin
 }
 
 export default announcementsAPI

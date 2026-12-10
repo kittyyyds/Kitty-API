@@ -1,4 +1,5 @@
 import { buildGatewayUrl } from './url'
+import { studioMediaAuth, studioMediaUrl } from './studio'
 
 export const IMAGE_REFERENCE_LIMIT = 5
 
@@ -88,6 +89,7 @@ export interface ImageGatewayOptions {
   signal?: AbortSignal
   sessionId?: string
   referenceImages?: File[]
+  studioGroupId?: number | null
 }
 
 export type ImageSubmissionPath = '/v1/images/generations' | '/v1/images/edits'
@@ -99,7 +101,7 @@ export interface AsyncImageTaskSubmission {
   pollUrl: string
 }
 
-export interface AsyncImagePollOptions extends Pick<ImageGatewayOptions, 'signal' | 'sessionId'> {
+export interface AsyncImagePollOptions extends Pick<ImageGatewayOptions, 'signal' | 'sessionId' | 'studioGroupId'> {
   pollIntervalMs?: number
 }
 
@@ -165,9 +167,24 @@ function imageItems(payload: unknown): unknown[] {
   return Array.isArray(value) ? value : [value]
 }
 
+function inferBase64ImageMime(base64: string, formatHint = ''): string {
+  const sample = base64.trimStart()
+  if (sample.startsWith('/9j/')) return 'image/jpeg'
+  if (sample.startsWith('UklGR')) return 'image/webp'
+  if (sample.startsWith('R0lGOD')) return 'image/gif'
+  if (sample.startsWith('iVBORw0KGgo')) return 'image/png'
+  const normalized = formatHint.trim().toLowerCase()
+  if (normalized === 'jpeg' || normalized === 'jpg') return 'image/jpeg'
+  if (normalized === 'webp') return 'image/webp'
+  if (normalized === 'gif') return 'image/gif'
+  if (normalized === 'avif') return 'image/avif'
+  return 'image/png'
+}
+
 export function extractGeneratedImages(payload: unknown): GeneratedImage[] {
+  const payloadFormat = isRecord(payload) ? asText(payload.output_format) : ''
   return imageItems(payload).flatMap((rawItem) => {
-    const item: ImageResponseItem = typeof rawItem === 'string'
+    const item: ImageResponseItem & { output_format?: unknown } = typeof rawItem === 'string'
       ? { url: rawItem }
       : isRecord(rawItem)
         ? rawItem
@@ -181,9 +198,10 @@ export function extractGeneratedImages(payload: unknown): GeneratedImage[] {
 
     if (!source) return []
 
+    const mime = inferBase64ImageMime(base64, asText(item.output_format) || payloadFormat)
     return [{
       url: base64 && source === base64 && !base64.startsWith('data:')
-        ? `data:image/png;base64,${base64}`
+        ? `data:${mime};base64,${base64}`
         : source,
       revisedPrompt: asText(item.revised_prompt)
         || asText(item.revisedPrompt)
@@ -292,7 +310,11 @@ export async function submitImageGatewayRequest(
   request: Record<string, unknown>,
   options: ImageGatewayOptions = {},
 ): Promise<GeneratedImage[]> {
-  const headers = authorizationHeaders(apiKey, options.sessionId)
+  const useStudio = !!(options.studioGroupId && options.studioGroupId > 0)
+  const auth = useStudio
+    ? studioMediaAuth(apiKey, options.studioGroupId, options.sessionId)
+    : { headers: authorizationHeaders(apiKey, options.sessionId), credentials: 'omit' as RequestCredentials }
+  const url = useStudio ? studioMediaUrl(path, options.studioGroupId) : buildGatewayUrl(path)
   if (path === '/v1/images/edits') {
     const references = (options.referenceImages || []).slice(0, IMAGE_REFERENCE_LIMIT)
     if (!references.length) throw new Error('图生图模式需要至少一张参考图。')
@@ -305,18 +327,18 @@ export async function submitImageGatewayRequest(
     references.forEach((file, index) => {
       body.append(index === 0 ? 'image' : 'image[]', file, file.name || `reference-${index + 1}.png`)
     })
-    const response = await fetch(buildGatewayUrl(path), {
-      method: 'POST',
-      headers,
+    const response = await fetch(url, {
+      method: 'POST', credentials: auth.credentials, redirect: 'error', cache: 'no-store',
+      headers: auth.headers,
       body,
       signal: options.signal,
     })
     return parseImageResponse(response)
   }
 
-  const response = await fetch(buildGatewayUrl(path), {
-    method: 'POST',
-    headers: { ...headers, 'Content-Type': 'application/json' },
+  const response = await fetch(url, {
+    method: 'POST', credentials: auth.credentials, redirect: 'error', cache: 'no-store',
+    headers: { ...auth.headers, 'Content-Type': 'application/json' },
     body: JSON.stringify(request),
     signal: options.signal,
   })
@@ -330,7 +352,11 @@ export async function submitAsyncImageGatewayRequest(
   options: ImageGatewayOptions = {},
 ): Promise<AsyncImageTaskSubmission> {
   throwIfAborted(options.signal)
-  const headers = authorizationHeaders(apiKey, options.sessionId)
+  const useStudio = !!(options.studioGroupId && options.studioGroupId > 0)
+  const auth = useStudio
+    ? studioMediaAuth(apiKey, options.studioGroupId, options.sessionId)
+    : { headers: authorizationHeaders(apiKey, options.sessionId), credentials: 'omit' as RequestCredentials }
+  const url = useStudio ? studioMediaUrl(path, options.studioGroupId) : buildGatewayUrl(path)
   let response: Response
 
   if (path === '/v1/images/edits/async') {
@@ -345,16 +371,16 @@ export async function submitAsyncImageGatewayRequest(
     references.forEach((file, index) => {
       body.append(index === 0 ? 'image' : 'image[]', file, file.name || `reference-${index + 1}.png`)
     })
-    response = await fetch(buildGatewayUrl(path), {
-      method: 'POST',
-      headers,
+    response = await fetch(url, {
+      method: 'POST', credentials: auth.credentials, redirect: 'error', cache: 'no-store',
+      headers: auth.headers,
       body,
       signal: options.signal,
     })
   } else {
-    response = await fetch(buildGatewayUrl(path), {
-      method: 'POST',
-      headers: { ...headers, 'Content-Type': 'application/json' },
+    response = await fetch(url, {
+      method: 'POST', credentials: auth.credentials, redirect: 'error', cache: 'no-store',
+      headers: { ...auth.headers, 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
       signal: options.signal,
     })
@@ -391,11 +417,19 @@ export async function pollAsyncImageGatewayTask(
     ? Math.max(0, configuredInterval)
     : 3000
 
+  const useStudio = !!(options.studioGroupId && options.studioGroupId > 0)
+  const auth = useStudio
+    ? studioMediaAuth(apiKey, options.studioGroupId, options.sessionId)
+    : { headers: authorizationHeaders(apiKey, options.sessionId), credentials: 'omit' as RequestCredentials }
+  const pollUrl = useStudio
+    ? studioMediaUrl(`/v1/images/tasks/${encodeURIComponent(normalizedTaskId)}`, options.studioGroupId)
+    : buildGatewayUrl(`/v1/images/tasks/${encodeURIComponent(normalizedTaskId)}`)
+
   while (true) {
     throwIfAborted(options.signal)
-    const response = await fetch(buildGatewayUrl(`/v1/images/tasks/${encodeURIComponent(normalizedTaskId)}`), {
-      method: 'GET',
-      headers: authorizationHeaders(apiKey, options.sessionId),
+    const response = await fetch(pollUrl, {
+      method: 'GET', credentials: auth.credentials, redirect: 'error', cache: 'no-store',
+      headers: auth.headers,
       signal: options.signal,
     })
     const { payload, text } = await readResponsePayload(response)

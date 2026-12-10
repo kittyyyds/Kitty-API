@@ -199,7 +199,7 @@ onBeforeUnmount(() => {
             {{ item.isDefault && item.description ? item.description : item.name }}
           </span>
           <span v-if="item.isDefault" class="endpoint-tag endpoint-tag-default">
-            {{ t('keys.endpoints.default') }}
+            {{ t('keys.endpoints.default') }}：
           </span>
           <span v-if="item.isRecommended" class="endpoint-tag endpoint-tag-recommended">
             {{ t('keys.endpoints.recommended') }}

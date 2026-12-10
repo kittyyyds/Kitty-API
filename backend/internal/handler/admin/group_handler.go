@@ -25,6 +25,7 @@ type GroupHandler struct {
 	adminService         service.AdminService
 	dashboardService     *service.DashboardService
 	groupCapacityService *service.GroupCapacityService
+	antiDistillation     *service.GroupAntiDistillationService
 	cfg                  *config.Config
 }
 
@@ -102,6 +103,13 @@ func NewGroupHandlerWithConfig(adminService service.AdminService, dashboardServi
 		groupCapacityService: groupCapacityService,
 		cfg:                  cfg,
 	}
+}
+
+func (h *GroupHandler) AdminService() service.AdminService {
+	if h == nil {
+		return nil
+	}
+	return h.adminService
 }
 
 func (h *GroupHandler) isSimpleMode() bool {
@@ -191,6 +199,7 @@ type CreateGroupRequest struct {
 	Platform                   string                        `json:"platform" binding:"omitempty,group_platform"`
 	RateMultiplier             float64                       `json:"rate_multiplier"`
 	IsExclusive                bool                          `json:"is_exclusive"`
+	StudioOnly                 bool                          `json:"studio_only"`
 	SecurityPolicyEnabled      bool                          `json:"security_policy_enabled"`
 	SecurityPolicyMode         string                        `json:"security_policy_mode"`
 	SecurityPolicyEmailEnabled *bool                         `json:"security_policy_email_enabled"`
@@ -217,6 +226,7 @@ type CreateGroupRequest struct {
 	ImagePrice1K                    *float64                      `json:"image_price_1k"`
 	ImagePrice2K                    *float64                      `json:"image_price_2k"`
 	ImagePrice4K                    *float64                      `json:"image_price_4k"`
+	ImageModelPrices                map[string]map[string]float64 `json:"image_model_prices,omitempty"`
 	VideoPrice480P                  *float64                      `json:"video_price_480p"`
 	VideoPrice720P                  *float64                      `json:"video_price_720p"`
 	VideoPrice1080P                 *float64                      `json:"video_price_1080p"`
@@ -268,6 +278,7 @@ type UpdateGroupRequest struct {
 	Platform                   string                         `json:"platform" binding:"omitempty,group_platform"`
 	RateMultiplier             *float64                       `json:"rate_multiplier"`
 	IsExclusive                *bool                          `json:"is_exclusive"`
+	StudioOnly                 *bool                          `json:"studio_only"`
 	SecurityPolicyEnabled      *bool                          `json:"security_policy_enabled"`
 	SecurityPolicyMode         *string                        `json:"security_policy_mode"`
 	SecurityPolicyEmailEnabled *bool                          `json:"security_policy_email_enabled"`
@@ -295,6 +306,7 @@ type UpdateGroupRequest struct {
 	ImagePrice1K                    *float64                      `json:"image_price_1k"`
 	ImagePrice2K                    *float64                      `json:"image_price_2k"`
 	ImagePrice4K                    *float64                      `json:"image_price_4k"`
+	ImageModelPrices                map[string]map[string]float64 `json:"image_model_prices,omitempty"`
 	VideoPrice480P                  *float64                      `json:"video_price_480p"`
 	VideoPrice720P                  *float64                      `json:"video_price_720p"`
 	VideoPrice1080P                 *float64                      `json:"video_price_1080p"`
@@ -677,6 +689,7 @@ func (h *GroupHandler) Create(c *gin.Context) {
 		Platform:                        req.Platform,
 		RateMultiplier:                  req.RateMultiplier,
 		IsExclusive:                     req.IsExclusive,
+		StudioOnly:                      req.StudioOnly,
 		SecurityPolicyEnabled:           req.SecurityPolicyEnabled,
 		SecurityPolicyMode:              req.SecurityPolicyMode,
 		SecurityPolicyEmailEnabled:      req.SecurityPolicyEmailEnabled,
@@ -702,6 +715,7 @@ func (h *GroupHandler) Create(c *gin.Context) {
 		ImagePrice1K:                    req.ImagePrice1K,
 		ImagePrice2K:                    req.ImagePrice2K,
 		ImagePrice4K:                    req.ImagePrice4K,
+		ImageModelPrices:                req.ImageModelPrices,
 		VideoPrice480P:                  req.VideoPrice480P,
 		VideoPrice720P:                  req.VideoPrice720P,
 		VideoPrice1080P:                 req.VideoPrice1080P,
@@ -825,6 +839,7 @@ func (h *GroupHandler) Update(c *gin.Context) {
 		Platform:                        req.Platform,
 		RateMultiplier:                  req.RateMultiplier,
 		IsExclusive:                     req.IsExclusive,
+		StudioOnly:                      req.StudioOnly,
 		SecurityPolicyEnabled:           req.SecurityPolicyEnabled,
 		SecurityPolicyMode:              req.SecurityPolicyMode,
 		SecurityPolicyEmailEnabled:      req.SecurityPolicyEmailEnabled,
@@ -851,6 +866,7 @@ func (h *GroupHandler) Update(c *gin.Context) {
 		ImagePrice1K:                    req.ImagePrice1K,
 		ImagePrice2K:                    req.ImagePrice2K,
 		ImagePrice4K:                    req.ImagePrice4K,
+		ImageModelPrices:                req.ImageModelPrices,
 		VideoPrice480P:                  req.VideoPrice480P,
 		VideoPrice720P:                  req.VideoPrice720P,
 		VideoPrice1080P:                 req.VideoPrice1080P,

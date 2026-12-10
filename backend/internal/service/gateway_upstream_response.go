@@ -373,7 +373,54 @@ func (s *GatewayService) readUpstreamErrorBody(resp *http.Response) ([]byte, err
 	return io.ReadAll(io.LimitReader(resp.Body, limit))
 }
 
+const anthropicRequestTooLargeMessage = "Request body is too large. Anthropic Messages requests are limited to 32 MiB. Reduce the request size and try again."
+
+var errAnthropicRequestTooLarge = errors.New("anthropic request body too large")
+
+func isAnthropicRequestTooLarge(account *Account, resp *http.Response) bool {
+	if account == nil || account.Platform != PlatformAnthropic || resp == nil || resp.StatusCode != http.StatusRequestEntityTooLarge {
+		return false
+	}
+	return account.Type == AccountTypeAPIKey || account.IsAnthropicOAuthOrSetupToken()
+}
+
+func handleAnthropicRequestTooLarge(c *gin.Context, resp *http.Response) (*ForwardResult, error) {
+	if resp.Body != nil {
+		_ = resp.Body.Close()
+	}
+	if c.Request != nil && c.Request.Context().Err() != nil {
+		return nil, c.Request.Context().Err()
+	}
+	setOpsUpstreamError(c, http.StatusRequestEntityTooLarge, anthropicRequestTooLargeMessage, "")
+	MarkOpsRequestScopedError(c, "request_too_large")
+	MarkResponseCommitted(c)
+	payload := `{"type":"error","error":{"type":"request_too_large","message":` + strconv.Quote(anthropicRequestTooLargeMessage) + `}}`
+	if !c.Writer.Written() {
+		c.Data(http.StatusRequestEntityTooLarge, "application/json", []byte(payload))
+		return nil, errAnthropicRequestTooLarge
+	}
+	MarkOpsStreamErrorValue(c, OpsStreamError{
+		ErrType:        "request_too_large",
+		Message:        anthropicRequestTooLargeMessage,
+		IntendedStatus: http.StatusRequestEntityTooLarge,
+		RequestScoped:  true,
+	})
+	if strings.HasPrefix(strings.ToLower(c.Writer.Header().Get("Content-Type")), "text/event-stream") {
+		if _, err := fmt.Fprintf(c.Writer, "event: error\ndata: %s\n\n", payload); err != nil {
+			_ = c.Error(err)
+		}
+		c.Writer.Flush()
+	}
+	return nil, errAnthropicRequestTooLarge
+}
+
 func (s *GatewayService) handleErrorResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, requestedModel ...string) (*ForwardResult, error) {
+	if isAnthropicRequestTooLarge(account, resp) {
+		return handleAnthropicRequestTooLarge(c, resp)
+	}
+	if s.interceptAnthropicContextRejection(c, account, resp) {
+		return nil, errGatewayContextRejection
+	}
 	// Upstream returned a non-success HTTP status; count Ollama Cloud / OpenCode Go activity.
 	scheduleOllamaCloudUsageActivity(s.deferredService, account)
 	scheduleOpenCodeGoUsageActivity(s.deferredService, account)
@@ -920,6 +967,8 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 	clientModel := compositeClientModel(ctx, "")
 	clientDisconnected := false // 客户端断开标志，断开后继续读取上游以获取完整usage
 	sawTerminalEvent := false
+	sawUpstreamLine := false
+	toolMarkupGuard := newAnthropicTextToolMarkupGuard(c)
 	useNoopDeltaKeepalive := c != nil && c.Request != nil && shouldUseClaudeCodeNoopDeltaKeepalive(c.GetHeader("User-Agent"))
 	noopDeltaKeepaliveBlockIndex := -1
 	noopDeltaKeepaliveDeltaType := ""
@@ -1053,15 +1102,24 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 		if anthropicStreamEventIsTerminal(eventName, dataLine) {
 			sawTerminalEvent = true
 		}
+		var outBlocks []string
+		outData := dataLine
 		if !eventChanged {
-			return []string{event.rawBlock()}, dataLine, usagePatch, nil
+			outBlocks = []string{event.rawBlock()}
+		} else if newData, err := json.Marshal(decoded); err == nil {
+			outData = string(newData)
+			outBlocks = []string{event.blockWithData(outData)}
+		} else {
+			outBlocks = []string{event.rawBlock()}
 		}
-
-		newData, err := json.Marshal(decoded)
-		if err != nil {
-			return []string{event.rawBlock()}, dataLine, usagePatch, nil
+		if toolMarkupGuard.needsInspection(eventType) {
+			filtered, guardErr := toolMarkupGuard.filter(decoded, outBlocks)
+			if guardErr != nil {
+				return nil, outData, usagePatch, guardErr
+			}
+			outBlocks = filtered
 		}
-		return []string{event.blockWithData(string(newData))}, string(newData), usagePatch, nil
+		return outBlocks, outData, usagePatch, nil
 	}
 
 	for {
@@ -1071,8 +1129,40 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 				queueBudget.release(len(ev.line))
 			}
 			if !ok {
+				if toolMarkupGuard != nil && toolMarkupGuard.holding() && !toolMarkupGuard.rejected {
+					for _, heldBlock := range toolMarkupGuard.release() {
+						if !clientDisconnected {
+							restored := reverseToolNamesIfPresentString(c, heldBlock)
+							if _, werr := io.WriteString(w, restored); werr != nil {
+								clientDisconnected = true
+							} else {
+								flusher.Flush()
+							}
+						}
+					}
+				}
 				// 上游完成，返回结果
 				if !sawTerminalEvent {
+					if toolMarkupGuard != nil && toolMarkupGuard.rejected {
+						MarkOpsStreamFailure(c, anthropicToolMarkupErrorType, anthropicToolMarkupErrorType, anthropicToolMarkupErrorMessage, http.StatusBadGateway)
+						MarkResponseCommitted(c)
+						if !clientDisconnected {
+							sendErrorEvent(anthropicToolMarkupErrorType, anthropicToolMarkupErrorMessage)
+						}
+						return &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: clientDisconnected}, errAnthropicToolCallMarkupAsText
+					}
+					if !c.Writer.Written() && !sawUpstreamLine && !usage.hasObservedTokens() {
+						appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
+							ProxyID: opsUpstreamProxyID(account), ProxyName: opsUpstreamProxyName(account),
+							Platform: account.Platform, AccountID: account.ID, AccountName: account.Name,
+							UpstreamStatusCode: http.StatusBadGateway, UpstreamRequestID: resp.Header.Get("x-request-id"),
+							Kind: "failover", Message: "upstream stream ended without a terminal event",
+						})
+						return nil, &UpstreamFailoverError{
+							StatusCode:   http.StatusBadGateway,
+							ResponseBody: []byte(`{"type":"error","error":{"type":"stream_incomplete","message":"upstream stream ended without a terminal event"}}`),
+						}
+					}
 					return &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: clientDisconnected}, fmt.Errorf("stream usage incomplete: missing terminal event")
 				}
 				return &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: clientDisconnected}, nil
@@ -1121,6 +1211,7 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 				return &streamingResult{usage: usage, firstTokenMs: firstTokenMs}, fmt.Errorf("stream read error: %w", ev.err)
 			}
 			line := ev.line
+			sawUpstreamLine = true
 
 			if line == "" {
 				if len(pendingEventLines) == 0 {
@@ -1146,17 +1237,25 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 							resetKeepaliveTimer()
 						}
 					}
-					if data != "" {
-						if firstTokenMs == nil && data != "[DONE]" {
-							ms := int(time.Since(startTime).Milliseconds())
-							firstTokenMs = &ms
-						}
-						if usagePatch != nil {
-							mergeSSEUsagePatch(usage, usagePatch)
-						}
+				}
+				if data != "" {
+					if firstTokenMs == nil && data != "[DONE]" && len(outputBlocks) > 0 {
+						ms := int(time.Since(startTime).Milliseconds())
+						firstTokenMs = &ms
+					}
+					if usagePatch != nil {
+						mergeSSEUsagePatch(usage, usagePatch)
 					}
 				}
 				if eventErr != nil {
+					if errors.Is(eventErr, errAnthropicToolCallMarkupAsText) {
+						MarkOpsStreamFailure(c, anthropicToolMarkupErrorType, anthropicToolMarkupErrorType, anthropicToolMarkupErrorMessage, http.StatusBadGateway)
+						MarkResponseCommitted(c)
+						if !clientDisconnected {
+							sendErrorEvent(anthropicToolMarkupErrorType, anthropicToolMarkupErrorMessage)
+						}
+						return &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: clientDisconnected}, eventErr
+					}
 					if clientDisconnected {
 						return &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: true}, nil
 					}
@@ -1514,6 +1613,9 @@ func (s *GatewayService) handleNonStreamingResponse(ctx context.Context, resp *h
 		return nil, fmt.Errorf("parse response: %w", err)
 	}
 
+	response.Usage.observeAntiDistillationUsage(gjson.GetBytes(body, "usage"))
+	response.Usage.antiDistillationCompleted = gjson.GetBytes(body, "type").String() == "message" && gjson.GetBytes(body, "stop_reason").String() != "" && gjson.GetBytes(body, "stop_reason").String() != "refusal"
+	response.Usage.antiDistillationInvalid = response.Usage.antiDistillationInvalid || groupProtectionContentHasMedia(gjson.GetBytes(body, "content"))
 	mergeRawAnthropicCacheCreationUsage(gjson.GetBytes(body, "usage"), &response.Usage)
 	normalizeAnthropicCompatiblePromptUsage(gjson.GetBytes(body, "usage"), &response.Usage)
 

@@ -527,7 +527,7 @@ onUnmounted(() => {
 .custom-embed-shell {
   @apply relative;
   @apply h-full w-full overflow-hidden rounded-2xl;
-  @apply bg-gradient-to-b from-gray-50 to-white dark:from-dark-900 dark:to-dark-950;
+  background:var(--studio-surface);
   @apply p-0;
 }
 
@@ -550,8 +550,8 @@ onUnmounted(() => {
 
 <style>
 .markdown-page-content {
-  line-height: 1.7;
-  color: inherit;
+  font:400 14px/1.85 var(--studio-font-sans);
+  color:var(--studio-ink-secondary);
 }
 .markdown-page-content h1 { @apply text-3xl font-bold mt-8 mb-4 pb-2 border-b border-gray-200 dark:border-dark-600; }
 .markdown-page-content h2 { @apply text-2xl font-bold mt-6 mb-3; }
@@ -561,8 +561,8 @@ onUnmounted(() => {
 .markdown-page-content ul { @apply list-disc pl-6 mb-4; }
 .markdown-page-content ol { @apply list-decimal pl-6 mb-4; }
 .markdown-page-content li { @apply mb-1; }
-.markdown-page-content a { @apply text-primary-500 hover:text-primary-600 underline; }
-.markdown-page-content blockquote { @apply border-l-4 border-gray-300 dark:border-dark-500 pl-4 italic text-gray-600 dark:text-dark-300 my-4; }
+.markdown-page-content a { color:var(--studio-ink); text-decoration:underline; text-underline-offset:3px; }
+.markdown-page-content blockquote { margin:16px 0; padding:12px 18px; border-left:3px solid var(--studio-line-strong); background:var(--studio-soft); color:var(--studio-ink-secondary); }
 .markdown-page-content img { @apply max-w-full h-auto rounded-lg my-4; }
 .markdown-page-content table { @apply w-full border-collapse my-4; }
 .markdown-page-content th { @apply border border-gray-300 dark:border-dark-500 px-3 py-2 bg-gray-50 dark:bg-dark-700 font-semibold text-left; }

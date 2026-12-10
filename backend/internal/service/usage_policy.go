@@ -180,8 +180,7 @@ func (s *UsagePolicyService) ArchiveConversation(ctx context.Context, entry *Ops
 		UpstreamMessage: usagePolicyMessage(entry),
 		UpstreamBody:    entry.ErrorBody,
 		Protocol:        input.Protocol,
-		RawRequest:      input.RawRequest,
-		UserRole:        input.UserRole,
+		RequestBody:     input.Body,
 	}
 	if entry.UserID != nil {
 		in.UserID = *entry.UserID

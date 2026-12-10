@@ -26,6 +26,38 @@ export interface SmartWSPolicy {
   revision: number
 }
 
+export interface GroupAntiDistillationConfig {
+  enabled: boolean
+  pause_minutes: number
+}
+
+export interface GroupAntiDistillationItem {
+  id: number
+  name: string
+  platform: string
+  status: string
+  enabled: boolean
+  pause_minutes: number
+}
+
+export async function listAntiDistillation(): Promise<GroupAntiDistillationItem[]> {
+  const { data } = await apiClient.get<{ items: GroupAntiDistillationItem[] }>('/admin/groups/anti-distillation')
+  return data.items || []
+}
+
+export async function getAntiDistillation(id: number): Promise<GroupAntiDistillationConfig> {
+  const { data } = await apiClient.get<GroupAntiDistillationConfig>(`/admin/groups/${id}/anti-distillation`)
+  return data
+}
+
+export async function saveAntiDistillation(
+  id: number,
+  config: GroupAntiDistillationConfig
+): Promise<GroupAntiDistillationConfig> {
+  const { data } = await apiClient.put<GroupAntiDistillationConfig>(`/admin/groups/${id}/anti-distillation`, config)
+  return data
+}
+
 export async function getSmartWS(id: number): Promise<SmartWSPolicy> {
   const { data } = await apiClient.get<SmartWSPolicy>(`/admin/groups/${id}/smart-ws`)
   return data
@@ -538,6 +570,9 @@ export async function getAvailableModels(id: number): Promise<string[]> {
 }
 
 export const groupsAPI = {
+  listAntiDistillation,
+  getAntiDistillation,
+  saveAntiDistillation,
   getAvailableModels,
   list,
   getAll,

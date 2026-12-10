@@ -168,7 +168,7 @@ func validateProviderSnapshotMetadata(order *dbent.PaymentOrder, providerKey str
 		if actual := strings.TrimSpace(metadata["trade_state"]); actual != "" && !strings.EqualFold(actual, "SUCCESS") {
 			return fmt.Errorf("wxpay trade_state mismatch: expected SUCCESS, got %s", actual)
 		}
-	case payment.TypeAlipay:
+	case payment.TypeAlipay, payment.TypeAlipayBill:
 		if expected := strings.TrimSpace(snapshot.MerchantAppID); expected != "" {
 			actual := strings.TrimSpace(metadata["app_id"])
 			if actual == "" {

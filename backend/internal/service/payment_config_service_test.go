@@ -250,6 +250,7 @@ func TestGetBasePaymentType(t *testing.T) {
 		{payment.TypeLink, payment.TypeStripe},
 		{payment.TypeAlipay, payment.TypeAlipay},
 		{payment.TypeAlipayDirect, payment.TypeAlipay},
+		{payment.TypeAlipayBill, payment.TypeAlipayBill},
 		{payment.TypeWxpay, payment.TypeWxpay},
 		{payment.TypeWxpayDirect, payment.TypeWxpay},
 		{"unknown", "unknown"},

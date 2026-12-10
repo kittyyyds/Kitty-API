@@ -1017,82 +1017,6 @@ describe("admin SettingsView payment visible method controls", () => {
     expect(wrapper.text()).not.toContain("支付来源");
   });
 
-  it("loads and saves the registration IP limit independently of login protection", async () => {
-    getSettings.mockResolvedValueOnce({
-      ...baseSettingsResponse,
-      registration_ip_limit_enabled: false,
-      login_rate_limit_enabled: true,
-    });
-    const wrapper = mountView();
-    await flushPromises();
-    await openSecurityTab(wrapper);
-    const toggle = wrapper.get('[data-testid="registration-ip-limit-toggle"]');
-    expect((toggle.element as HTMLInputElement).checked).toBe(false);
-    await toggle.setValue(true);
-    await wrapper.find("form").trigger("submit.prevent");
-    await flushPromises();
-    expect(updateSettings).toHaveBeenLastCalledWith(
-      expect.objectContaining({ registration_ip_limit_enabled: true, login_rate_limit_enabled: true }),
-    );
-    await toggle.setValue(false);
-    await wrapper.find("form").trigger("submit.prevent");
-    await flushPromises();
-    expect(updateSettings).toHaveBeenLastCalledWith(
-      expect.objectContaining({ registration_ip_limit_enabled: false, login_rate_limit_enabled: true }),
-    );
-  });
-
-  it.each([undefined, false, true])("loads and saves the email alias block switch from %s", async (enabled) => {
-    getSettings.mockResolvedValueOnce({
-      ...baseSettingsResponse,
-      registration_email_alias_block_enabled: enabled,
-    });
-    const wrapper = mountView();
-    await flushPromises();
-    await openSecurityTab(wrapper);
-    const toggle = wrapper.get<HTMLInputElement>('[data-testid="registration-email-alias-block-toggle"]');
-    const initial = enabled ?? true;
-    expect(toggle.element.checked).toBe(initial);
-    await toggle.setValue(!initial);
-    await wrapper.find("form").trigger("submit.prevent");
-    await flushPromises();
-    expect(updateSettings).toHaveBeenLastCalledWith(
-      expect.objectContaining({ registration_email_alias_block_enabled: !initial }),
-    );
-    await toggle.setValue(initial);
-    await wrapper.find("form").trigger("submit.prevent");
-    await flushPromises();
-    expect(updateSettings).toHaveBeenLastCalledWith(
-      expect.objectContaining({ registration_email_alias_block_enabled: initial }),
-    );
-  });
-
-  it("loads and saves the login rate limit switch in security settings", async () => {
-    getSettings.mockResolvedValueOnce({
-      ...baseSettingsResponse,
-      login_rate_limit_enabled: false,
-    });
-    const wrapper = mountView();
-    await flushPromises();
-    await openSecurityTab(wrapper);
-
-    const toggle = wrapper.get('[data-testid="login-rate-limit-toggle"]');
-    expect((toggle.element as HTMLInputElement).checked).toBe(false);
-    await toggle.setValue(true);
-    await wrapper.find("form").trigger("submit.prevent");
-    await flushPromises();
-    expect(updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ login_rate_limit_enabled: true }),
-    );
-
-    await toggle.setValue(false);
-    await wrapper.find("form").trigger("submit.prevent");
-    await flushPromises();
-    expect(updateSettings).toHaveBeenLastCalledWith(
-      expect.objectContaining({ login_rate_limit_enabled: false }),
-    );
-  });
-
   it("shows valid passkey RP configuration and persists the sign-in toggle", async () => {
     const wrapper = mountView();
 
@@ -1286,55 +1210,6 @@ describe("admin SettingsView payment visible method controls", () => {
     expect(status.text()).toContain("然后重启服务");
   });
 
-  it.each([false, true])("loads, saves, and reloads mainland web restriction from %s", async (enabled) => {
-    let saved = { ...baseSettingsResponse, mainland_web_block_enabled: enabled };
-    getSettings.mockImplementation(async () => ({ ...saved }));
-    updateSettings.mockImplementation(async (payload) => {
-      saved = { ...saved, ...payload };
-      return { ...saved };
-    });
-    const wrapper = mountView();
-    await flushPromises();
-    await openSecurityTab(wrapper);
-
-    const toggle = wrapper.get<HTMLInputElement>('[data-testid="mainland-web-block-toggle"]');
-    expect(toggle.element.checked).toBe(enabled);
-    expect(toggle.attributes("disabled")).toBeUndefined();
-    const section = wrapper.get('[data-testid="mainland-web-block-settings"]');
-    expect(section.text()).toContain("admin.settings.security.mainlandWebBlockHint");
-    expect(section.text()).toContain("admin.settings.security.mainlandWebBlockProxyHint");
-
-    await toggle.setValue(!enabled);
-    await wrapper.find("form").trigger("submit.prevent");
-    await flushPromises();
-    expect(updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ mainland_web_block_enabled: !enabled }),
-    );
-    expect(toggle.element.checked).toBe(!enabled);
-    wrapper.unmount();
-
-    const reloaded = mountView();
-    await flushPromises();
-    await openSecurityTab(reloaded);
-    expect(reloaded.get<HTMLInputElement>('[data-testid="mainland-web-block-toggle"]').element.checked).toBe(!enabled);
-    reloaded.unmount();
-  });
-
-  it("defaults mainland web restriction to off for older settings responses", async () => {
-    const { mainland_web_block_enabled: _omitted, ...olderSettings } = baseSettingsResponse;
-    getSettings.mockResolvedValueOnce(olderSettings);
-    const wrapper = mountView();
-    await flushPromises();
-    await openSecurityTab(wrapper);
-    expect(wrapper.get<HTMLInputElement>('[data-testid="mainland-web-block-toggle"]').element.checked).toBe(false);
-    await wrapper.find("form").trigger("submit.prevent");
-    await flushPromises();
-    expect(updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ mainland_web_block_enabled: false }),
-    );
-    wrapper.unmount();
-  });
-
   it("loads, edits, validates, and saves forwarded client-IP headers", async () => {
     getSettings.mockResolvedValueOnce({
       ...baseSettingsResponse,
@@ -1445,6 +1320,10 @@ describe("admin SettingsView payment visible method controls", () => {
       "admin.settings.payment.rechargeBonus.previewRangeDiscount",
     );
 
+    const quickInput = wrapper.get('[data-testid="recharge-quick-amounts-input"]');
+    expect((quickInput.element as HTMLInputElement).value).toBe("10, 20, 50, 100, 200, 500, 1000, 2000");
+    await quickInput.setValue("25, 100, 500");
+
     const notice = wrapper.get('[data-testid="recharge-bonus-notice-input"]');
     expect((notice.element as HTMLTextAreaElement).value).toBe("满 100 送 20%");
     await notice.setValue("**新活动**");
@@ -1461,6 +1340,7 @@ describe("admin SettingsView payment visible method controls", () => {
         ],
         payment_recharge_bonus_mode: "discount",
         payment_recharge_bonus_notice: "**新活动**",
+        payment_recharge_quick_amounts: [25, 100, 500],
       }),
     );
   });
@@ -1840,73 +1720,84 @@ describe("admin SettingsView payment visible method controls", () => {
     expect(payload.grok_cross_client_model_map_enabled).toBe(false);
   });
 
-  it("loads, trims, saves and clears the unified upstream error message", async () => {
+  it("omits unimplemented legacy toggles from the UI and save payload", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openSecurityTab(wrapper);
+    expect(wrapper.find('[data-testid="registration-ip-limit-toggle"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="registration-email-alias-block-toggle"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="login-rate-limit-toggle"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="mainland-web-block-toggle"]').exists()).toBe(false);
+
+    await openGatewayTab(wrapper);
+    expect(wrapper.find('[data-testid="upstream-error-message"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="upstream-error-retry-toggle"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="account-group-priority-toggle"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="grok-video-source-url-toggle"]').exists()).toBe(false);
+
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+    const payload = updateSettings.mock.calls.at(-1)?.[0] ?? {};
+    for (const retiredKey of [
+      "login_rate_limit_enabled",
+      "registration_ip_limit_enabled",
+      "registration_email_alias_block_enabled",
+      "promo_code_enabled",
+      "mainland_web_block_enabled",
+      "grok_video_source_url_enabled",
+      "account_group_priority_enabled",
+      "upstream_error_retry",
+      "upstream_error_message",
+      "channel_quality_public_enabled",
+    ]) {
+      expect(payload).not.toHaveProperty(retiredKey);
+    }
+    wrapper.unmount();
+  });
+
+  it("loads, couples, and saves usage display toggles", async () => {
     getSettings.mockResolvedValueOnce({
       ...baseSettingsResponse,
-      upstream_error_message: "服务繁忙，请稍后重试。",
+      usage_show_long_context_badge: true,
+      usage_show_cache_rate: true,
+      usage_show_cache_rate_to_users: false,
+      usage_show_upstream_response_model_to_users: false,
     });
     const wrapper = mountView();
     await flushPromises();
     await openGatewayTab(wrapper);
-    const message = wrapper.get('[data-testid="upstream-error-message"]');
-    expect((message.element as HTMLTextAreaElement).value).toBe("服务繁忙，请稍后重试。");
-    await message.setValue("  本次请求未能完成，请稍后重试。  ");
-    await wrapper.find("form").trigger("submit.prevent");
-    await flushPromises();
-    expect(updateSettings.mock.calls.at(-1)?.[0].upstream_error_message).toBe("本次请求未能完成，请稍后重试。");
-    await message.setValue("   ");
-    await wrapper.find("form").trigger("submit.prevent");
-    await flushPromises();
-    expect(updateSettings.mock.calls.at(-1)?.[0].upstream_error_message).toBe("");
-    wrapper.unmount();
-  });
 
-  it("rejects unified upstream error messages longer than 500 characters", async () => {
-    const wrapper = mountView();
-    await flushPromises();
-    await openGatewayTab(wrapper);
-    await wrapper.get('[data-testid="upstream-error-message"]').setValue("错".repeat(501));
-    await wrapper.find("form").trigger("submit.prevent");
-    await flushPromises();
-    expect(updateSettings).not.toHaveBeenCalled();
-    expect(showError).toHaveBeenCalledWith("admin.settings.upstreamErrorMessage.invalid");
-    wrapper.unmount();
-  });
+    const cacheRateToggle = wrapper.get<HTMLInputElement>('[data-testid="usage-show-cache-rate"]');
+    const cacheRateUsersToggle = wrapper.get<HTMLInputElement>('[data-testid="usage-show-cache-rate-to-users"]');
+    const upstreamModelUsersToggle = wrapper.get<HTMLInputElement>('[data-testid="usage-show-upstream-response-model-to-users"]');
+    expect(cacheRateToggle.element.checked).toBe(true);
+    expect(cacheRateUsersToggle.element.checked).toBe(false);
+    expect(upstreamModelUsersToggle.element.checked).toBe(false);
 
-  it("loads and saves multiline upstream error message matching rules", async () => {
-    getSettings.mockResolvedValueOnce({
-      ...baseSettingsResponse,
-      upstream_error_retry: { enabled: true, max_retries: 2, delay_ms: 500, errors: "503\ncurrently overloaded" },
-    });
-    const wrapper = mountView();
-    await flushPromises();
-    await openGatewayTab(wrapper);
-    const rules = wrapper.get('[data-testid="upstream-error-retry-errors"]');
-    expect((rules.element as HTMLTextAreaElement).value).toBe("503\ncurrently overloaded");
-    await rules.setValue("503\nOur servers are currently overloaded\n服务繁忙");
-    await wrapper.get('[data-testid="upstream-error-retry-max"]').setValue(4);
-    await wrapper.get('[data-testid="upstream-error-retry-delay"]').setValue(1000);
+    await cacheRateUsersToggle.setValue(true);
+    await upstreamModelUsersToggle.setValue(true);
     await wrapper.find("form").trigger("submit.prevent");
     await flushPromises();
-    expect(updateSettings.mock.calls.at(-1)?.[0].upstream_error_retry).toEqual({
-      enabled: true, max_retries: 4, delay_ms: 1000, errors: "503\nOur servers are currently overloaded\n服务繁忙",
-    });
-    wrapper.unmount();
-  });
+    expect(updateSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        usage_show_cache_rate: true,
+        usage_show_cache_rate_to_users: true,
+        usage_show_upstream_response_model_to_users: true,
+      }),
+    );
 
-  it("rejects enabled retries without rules and accepts saving disabled retries", async () => {
-    const wrapper = mountView();
-    await flushPromises();
-    await openGatewayTab(wrapper);
-    await wrapper.get('[data-testid="upstream-error-retry-toggle"]').setValue(true);
+    // Turning off usage_show_cache_rate must also turn off and disable usage_show_cache_rate_to_users.
+    await cacheRateToggle.setValue(false);
+    expect(cacheRateUsersToggle.element.checked).toBe(false);
+    expect(cacheRateUsersToggle.attributes("disabled")).toBeDefined();
     await wrapper.find("form").trigger("submit.prevent");
     await flushPromises();
-    expect(updateSettings).not.toHaveBeenCalled();
-    expect(showError).toHaveBeenCalled();
-    await wrapper.get('[data-testid="upstream-error-retry-toggle"]').setValue(false);
-    await wrapper.find("form").trigger("submit.prevent");
-    await flushPromises();
-    expect(updateSettings.mock.calls.at(-1)?.[0].upstream_error_retry.enabled).toBe(false);
+    expect(updateSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        usage_show_cache_rate: false,
+        usage_show_cache_rate_to_users: false,
+      }),
+    );
     wrapper.unmount();
   });
 

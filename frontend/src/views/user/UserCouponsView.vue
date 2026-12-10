@@ -5,9 +5,9 @@
     <p v-if="error" role="alert" class="rounded-lg bg-red-50 p-4 text-red-700 dark:bg-red-950">{{ error }}</p>
     <p v-if="loading" class="p-10 text-center">{{ t('common.loading') }}</p>
     <div v-else class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      <article v-for="c in items" :key="c.id" class="card flex flex-col gap-3 border-t-4 border-primary-500 p-5" data-testid="coupon-card">
+      <article v-for="c in items" :key="c.id" class="studio-coupon card flex flex-col gap-3 p-5" :class="{ 'is-used': c.status !== 'available' }" data-testid="coupon-card">
         <div class="flex items-start justify-between gap-3"><h3 class="font-semibold">{{ c.snapshot.name }}</h3><span class="rounded bg-gray-100 px-2 py-1 text-xs dark:bg-dark-700">{{ t('coupon.' + c.status) }}</span></div>
-        <p class="text-lg font-semibold text-primary-600 dark:text-primary-400">{{ rule(c.snapshot) }}</p>
+        <p class="studio-coupon__value text-lg font-semibold">{{ rule(c.snapshot) }}</p>
         <p v-if="c.snapshot.max_discount > 0 && c.snapshot.kind !== 'bonus'" class="text-sm">{{ t('coupon.maxDiscountHint', { currency: c.snapshot.currency, amount: c.snapshot.max_discount }) }}</p>
         <p class="text-sm text-gray-500">{{ t(c.snapshot.stackable ? 'coupon.stackYes' : 'coupon.stackNo') }}</p>
         <p class="text-sm">{{ t('coupon.expires') }}：{{ date(c.expires_at) }}</p>

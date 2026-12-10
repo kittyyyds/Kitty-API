@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -12,55 +11,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const (
-	riskControlCapacityErrorCode          = "risk_control_capacity_exhausted"
-	riskControlReviewUnavailableErrorCode = "risk_control_review_unavailable"
-	riskControlEvidenceCapacityErrorCode  = "risk_control_evidence_capacity_exceeded"
-	contentPolicyRestrictedErrorCode      = "content_policy_restricted"
-)
-
-func contentModerationDecisionErrorCode(decision *service.ContentModerationDecision) string {
-	if decision != nil {
-		switch decision.Action {
-		case service.ContentModerationActionBudgetRejected:
-			return riskControlCapacityErrorCode
-		case service.ContentModerationActionReviewUnavailable:
-			return riskControlReviewUnavailableErrorCode
-		case service.ContentModerationActionEvidenceCapacityExceeded:
-			return riskControlEvidenceCapacityErrorCode
-		case service.ContentModerationActionRestrictedBlock:
-			return contentPolicyRestrictedErrorCode
-		}
-	}
+func contentModerationDecisionErrorCode(_ *service.ContentModerationDecision) string {
 	return "content_policy_violation"
 }
 
 func contentModerationDecisionMessage(decision *service.ContentModerationDecision) string {
-	message := "Request blocked by content policy"
-	if decision != nil && strings.TrimSpace(decision.Message) != "" {
-		message = strings.TrimSpace(decision.Message)
-	}
-	if decision == nil || !decision.Blocked {
-		return message
-	}
-	if decision.Action == service.ContentModerationActionRestrictedBlock {
-		return message
-	}
-	if decision.Action == service.ContentModerationActionEvidenceCapacityExceeded {
-		return message
-	}
-	if keyword := strings.TrimSpace(decision.MatchedKeyword); keyword != "" {
-		return message + "（命中敏感词：" + keyword + "）"
-	}
-	switch decision.Action {
-	case service.ContentModerationActionHashBlock, service.ContentModerationActionCacheBlock:
-		return message + "（命中历史风险内容）"
-	case service.ContentModerationActionBlock, service.ContentModerationActionSecondLayerBlock:
-		if category := strings.TrimSpace(decision.HighestCategory); category != "" {
-			return message + "（违规类型：" + category + "）"
-		}
-	}
-	return message
+	return service.FormatContentModerationBlockMessage(decision)
 }
 
 func applyContentModerationRetryAfter(c *gin.Context, decision *service.ContentModerationDecision) {
@@ -140,6 +96,23 @@ func (h *OpenAIGatewayHandler) anthropicContentModerationError(c *gin.Context, d
 	}})
 }
 
+func (h *GatewayHandler) googleContentModerationError(c *gin.Context, decision *service.ContentModerationDecision) {
+	if decision == nil {
+		return
+	}
+	applyContentModerationRetryAfter(c, decision)
+	status := contentModerationStatus(decision)
+	code := contentModerationDecisionErrorCode(decision)
+	errType := "api_error"
+	if decision.Blocked {
+		errType = googleClientErrorType(status)
+		if errType == "" {
+			errType = "permission_error"
+		}
+	}
+	googleErrorWithType(c, status, errType, code, contentModerationDecisionMessage(decision))
+}
+
 func writeContentModerationGateWSError(ctx context.Context, conn *coderws.Conn, decision *service.ContentModerationDecision) {
 	if conn == nil || decision == nil {
 		return
@@ -175,7 +148,7 @@ func contentModerationWSCloseStatus(decision *service.ContentModerationDecision)
 
 func contentModerationWSCloseReason(decision *service.ContentModerationDecision) string {
 	if decision == nil {
-		return riskControlCapacityErrorCode
+		return contentModerationDecisionErrorCode(nil)
 	}
 	if decision.Blocked {
 		return truncateString(contentModerationDecisionMessage(decision), 120)

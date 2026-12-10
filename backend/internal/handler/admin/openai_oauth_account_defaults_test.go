@@ -149,3 +149,5 @@ func TestOpenAIOAuthCreateDefaultsImportKeepsBridgeForToolPolicyUpdate(t *testin
 		require.Equal(t, "strip", existing["codex_image_generation_explicit_tool_policy"])
 	}
 }
+
+func intPtr(v int) *int { return &v }

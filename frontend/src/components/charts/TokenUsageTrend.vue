@@ -65,33 +65,33 @@ const chartColors = computed(() => {
   if (props.variant === 'customer') {
     return isDarkMode.value
       ? {
-          text: '#b9c7c4',
-          grid: 'rgba(224, 235, 232, 0.12)',
-          input: '#8eeaff',
-          output: '#84d9b0',
-          cacheCreation: '#ffad68',
-          cacheRead: '#a2b2b6',
-          cacheHitRate: '#5dbfd0'
+          text: '#c8c9be',
+          grid: 'rgba(236, 235, 227, 0.09)',
+          input: '#e9a67b',
+          output: '#8dc49f',
+          cacheCreation: '#dfc07c',
+          cacheRead: '#9da9a0',
+          cacheHitRate: '#d98a5f'
         }
       : {
-          text: '#42545a',
-          grid: 'rgba(20, 33, 38, 0.12)',
-          input: '#0a7f90',
-          output: '#28765f',
-          cacheCreation: '#9c641f',
-          cacheRead: '#60757d',
-          cacheHitRate: '#177d9a'
+          text: '#5c5e54',
+          grid: 'rgba(32, 33, 29, 0.08)',
+          input: '#c45100',
+          output: '#3b6e52',
+          cacheCreation: '#a87628',
+          cacheRead: '#6e756a',
+          cacheHitRate: '#20211d'
         }
   }
 
   return {
     text: isDarkMode.value ? '#e6e2da' : '#353932',
     grid: isDarkMode.value ? '#353932' : '#e6e2da',
-    input: '#3b82f6',
-    output: '#10b981',
-    cacheCreation: '#f59e0b',
-    cacheRead: '#06b6d4',
-    cacheHitRate: '#8b5cf6'
+    input: '#c45100',
+    output: '#3b6e52',
+    cacheCreation: '#a87628',
+    cacheRead: '#6e756a',
+    cacheHitRate: isDarkMode.value ? '#d98a5f' : '#20211d'
   }
 })
 
@@ -196,9 +196,13 @@ const lineOptions = computed<ChartOptions<'line'>>(() => ({
       callbacks: {
         label: (context: any) => {
           if (context.dataset.yAxisID === 'yPercent') {
-            return `${context.dataset.label}: ${context.raw.toFixed(1)}%`
+            const raw = context.raw
+            if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+              return `${context.dataset.label}: -`
+            }
+            return `${context.dataset.label}: ${raw.toFixed(1)}%`
           }
-          return `${context.dataset.label}: ${formatTokens(context.raw)}`
+          return `${context.dataset.label}: ${formatTokens(Number(context.raw) || 0)}`
         },
         footer: (tooltipItems: any) => {
           const dataIndex = tooltipItems[0]?.dataIndex

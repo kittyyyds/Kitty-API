@@ -249,6 +249,7 @@ type CreateGroupInput struct {
 	Platform                   string
 	RateMultiplier             float64
 	IsExclusive                bool
+	StudioOnly                 bool
 	SecurityPolicyEnabled      bool
 	SecurityPolicyMode         string
 	SecurityPolicyEmailEnabled *bool
@@ -273,6 +274,7 @@ type CreateGroupInput struct {
 	ImagePrice1K       *float64
 	ImagePrice2K       *float64
 	ImagePrice4K       *float64
+	ImageModelPrices   map[string]map[string]float64
 	VideoPrice480P     *float64
 	VideoPrice720P     *float64
 	VideoPrice1080P    *float64
@@ -332,6 +334,7 @@ type UpdateGroupInput struct {
 	Platform                   string
 	RateMultiplier             *float64 // 使用指针以支持设置为0
 	IsExclusive                *bool
+	StudioOnly                 *bool
 	SecurityPolicyEnabled      *bool
 	SecurityPolicyMode         *string
 	SecurityPolicyEmailEnabled *bool
@@ -357,6 +360,7 @@ type UpdateGroupInput struct {
 	ImagePrice1K       *float64
 	ImagePrice2K       *float64
 	ImagePrice4K       *float64
+	ImageModelPrices   map[string]map[string]float64
 	VideoPrice480P     *float64
 	VideoPrice720P     *float64
 	VideoPrice1080P    *float64

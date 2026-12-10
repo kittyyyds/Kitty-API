@@ -18,6 +18,10 @@ const (
 	// paymentOrderExpiryLeaderLockTTL must exceed the combined reconcile + expiry
 	// timeouts (2 * expiryCheckTimeout) so the lock never expires mid-run.
 	paymentOrderExpiryLeaderLockTTL = 3 * time.Minute
+
+	alipayBillReconcileLeaderLockKey = "payment:alipay_bill:reconcile:leader"
+	alipayBillReconcileLeaderLockTTL = 30 * time.Second
+	alipayBillReconcileTimeout       = 10 * time.Second
 )
 
 // PaymentOrderExpiryService periodically expires timed-out payment orders.
@@ -100,3 +104,29 @@ func (s *PaymentOrderExpiryService) Run(ctx context.Context) error {
 func (s *PaymentOrderExpiryService) Start() {}
 
 func (s *PaymentOrderExpiryService) Stop() {}
+
+// RunAlipayBillReconcile 对存在待支付状态的 alipay_bill 订单执行一次商家账单免挂流水对账。
+func (s *PaymentOrderExpiryService) RunAlipayBillReconcile(ctx context.Context) error {
+	if s == nil || s.paymentSvc == nil {
+		return nil
+	}
+	lockCtx, lockCancel := context.WithTimeout(ctx, paymentOrderExpiryLockAcquireTimeout)
+	release, ok := tryAcquireSingletonLeaderLock(lockCtx, s.lockCache, s.db, alipayBillReconcileLeaderLockKey, s.instanceID, alipayBillReconcileLeaderLockTTL)
+	lockCancel()
+	if !ok {
+		return nil
+	}
+	defer release()
+
+	recCtx, cancel := context.WithTimeout(ctx, alipayBillReconcileTimeout)
+	defer cancel()
+	recovered, err := s.paymentSvc.ReconcileAlipayBillOrders(recCtx)
+	if err != nil {
+		slog.Warn("[AlipayBillReconcile] failed to reconcile pending alipay_bill orders", "error", err)
+		return nil
+	}
+	if recovered > 0 {
+		slog.Info("[AlipayBillReconcile] reconciled paid alipay_bill orders", "count", recovered)
+	}
+	return nil
+}

@@ -34,7 +34,7 @@
             aria-hidden="true"
           >
             <span
-              v-for="platform in KEY_GROUP_PROVIDER_ICONS[provider.value]"
+              v-for="platform in (icons || KEY_GROUP_PROVIDER_ICONS)[provider.value]"
               :key="platform"
               class="flex items-center justify-center rounded-lg"
               :class="[platformBadgeLightClass(platform), compact ? 'h-6 w-6' : 'h-8 w-8']"
@@ -64,7 +64,7 @@
       {{
         options.every((provider) => provider.count === 0)
           ? t("common.noGroupsAvailable")
-          : t(`keys.providerHints.${modelValue}`)
+          : hint ?? t(`keys.providerHints.${modelValue}`)
       }}
     </p>
   </fieldset>
@@ -80,6 +80,8 @@ import { KEY_GROUP_PROVIDER_ICONS, type KeyGroupProvider } from "@/utils/keyGrou
 withDefaults(defineProps<{
   modelValue: KeyGroupProvider;
   options: { value: KeyGroupProvider; label: string; count: number }[];
+  hint?: string;
+  icons?: typeof KEY_GROUP_PROVIDER_ICONS;
   name?: string;
   compact?: boolean;
 }>(), { name: "key-provider", compact: false });

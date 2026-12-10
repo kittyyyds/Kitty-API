@@ -37,6 +37,12 @@ describe('customer navigation groups', () => {
     expect(items).toEqual(['/monitor', '/billing', '/custom/docs'].map(item))
   })
 
+  it('does not highlight a feature-gated route removed from the visible input', () => {
+    const merged = mergeCustomerNavGroups(['/billing', '/orders'].map(item), groupLabel)
+    expect(merged[0].activePaths).toEqual(['/billing', '/orders'])
+    expect(merged[0].activePaths).not.toContain('/invoices')
+  })
+
   it('lists every page in one group only', () => {
     const paths = CUSTOMER_NAV_GROUPS.flatMap(group => group.members.map(member => member.path))
     expect(new Set(paths).size).toBe(paths.length)

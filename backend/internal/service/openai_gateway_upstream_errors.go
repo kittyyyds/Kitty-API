@@ -832,6 +832,9 @@ func (s *OpenAIGatewayService) handleErrorResponseWithPolicyChecked(
 		upstreamDetail = truncateString(string(body), maxBytes)
 	}
 	setOpsUpstreamError(c, resp.StatusCode, upstreamMsg, upstreamDetail)
+	if s.writeOpenAIContextLimitError(resp, c, account, body, false) {
+		return nil, fmt.Errorf("upstream context limit: %d", resp.StatusCode)
+	}
 	logOpenAIInstructionsRequiredDebug(ctx, c, account, resp.StatusCode, upstreamMsg, requestBody, body)
 	if isOpenAIModelUnavailableError(resp.StatusCode, body) {
 		model := firstRequestedModel(requestedModel)
@@ -1063,6 +1066,10 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 ) (*OpenAIForwardResult, error) {
 	body := s.readUpstreamErrorBody(resp)
 	body = s.redactAgentIdentitySensitiveBody(context.Background(), account, body)
+	if IsUpstreamContextRejection(resp.StatusCode, body) {
+		writeGatewayContextRejection(c, resp.StatusCode)
+		return nil, errGatewayContextRejection
+	}
 
 	// cyber_policy：兼容路径（Chat Completions / Anthropic）以各自格式回写错误，
 	// 不原样透传 responses 格式的 cyber body（否则对下游格式不合法）。cyber 是上游网络

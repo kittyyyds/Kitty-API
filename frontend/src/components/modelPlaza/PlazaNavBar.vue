@@ -1,41 +1,26 @@
 <template>
-  <header
-    class="glass sticky top-0 z-30 border-b border-gray-200/50 dark:border-dark-700/50"
-  >
-    <div class="flex w-full min-w-0 items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-      <!-- 左:站点 logo + 名称 -->
-      <div class="flex min-w-0 items-center gap-3">
-        <template v-if="settings">
-          <span
-            class="flex h-9 w-9 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-200 dark:bg-dark-800 dark:ring-dark-700"
-          >
-            <img :src="siteLogo || '/logo.svg'" alt="Logo" class="h-full w-full object-contain" />
-          </span>
-          <span class="truncate text-base font-semibold text-gray-950 dark:text-white">
-            {{ siteName }}
-          </span>
-        </template>
-        <template v-else>
-          <span class="h-9 w-9 flex-shrink-0 animate-pulse rounded-xl bg-gray-200 dark:bg-dark-700" aria-hidden="true"></span>
-          <span class="h-5 w-28 animate-pulse rounded bg-gray-200 dark:bg-dark-700" aria-hidden="true"></span>
-        </template>
-      </div>
+  <header class="sticky top-0 z-30 pt-3 px-4 sm:px-6 lg:px-8">
+    <div class="mx-auto flex h-14 max-w-[1560px] items-center justify-between gap-4 rounded-full border-[1.6px] border-[var(--studio-ink)] bg-[var(--studio-surface)] px-5 shadow-[var(--studio-pill-shadow)]">
+      <RouterLink to="/" class="flex min-w-0 items-center gap-2.5">
+        <BrandWordmark :name="siteName" :logo="siteLogo" size="sm" subtitle="MODEL PLAZA" />
+      </RouterLink>
 
-      <!-- 右:登录 / 回到后台 -->
-      <RouterLink
-        v-if="isAuthenticated"
-        :to="backTarget"
-        class="inline-flex flex-shrink-0 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-primary-500 to-primary-600 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-primary-500/25 transition-all duration-200 hover:from-primary-600 hover:to-primary-700 hover:shadow-lg hover:shadow-primary-500/30 active:scale-[0.98] dark:shadow-primary-500/20"
-      >
-        {{ t('modelPlaza.nav.backToDashboard') }}
-      </RouterLink>
-      <RouterLink
-        v-else
-        :to="{ path: '/login', query: { redirect: '/model-plaza' } }"
-        class="inline-flex flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-primary-500 to-primary-600 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-primary-500/25 transition-all duration-200 hover:from-primary-600 hover:to-primary-700 hover:shadow-lg hover:shadow-primary-500/30 active:scale-[0.98] dark:shadow-primary-500/20"
-      >
-        {{ t('modelPlaza.nav.login') }}
-      </RouterLink>
+      <div class="flex items-center gap-2.5">
+        <RouterLink
+          v-if="isAuthenticated"
+          :to="backTarget"
+          class="studio-btn-primary !h-9 !px-4 !text-xs"
+        >
+          {{ t('modelPlaza.nav.backToDashboard') }} ↗
+        </RouterLink>
+        <RouterLink
+          v-else
+          :to="{ path: '/login', query: { redirect: '/model-plaza' } }"
+          class="studio-btn-primary !h-9 !px-4 !text-xs"
+        >
+          {{ t('modelPlaza.nav.login') }}
+        </RouterLink>
+      </div>
     </div>
   </header>
 </template>
@@ -45,13 +30,17 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
+import BrandWordmark from '@/components/common/BrandWordmark.vue'
 
 const { t } = useI18n()
 const appStore = useAppStore()
 const authStore = useAuthStore()
 
 const settings = computed(() => appStore.cachedPublicSettings)
-const siteName = computed(() => settings.value?.site_name || 'Kitty奇妙屋')
+const siteName = computed(() => {
+  const raw = settings.value?.site_name || 'Kitty奇妙屋'
+  return raw === 'Sub2API' ? 'Kitty奇妙屋' : raw
+})
 const siteLogo = computed(() => appStore.brandLogoUrl)
 const isAuthenticated = computed(() => authStore.isAuthenticated)
 const backTarget = computed(() => (authStore.isAdmin ? '/admin/dashboard' : '/dashboard'))

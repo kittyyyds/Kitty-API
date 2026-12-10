@@ -1,28 +1,38 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="kitty-console-theme">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Kitty奇妙屋 - AI API Gateway</title>
-    <meta name="description" content="一个 API Key 接入 GPT、Claude、Grok 等主流模型，兼容 OpenAI 接口，可直接用于 Codex、Claude Code 等开发工具。" />
+    <title>Kitty奇妙屋 — AI API Gateway</title>
+    <meta name="description" content="一个 API Key 接入 Claude、GPT、Gemini、DeepSeek 等全系主流模型，兼容 OpenAI / Anthropic / Gemini 原生协议。" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Kitty奇妙屋 - AI API Gateway" />
-    <meta property="og:description" content="一个 API Key 接入 GPT、Claude、Grok 等主流模型，兼容 OpenAI 接口，可直接用于 Codex、Claude Code 等开发工具。" />
+    <meta property="og:title" content="Kitty奇妙屋 — AI API Gateway" />
+    <meta property="og:description" content="一个 API Key 接入 Claude、GPT、Gemini、DeepSeek 等全系主流模型，兼容 OpenAI / Anthropic / Gemini 原生协议。" />
     <meta property="og:image" content="/logo.svg" />
-    <!-- Shown until the app mounts and replaces #app. Inline CSS only: the server CSP allows
-         inline styles but not inline scripts. -->
+    <link href="/fonts/editorial-fonts.css" rel="stylesheet" />
     <style>
-      .boot-splash { position: fixed; inset: 0; display: grid; place-items: center; background: #f8fafc; }
-      .boot-splash img { width: 56px; height: 56px; opacity: 0.9; animation: boot-splash-pulse 1.4s ease-in-out infinite; }
-      @keyframes boot-splash-pulse { 50% { opacity: 0.35; transform: scale(0.94); } }
-      @media (prefers-color-scheme: dark) { .boot-splash { background: #0f172a; } }
+      .boot-splash { position: fixed; inset: 0; display: grid; place-items: center; background: #f1f2ee; color: #20211d; }
+      .boot-splash__inner { display: flex; flex-direction: column; align-items: center; gap: 12px; font: 500 12px/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: 0.12em; text-transform: uppercase; color: #727469; }
+      .boot-splash img { width: 52px; height: 52px; animation: boot-splash-pulse 1.5s ease-in-out infinite; }
+      @keyframes boot-splash-pulse { 50% { opacity: 0.45; transform: scale(0.95); } }
+      @media (prefers-color-scheme: dark) {
+        .boot-splash { background: #171815; color: #ecebe3; }
+        .boot-splash__inner { color: #a3a79b; }
+      }
       @media (prefers-reduced-motion: reduce) { .boot-splash img { animation: none; } }
     </style>
   </head>
   <body>
-    <div id="app"><div class="boot-splash" role="status" aria-label="Loading"><img src="/logo.svg" alt="" /></div></div>
+    <div id="app">
+      <div class="boot-splash" role="status" aria-label="Loading">
+        <div class="boot-splash__inner">
+          <img src="/logo.svg" alt="" />
+          <span>KITTY奇妙屋 · STUDIO</span>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

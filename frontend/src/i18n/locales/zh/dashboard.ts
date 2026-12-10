@@ -1,5 +1,14 @@
 export default {
   "dashboard": {
+    "home": {
+      "overviewTab": "首页概览",
+      "analysisTab": "用量分析",
+      "updatedAt": "更新于 {time}",
+      "refreshStats": "刷新数据",
+      "statsError": "统计数据加载失败，请重试",
+      "chartsError": "用量分析加载失败，请重试。",
+      "recentError": "最近调用记录加载失败，请重试。"
+    },
     "title": "仪表盘",
     "welcomeMessage": "欢迎回来！这是您账户的概览。",
     "balance": "余额",
@@ -37,7 +46,7 @@ export default {
     "group": "分组",
     "noGroup": "无分组",
     "requests": "请求",
-    "tokens": "词元数",
+    "tokens": "Token",
     "actual": "实际",
     "standard": "标准",
     "input": "输入",
@@ -64,6 +73,15 @@ export default {
     "subscription": "订阅"
   },
   "keys": {
+    "ledger": {
+      "countUnit": "个密钥",
+      "endpointLabel": "接入地址(国际路线)",
+      "billingLabel": "计费说明",
+      "billingNote": "倍率与订阅规则以实际使用的分组为准。",
+      "viewUsage": "查看用量明细",
+      "scrollHint": "横向滑动可查看全部列与操作",
+      "legacyKey": "该历史密钥仅存加密摘要，无法查看原文，仍可正常使用。"
+    },
     "regenerate": "重新生成",
     "regenerateConfirm": "确定重新生成“{name}”吗？旧 Key 将立即失效，现有客户端需要换成新 Key。配置、已用额度和使用记录会保留。",
     "secretTitle": "请保存您的 API Key",
@@ -172,6 +190,7 @@ export default {
       "grok": "Grok",
       "video": "视频模型"
     },
+    "editorOtherHint": "包含 Gemini、Grok、Antigravity、OpenCode 和混合分组",
     "providerHints": {
       "anthropic": "选择 Anthropic / Claude 的可用分组",
       "openai": "选择 OpenAI / GPT 的可用分组",
@@ -440,6 +459,24 @@ export default {
     "concurrencyInvalid": "并发上限必须是非负整数。"
   },
   "usage": {
+    "editorial": {
+      "range": "统计区间",
+      "trend": "趋势",
+      "activity": "活动",
+      "activityTitle": "Token 活动",
+      "detail": "逐条明细",
+      "records": "调用记录",
+      "activeDays": "活跃天数",
+      "total": "区间 Token",
+      "requests": "请求",
+      "peak": "峰值日",
+      "daily": "每日",
+      "weekly": "每周",
+      "cumulative": "累计",
+      "outside": "区间外",
+      "less": "少",
+      "more": "多"
+    },
     "title": "使用记录",
     "description": "查看和分析您的 API 使用历史",
     "costDetails": "费用明细",
@@ -509,7 +546,7 @@ export default {
     "inboundEndpoint": "入站端点",
     "upstreamEndpoint": "上游端点",
     "type": "类型",
-    "tokens": "词元数",
+    "tokens": "Token",
     "cost": "费用",
     "firstToken": "首 Token",
     "duration": "耗时",
@@ -517,6 +554,7 @@ export default {
     "latencyFirstToken": "首字",
     "latencyDuration": "总耗时",
     "outputTps": "输出 TPS",
+    "latencyTpsShort": "TPS",
     "outputTpsHint": "输出 Token 数除以请求总耗时（含首字等待）。",
     "time": "时间",
     "ws": "WS",
@@ -532,6 +570,7 @@ export default {
     "in": "输入",
     "out": "输出",
     "cacheHit": "缓存命中",
+    "cacheShort": "缓存",
     "cacheCreate": "缓存创建",
     "cacheHitRate": "缓存命中率",
     "inputTokenPrice": "输入单价",
@@ -599,7 +638,8 @@ export default {
       "usage": "用量明细",
       "errors": "错误请求",
       "ranking": "用户排行",
-      "audit": "真实性审计"
+      "audit": "真实性审计",
+      "api": "用量 API"
     },
     "errors": {
       "pageTitle": "调用错误",
@@ -711,7 +751,7 @@ export default {
       },
       "labels": {
         "requests": "请求",
-        "tokens": "词元数",
+        "tokens": "Token",
         "shared": "共享",
         "pro": "Pro",
         "flash": "Flash"
@@ -1015,7 +1055,7 @@ export default {
     }
   },
   "affiliate": {
-    "title": "邀请返利",
+    "title": "邀请朋友",
     "description": "邀请新用户注册，并将返利额度转入账户余额",
     "yourCode": "我的邀请码",
     "inviteLink": "邀请链接",
@@ -1355,7 +1395,7 @@ export default {
     "totalCost": "总费用",
     "models": "模型数",
     "model": "模型",
-    "tokens": "词元数",
+    "tokens": "Token",
     "cost": "费用（$）",
     "noData": "本月暂无计费用量。",
     "exportTitle": "用量导出",

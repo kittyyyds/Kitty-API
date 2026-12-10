@@ -31,6 +31,34 @@ func NewChannelMonitorV3Handler(svc *service.ChannelMonitorV3Service, apiKeyServ
 	return &ChannelMonitorV3Handler{service: svc, access: apiKeyService, settings: settingService}
 }
 
+// KeyGroupHealth publishes passive 5-minute health metrics for the key's active group.
+func (h *ChannelMonitorV3Handler) KeyGroupHealth(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	key, ok := middleware.GetAPIKeyFromContext(c)
+	if !ok || key == nil || key.User == nil {
+		response.Unauthorized(c, "API key required")
+		return
+	}
+	if h == nil || h.service == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Group health unavailable")
+		return
+	}
+	var groups []*service.Group
+	if key.Group != nil && key.Group.IsActive() {
+		groups = append(groups, key.Group)
+	}
+	if len(groups) == 0 {
+		response.Error(c, http.StatusForbidden, "No permitted active groups")
+		return
+	}
+	health, err := h.service.KeyGroupHealth(c.Request.Context(), groups)
+	if err != nil {
+		response.Error(c, http.StatusServiceUnavailable, "Group metrics unavailable")
+		return
+	}
+	c.JSON(http.StatusOK, health)
+}
+
 // viewer derives what the caller may see from the server side only: admins see
 // every enabled component with diagnostics, users see public components and
 // those of groups they can use, priced at their own multiplier.

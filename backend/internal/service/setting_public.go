@@ -239,9 +239,15 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		SettingKeyModelPlazaEnabled,
 		SettingKeyModelPlazaRequireAuth,
 		SettingKeyPluginManagementEnabled,
+		SettingKeySupportTicketEnabled,
 		SettingKeyAffiliateEnabled,
 		SettingKeyRiskControlEnabled,
 		SettingKeyAllowUserViewErrorRequests,
+		SettingKeyAPIBaseURLDescription,
+		SettingKeyUsageShowLongContextBadge,
+		SettingKeyUsageShowCacheRate,
+		SettingKeyUsageShowCacheRateToUsers,
+		SettingKeyUsageShowUpstreamResponseModelToUsers,
 	}
 
 	settings, err := s.settingRepo.GetMultiple(ctx, keys)
@@ -371,12 +377,18 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		ModelPlazaEnabled:       settings[SettingKeyModelPlazaEnabled] == "true",
 		ModelPlazaRequireAuth:   settings[SettingKeyModelPlazaRequireAuth] == "true",
 		PluginManagementEnabled: settings[SettingKeyPluginManagementEnabled] == "true",
+		SupportTicketEnabled:    settings[SettingKeySupportTicketEnabled] == "true",
 
 		AffiliateEnabled: settings[SettingKeyAffiliateEnabled] == "true",
 
 		RiskControlEnabled: settings[SettingKeyRiskControlEnabled] == "true",
 
-		AllowUserViewErrorRequests: settings[SettingKeyAllowUserViewErrorRequests] == "true",
+		AllowUserViewErrorRequests:            settings[SettingKeyAllowUserViewErrorRequests] == "true",
+		APIBaseURLDescription:                 strings.TrimSpace(settings[SettingKeyAPIBaseURLDescription]),
+		UsageShowLongContextBadge:             !isFalseSettingValue(settings[SettingKeyUsageShowLongContextBadge]),
+		UsageShowCacheRate:                    !isFalseSettingValue(settings[SettingKeyUsageShowCacheRate]),
+		UsageShowCacheRateToUsers:             !isFalseSettingValue(settings[SettingKeyUsageShowCacheRate]) && settings[SettingKeyUsageShowCacheRateToUsers] == "true",
+		UsageShowUpstreamResponseModelToUsers: settings[SettingKeyUsageShowUpstreamResponseModelToUsers] == "true",
 	}, nil
 }
 
@@ -548,6 +560,24 @@ func (s *SettingService) IsUserErrorViewAllowed(ctx context.Context) bool {
 	return vals[SettingKeyAllowUserViewErrorRequests] == "true"
 }
 
+// UserUsageDisplayVisibility reads the user-facing usage visibility switches
+// directly from the settings store. Fail-closed on error.
+func (s *SettingService) UserUsageDisplayVisibility(ctx context.Context) (showCacheRateToUsers, showUpstreamResponseModelToUsers bool) {
+	vals, err := s.settingRepo.GetMultiple(ctx, []string{
+		SettingKeyUsageShowCacheRate,
+		SettingKeyUsageShowCacheRateToUsers,
+		SettingKeyUsageShowUpstreamResponseModelToUsers,
+	})
+	if err != nil {
+		slog.Warn("failed to get usage display visibility settings, defaulting to false", "error", err)
+		return false, false
+	}
+	showCacheRate := vals[SettingKeyUsageShowCacheRate] != "false"
+	showCacheRateToUsers = showCacheRate && vals[SettingKeyUsageShowCacheRateToUsers] == "true"
+	showUpstreamResponseModelToUsers = vals[SettingKeyUsageShowUpstreamResponseModelToUsers] == "true"
+	return showCacheRateToUsers, showUpstreamResponseModelToUsers
+}
+
 // PublicSettingsInjectionPayload is the JSON shape embedded into HTML as
 // `window.__APP_CONFIG__` so the frontend can hydrate feature flags & site
 // config before the first XHR finishes.
@@ -642,9 +672,15 @@ type PublicSettingsInjectionPayload struct {
 	ModelPlazaEnabled             bool `json:"model_plaza_enabled"`
 	ModelPlazaRequireAuth         bool `json:"model_plaza_require_auth"`
 	PluginManagementEnabled       bool `json:"plugin_management_enabled"`
+	SupportTicketEnabled          bool `json:"support_ticket_enabled"`
 	AffiliateEnabled              bool `json:"affiliate_enabled"`
-	RiskControlEnabled            bool `json:"risk_control_enabled"`
-	AllowUserViewErrorRequests    bool `json:"allow_user_view_error_requests"`
+	RiskControlEnabled                    bool   `json:"risk_control_enabled"`
+	AllowUserViewErrorRequests            bool   `json:"allow_user_view_error_requests"`
+	APIBaseURLDescription                 string `json:"api_base_url_description"`
+	UsageShowLongContextBadge             bool   `json:"usage_show_long_context_badge"`
+	UsageShowCacheRate                    bool   `json:"usage_show_cache_rate"`
+	UsageShowCacheRateToUsers             bool   `json:"usage_show_cache_rate_to_users"`
+	UsageShowUpstreamResponseModelToUsers bool   `json:"usage_show_upstream_response_model_to_users"`
 }
 
 // GetPublicSettingsForInjection returns public settings in a format suitable for HTML injection.
@@ -726,9 +762,15 @@ func (s *SettingService) GetPublicSettingsForInjection(ctx context.Context) (any
 		ModelPlazaEnabled:                    settings.ModelPlazaEnabled,
 		ModelPlazaRequireAuth:                settings.ModelPlazaRequireAuth,
 		PluginManagementEnabled:              settings.PluginManagementEnabled,
+		SupportTicketEnabled:                 settings.SupportTicketEnabled,
 		AffiliateEnabled:                     settings.AffiliateEnabled,
-		RiskControlEnabled:                   settings.RiskControlEnabled,
-		AllowUserViewErrorRequests:           settings.AllowUserViewErrorRequests,
+		RiskControlEnabled:                    settings.RiskControlEnabled,
+		AllowUserViewErrorRequests:            settings.AllowUserViewErrorRequests,
+		APIBaseURLDescription:                 settings.APIBaseURLDescription,
+		UsageShowLongContextBadge:             settings.UsageShowLongContextBadge,
+		UsageShowCacheRate:                    settings.UsageShowCacheRate,
+		UsageShowCacheRateToUsers:             settings.UsageShowCacheRateToUsers,
+		UsageShowUpstreamResponseModelToUsers: settings.UsageShowUpstreamResponseModelToUsers,
 	}, nil
 }
 

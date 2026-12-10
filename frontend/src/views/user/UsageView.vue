@@ -1,73 +1,61 @@
 <template>
   <AppLayout>
-    <div class="space-y-6">
-      <UsageStatsCards v-if="activeTab !== 'traffic'" :stats="usageStats" :show-account-cost="false" :strike-standard-cost="true" />
-
-      <div v-if="activeTab !== 'traffic'" class="space-y-4">
-        <div class="card p-4">
-          <div class="flex flex-wrap items-center gap-4">
-            <div class="flex items-center gap-2">
-              <span class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.dashboard.timeRange') }}:</span>
-              <DateRangePicker
-                v-model:start-date="startDate"
-                v-model:end-date="endDate"
-                @change="onDateRangeChange"
-              />
-            </div>
-            <div class="ml-auto flex items-center gap-2">
-              <span class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.dashboard.granularity') }}:</span>
-              <div class="w-28">
-                <Select v-model="granularity" :options="granularityOptions" @change="loadChartData" />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+    <div class="studio-usage-page space-y-5">
+      <section v-if="showUsageControls" class="usage-range-strip">
+        <div class="usage-range-title"><small>{{ t('usage.editorial.range') }}</small><strong>{{ startDate.replace(/-/g, '.') }} — {{ endDate.replace(/-/g, '.') }}</strong></div>
+        <div class="usage-period-controls"><span>{{ t('admin.dashboard.timeRange') }}</span><DateRangePicker v-model:start-date="startDate" v-model:end-date="endDate" @change="onDateRangeChange" />
+          <span>{{ t('admin.dashboard.granularity') }}</span><Select compact v-model="granularity" :aria-label="t('admin.dashboard.granularity')" :options="granularityOptions" @change="loadChartData" /></div>
+      </section>
+      <UsageStatsCards v-if="showUsageControls" :stats="usageStats" :show-account-cost="false" :strike-standard-cost="true" />
+      <template v-if="activeTab === 'usage'">
+        <section class="usage-trend-panel">
+          <header><h2>{{ t(chartView === 'trend' ? 'admin.dashboard.tokenUsageTrend' : 'usage.editorial.activityTitle') }}</h2>
+            <div class="usage-segment"><button v-for="mode in chartViews" :key="mode" type="button" :aria-pressed="chartView === mode" @click="chartView = mode">{{ t(`usage.editorial.${mode}`) }}</button></div>
+          </header>
+          <TokenUsageTrend v-if="chartView === 'trend'" :trend-data="trendData" :loading="chartsLoading" />
+          <UsageActivityHeatmap v-else :trend="trendData" :start="startDate" :end="endDate" :loading="chartsLoading" />
+        </section>
+        <section class="usage-distributions">
           <ModelDistributionChart
-            v-model:metric="modelDistributionMetric"
-            :model-stats="requestedModelStats"
-            :loading="modelStatsLoading"
-            :show-source-toggle="false"
-            :show-metric-toggle="true"
-            :enable-breakdown="false"
-            :show-account-cost="false"
-            :start-date="startDate"
-            :end-date="endDate"
-          />
+              v-model:metric="modelDistributionMetric"
+              :model-stats="requestedModelStats"
+              :loading="modelStatsLoading"
+              :show-source-toggle="false"
+              :show-metric-toggle="true"
+              :enable-breakdown="false"
+              :show-account-cost="false"
+              :start-date="startDate"
+              :end-date="endDate"
+            />
           <GroupDistributionChart
-            v-model:metric="groupDistributionMetric"
-            :group-stats="groupStats"
-            :loading="chartsLoading"
-            :show-metric-toggle="true"
-            :enable-breakdown="false"
-            :show-account-cost="false"
-            :start-date="startDate"
-            :end-date="endDate"
-          />
-        </div>
-
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              v-model:metric="groupDistributionMetric"
+              :group-stats="groupStats"
+              :loading="chartsLoading"
+              :show-metric-toggle="true"
+              :enable-breakdown="false"
+              :show-account-cost="false"
+              :start-date="startDate"
+              :end-date="endDate"
+            />
           <EndpointDistributionChart
-            v-model:source="endpointDistributionSource"
-            v-model:metric="endpointDistributionMetric"
-            :endpoint-stats="inboundEndpointStats"
-            :upstream-endpoint-stats="upstreamEndpointStats"
-            :endpoint-path-stats="endpointPathStats"
-            :loading="endpointStatsLoading"
-            :show-source-toggle="false"
-            :show-metric-toggle="true"
-            :enable-breakdown="false"
-            :show-account-cost="false"
-            :title="t('usage.endpointDistribution')"
-            :start-date="startDate"
-            :end-date="endDate"
-          />
-          <TokenUsageTrend :trend-data="trendData" :loading="chartsLoading" />
-        </div>
-      </div>
-
-      <div v-if="activeTab !== 'traffic'" class="card p-6">
+              v-model:source="endpointDistributionSource"
+              v-model:metric="endpointDistributionMetric"
+              :endpoint-stats="inboundEndpointStats"
+              :upstream-endpoint-stats="upstreamEndpointStats"
+              :endpoint-path-stats="endpointPathStats"
+              :loading="endpointStatsLoading"
+              :show-source-toggle="false"
+              :show-metric-toggle="true"
+              :enable-breakdown="false"
+              :show-account-cost="false"
+              :title="t('usage.endpointDistribution')"
+              :start-date="startDate"
+              :end-date="endDate"
+            />
+        </section>
+      </template>
+      <header class="usage-record-heading"><small>{{ t('usage.editorial.detail') }}</small><h2>{{ t('usage.editorial.records') }}</h2></header>
+      <div v-if="showUsageControls" class="usage-record-filters">
         <div class="flex flex-wrap items-end justify-between gap-4">
           <div v-if="activeTab === 'errors'" class="flex flex-1 flex-wrap items-end gap-4">
             <div class="w-full sm:w-auto sm:min-w-[220px]">
@@ -146,7 +134,7 @@
               </button>
               <div
                 v-if="showColumnDropdown"
-                class="absolute right-0 top-full z-50 mt-1 max-h-80 w-48 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-dark-600 dark:bg-dark-800"
+                class="studio-choice-panel absolute right-0 top-full z-50 mt-1 max-h-80 w-48 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-dark-600 dark:bg-dark-800"
               >
                 <button
                   v-for="col in currentToggleableColumns"
@@ -176,6 +164,7 @@
           {{ t('usage.tabs.errors') }}
         </button>
         <button class="tab" :class="{ 'tab-active': activeTab === 'traffic' }" @click="activeTab = 'traffic'">{{ t('traffic.title') }}</button>
+        <button class="tab" :class="{ 'tab-active': activeTab === 'api' }" @click="activeTab = 'api'">{{ t('usage.tabs.api') }}</button>
       </div>
 
       <template v-if="activeTab === 'usage'">
@@ -217,7 +206,9 @@
         @update:pageSize="onErrorPageSize"
         @ipGeoBatchFailed="handleIpGeoBatchFailed"
       />
+
       <TrafficPanel v-if="activeTab === 'traffic'" :api-key-options="apiKeyOptions" class="card" />
+      <UsageApiGuide v-if="activeTab === 'api'" />
     </div>
   </AppLayout>
 
@@ -231,9 +222,12 @@ import { useAppStore } from '@/stores/app'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 import { keysAPI, usageAPI, userGroupsAPI } from '@/api'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import UsageApiGuide from '@/components/usage/UsageApiGuide.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import Select, { type SelectOption } from '@/components/common/Select.vue'
 import DateRangePicker from '@/components/common/DateRangePicker.vue'
+import './usage-ledger.css'
+import UsageActivityHeatmap from '@/components/usage/UsageActivityHeatmap.vue'
 import UsageStatsCards from '@/components/admin/usage/UsageStatsCards.vue'
 import UsageTable from '@/components/admin/usage/UsageTable.vue'
 import TrafficPanel from '@/components/usage/TrafficPanel.vue'
@@ -361,11 +355,14 @@ const startDate = ref(defaultRange.start)
 const endDate = ref(defaultRange.end)
 const granularity = ref<'day' | 'hour'>(getGranularityForRange(startDate.value, endDate.value))
 
+const chartViews = ['trend', 'activity'] as const
+const chartView = ref<typeof chartViews[number]>('trend')
 const modelDistributionMetric = ref<DistributionMetric>('tokens')
 const groupDistributionMetric = ref<DistributionMetric>('tokens')
 const endpointDistributionMetric = ref<DistributionMetric>('tokens')
 const endpointDistributionSource = ref<EndpointSource>('inbound')
-const activeTab = ref<'usage' | 'errors' | 'traffic'>('usage')
+const activeTab = ref<'usage' | 'errors' | 'traffic' | 'api'>('usage')
+const showUsageControls = computed(() => activeTab.value !== 'traffic' && activeTab.value !== 'api')
 const errorViewEnabled = computed(() => appStore.cachedPublicSettings?.allow_user_view_error_requests ?? false)
 const includeCacheRate = computed(() => showUsageCacheRate(appStore.cachedPublicSettings, 'user'))
 const includeUpstreamResponseModel = computed(() => showUpstreamResponseModelToUsers(appStore.cachedPublicSettings))

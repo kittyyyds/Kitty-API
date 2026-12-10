@@ -112,6 +112,53 @@ func (r *accountIntelligenceRegressionRepo) IntelligenceScheduleSave(_ context.C
 func (r *accountIntelligenceRegressionRepo) IntelligenceSchedules(context.Context) ([]AccountIntelligenceSchedule, error) {
 	return nil, nil
 }
+func (r *accountIntelligenceRegressionRepo) IntelligenceSchedulesByAccountIDs(_ context.Context, ids []int64) ([]AccountIntelligenceSchedule, error) {
+	if r.plan == nil {
+		return nil, nil
+	}
+	for _, id := range ids {
+		if id == r.plan.AccountID {
+			copy := *r.plan
+			return []AccountIntelligenceSchedule{copy}, nil
+		}
+	}
+	return nil, nil
+}
+func (r *accountIntelligenceRegressionRepo) IntelligenceSchedulePatchState(_ context.Context, accountID int64, revision int64, patch map[string]any) (bool, error) {
+	if r.plan == nil || r.plan.AccountID != accountID || r.plan.Revision != revision {
+		return false, nil
+	}
+	if v, ok := patch["consecutive_incorrect"].(int); ok {
+		r.plan.ConsecutiveIncorrect = v
+	}
+	if v, ok := patch["consecutive_correct"].(int); ok {
+		r.plan.ConsecutiveCorrect = v
+	}
+	if v, ok := patch["auto_paused_by_intelligence"].(bool); ok {
+		r.plan.AutoPausedByIntelligence = v
+	}
+	if v, ok := patch["auto_paused_at"]; ok {
+		if t, ok2 := v.(*time.Time); ok2 {
+			r.plan.AutoPausedAt = t
+		} else if v == nil {
+			r.plan.AutoPausedAt = nil
+		}
+	}
+	if v, ok := patch["auto_resumed_at"]; ok {
+		if t, ok2 := v.(*time.Time); ok2 {
+			r.plan.AutoResumedAt = t
+		} else if v == nil {
+			r.plan.AutoResumedAt = nil
+		}
+	}
+	if v, ok := patch["last_attempt_at"].(time.Time); ok {
+		r.plan.LastAttemptAt = &v
+	}
+	if v, ok := patch["last_error"].(string); ok {
+		r.plan.LastError = v
+	}
+	return true, nil
+}
 func (r *accountIntelligenceRegressionRepo) IntelligenceScheduleClaim(context.Context, *AccountIntelligenceSchedule, time.Time, time.Time) (bool, error) {
 	return false, nil
 }

@@ -509,13 +509,13 @@ export function deriveWeChatConnectStoredMode(
 export interface SystemSettings {
   // Registration settings
   registration_enabled: boolean;
-  login_rate_limit_enabled: boolean;
-  registration_ip_limit_enabled: boolean;
+  login_rate_limit_enabled?: boolean;
+  registration_ip_limit_enabled?: boolean;
   email_verify_enabled: boolean;
   registration_email_suffix_whitelist: string[];
-  registration_email_alias_block_enabled: boolean;
+  registration_email_alias_block_enabled?: boolean;
   registration_email_domain_quota_enabled: boolean;
-  promo_code_enabled: boolean;
+  promo_code_enabled?: boolean;
   password_reset_enabled: boolean;
   frontend_url: string;
   invitation_code_enabled: boolean;
@@ -526,7 +526,7 @@ export interface SystemSettings {
   passkey_rp_id: string;
   passkey_rp_origins: string[];
   session_binding_enabled: boolean; // 会话 IP/UA 绑定
-  mainland_web_block_enabled: boolean; // 中国大陆网页访问限制，仅 /、/login、/home
+  mainland_web_block_enabled?: boolean; // 中国大陆网页访问限制，仅 /、/login、/home
   step_up_enabled: boolean; // 敏感操作 step-up 2FA
   audit_log_retention_days: number; // 审计日志保留天数
   login_agreement_enabled: boolean;
@@ -604,7 +604,9 @@ export interface SystemSettings {
   backend_mode_enabled: boolean;
   custom_menu_items: CustomMenuItem[];
   custom_endpoints: CustomEndpoint[];
-  // SMTP settings
+  // SMTP / Resend email delivery settings
+  email_provider: "smtp" | "resend";
+  resend_api_key_configured: boolean;
   smtp_host: string;
   smtp_port: number;
   smtp_username: string;
@@ -716,7 +718,7 @@ export interface SystemSettings {
   grok_default_text_model: string;
   grok_cross_client_model_map_enabled: boolean;
   grok_default_base_url_mode: string;
-  grok_video_source_url_enabled: boolean;
+  grok_video_source_url_enabled?: boolean;
 
   // Per-platform account auto-pause thresholds (100 = disabled)
   account_scheduling_thresholds: AccountSchedulingThresholdsMap;
@@ -737,11 +739,11 @@ export interface SystemSettings {
 
   // 分组隔离
   allow_ungrouped_key_scheduling: boolean;
-  account_group_priority_enabled: boolean;
+  account_group_priority_enabled?: boolean;
 
   // Gateway forwarding behavior
-  upstream_error_retry: UpstreamErrorRetrySettings;
-  upstream_error_message: string;
+  upstream_error_retry?: UpstreamErrorRetrySettings;
+  upstream_error_message?: string;
   openai_ttft_mode: string;
   enable_fingerprint_unification: boolean;
   enable_metadata_passthrough: boolean;
@@ -791,6 +793,7 @@ export interface SystemSettings {
   payment_recharge_bonus_tiers?: RechargeBonusTier[];
   payment_recharge_bonus_mode?: string;
   payment_recharge_bonus_notice?: string;
+  payment_recharge_quick_amounts?: number[];
   payment_load_balance_strategy: string;
   payment_product_name_prefix: string;
   payment_product_name_suffix: string;
@@ -845,7 +848,7 @@ export interface SystemSettings {
   account_quota_notify_emails: NotifyEmailEntry[];
 
   // Channel Monitor feature switch
-  channel_quality_public_enabled: boolean;
+  channel_quality_public_enabled?: boolean;
   channel_monitor_enabled: boolean;
   channel_monitor_mode?: 'v1' | 'v2' | 'v3';
   channel_monitor_default_interval_seconds: number;
@@ -985,6 +988,8 @@ export interface UpdateSettingsRequest {
   backend_mode_enabled?: boolean;
   custom_menu_items?: CustomMenuItem[];
   custom_endpoints?: CustomEndpoint[];
+  email_provider?: "smtp" | "resend";
+  resend_api_key?: string;
   smtp_host?: string;
   smtp_port?: number;
   smtp_username?: string;
@@ -1143,6 +1148,7 @@ export interface UpdateSettingsRequest {
   payment_recharge_bonus_tiers?: RechargeBonusTier[];
   payment_recharge_bonus_mode?: string;
   payment_recharge_bonus_notice?: string;
+  payment_recharge_quick_amounts?: number[];
   payment_load_balance_strategy?: string;
   payment_product_name_prefix?: string;
   payment_product_name_suffix?: string;
@@ -1287,6 +1293,8 @@ export async function testSmtpConnection(
  */
 export interface SendTestEmailRequest {
   email: string;
+  email_provider?: "smtp" | "resend";
+  resend_api_key?: string;
   smtp_host: string;
   smtp_port: number;
   smtp_username: string;

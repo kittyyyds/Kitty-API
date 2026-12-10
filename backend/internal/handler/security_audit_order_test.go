@@ -31,6 +31,8 @@ func TestContentModerationGatePrecedesAccountBillingAndUpstreamSideEffects(t *te
 		{file: "grok_media.go", function: "handleGrokMedia", auditToken: "checkContentModeration"},
 		{file: "openai_embeddings.go", function: "Embeddings", auditToken: "checkContentModeration"},
 		{file: "openai_alpha_search.go", function: "AlphaSearch", auditToken: "checkContentModeration"},
+		{file: "gemini_v1beta_handler.go", function: "GeminiV1BetaModels", auditToken: "checkContentModeration"},
+		{file: "gemini_cached_contents_handler.go", function: "GeminiCachedContentsCreate", auditToken: "checkContentModeration"},
 		{file: "image_task_handler.go", function: "Submit", auditToken: "checkContentModerationBeforeSubmit"},
 	}
 	sideEffectTokens := []string{

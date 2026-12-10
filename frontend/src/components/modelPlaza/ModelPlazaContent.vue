@@ -24,6 +24,7 @@ const { copyToClipboard } = useClipboard()
 const selectedProduct = ref('')
 const selectedGroupId = ref<number | null>(null)
 const priceMode = ref<'group' | 'official'>('group')
+const modelQuery = ref('')
 const groups = computed(() => visibleCatalogGroups(props.response?.groups ?? []))
 const productOrder = ['anthropic', 'openai', 'grok', 'gemini', 'antigravity', 'deepseek', 'image', 'video']
 const products = computed(() => [...new Set(groups.value.flatMap(group => group.platform === 'video' ? ['video'] : group.models.map(productFor)))].sort((a, b) => {
@@ -35,7 +36,11 @@ const productGroups = computed(() => groups.value.filter(group =>
   || group.models.some(model => productFor(model) === selectedProduct.value)))
 const selectedGroup = computed(() => productGroups.value.find(group => group.id === selectedGroupId.value))
 const rows = computed(() => selectedGroup.value ? priceTableRows(selectedGroup.value, selectedProduct.value) : [])
-const rowGroups = computed(() => groupPriceTableRows(rows.value))
+const matchingRows = computed(() => {
+  const query = modelQuery.value.trim().toLowerCase()
+  return query ? rows.value.filter(row => row.modelId.toLowerCase().includes(query)) : rows.value
+})
+const rowGroups = computed(() => groupPriceTableRows(matchingRows.value))
 const hasContextTiers = computed(() => rows.value.some(row => row.kind === 'token' && (row.tier || row.period)))
 const isVideoGroup = computed(() => selectedGroup.value?.platform === 'video')
 const tokenTable = computed(() => rows.value.some(row => row.kind === 'token'))
@@ -83,11 +88,6 @@ function copyModelId(modelId: string) { void copyToClipboard(modelId, t('modelPl
 
 <template>
   <main class="model-catalog" :class="{ 'is-dark': isDarkMode }">
-    <nav v-if="products.length" class="product-tabs" :aria-label="t('modelPlaza.reference.products')">
-      <button v-for="product in products" :key="product" type="button" :aria-pressed="selectedProduct === product" :class="{ active: selectedProduct === product }" @click="selectedProduct = product">
-        <ModelIcon :model="productIcon(product)" size="22px" /><span>{{ productLabel(product) }}</span>
-      </button>
-    </nav>
     <div class="pricing-rule-bar"><Icon name="calculator" size="sm" /><strong>{{ t('nav.billingRules') }}</strong><span>{{ t('modelPlaza.reference.rule') }}</span></div>
     <section class="pricing-list-panel" :aria-label="t('modelPlaza.reference.title')">
       <header class="pricing-list-heading">
@@ -99,16 +99,28 @@ function copyModelId(modelId: string) { void copyToClipboard(modelId, t('modelPl
         </div>
       </header>
       <div class="pricing-list-body">
-        <div v-if="productGroups.length" class="pricing-group-scroll" :aria-label="t('modelPlaza.catalog.groupSelector')">
-          <button v-for="group in productGroups" :key="group.id" type="button" class="pricing-group-card" :class="{ active: selectedGroupId === group.id }" :aria-pressed="selectedGroupId === group.id" @click="selectedGroupId = group.id">
-            <span class="pricing-group-title"><strong :title="group.name">{{ group.name }}</strong><Icon v-if="selectedGroupId === group.id" name="checkCircle" size="sm" /></span>
-            <span class="pricing-group-meta"><small :title="group.platform !== 'video' && group.user_rate_multiplier != null ? t('modelPlaza.catalog.personalRate') : undefined">{{ groupRate(group) }}</small><span>{{ t(group.platform === 'video' ? 'modelPlaza.video.groupSellingPrice' : group.user_rate_multiplier != null ? 'modelPlaza.catalog.personalRate' : 'modelPlaza.catalog.effectiveMultiplier') }}</span></span>
-          </button>
+        <div v-if="products.length" class="catalog-toolbar">
+          <nav v-if="products.length" class="product-tabs" :aria-label="t('modelPlaza.reference.products')">
+            <button v-for="product in products" :key="product" type="button" :aria-pressed="selectedProduct === product" :class="{ active: selectedProduct === product }" @click="selectedProduct = product">
+              <ModelIcon :model="productIcon(product)" size="22px" /><span>{{ productLabel(product) }}</span>
+            </button>
+          </nav>
+          <div v-if="productGroups.length" class="pricing-group-scroll" :aria-label="t('modelPlaza.catalog.groupSelector')">
+            <button v-for="group in productGroups" :key="group.id" type="button" class="pricing-group-card" :class="{ active: selectedGroupId === group.id }" :aria-pressed="selectedGroupId === group.id" @click="selectedGroupId = group.id">
+              <span class="pricing-group-title"><strong :title="group.name">{{ group.name }}</strong><Icon v-if="selectedGroupId === group.id" name="checkCircle" size="sm" /></span>
+              <span class="pricing-group-meta"><small :title="group.platform !== 'video' && group.user_rate_multiplier != null ? t('modelPlaza.catalog.personalRate') : undefined">{{ groupRate(group) }}</small><span>{{ t(group.platform === 'video' ? 'modelPlaza.video.groupSellingPrice' : group.user_rate_multiplier != null ? 'modelPlaza.catalog.personalRate' : 'modelPlaza.catalog.effectiveMultiplier') }}</span></span>
+            </button>
+          </div>
+          <label class="catalog-search">
+            <Icon name="search" size="sm" aria-hidden="true" />
+            <input v-model="modelQuery" type="search" class="input" aria-label="搜索模型 ID" placeholder="搜索模型 ID" />
+          </label>
         </div>
         <div v-if="selectedGroup" class="group-description"><strong>{{ t('modelPlaza.reference.groupIntro') }}</strong><span>{{ selectedGroup.description || t('modelPlaza.detail.defaultDescription') }}</span></div>
         <div v-if="loading" class="state-panel" role="status"><div class="state-spinner"></div>{{ t('modelPlaza.loading') }}</div>
         <div v-else-if="error" class="state-panel"><p>{{ t('modelPlaza.loadFailed') }}</p><button type="button" class="retry-button" @click="emit('retry')">{{ t('common.refresh') }}</button></div>
         <div v-else-if="rows.length === 0" class="state-panel" role="status">{{ t(isVideoGroup ? 'modelPlaza.video.noConfiguredPrices' : 'modelPlaza.empty') }}</div>
+        <div v-else-if="!matchingRows.length" class="state-panel" role="status">当前分组没有匹配的模型</div>
         <template v-else>
           <p v-if="hasContextTiers" class="context-pricing-notice"><span>{{ t('modelPlaza.reference.contextNotice') }}</span></p>
           <div class="pricing-table-scroll" tabindex="0" :aria-label="t('modelPlaza.reference.title')">
@@ -165,44 +177,49 @@ function copyModelId(modelId: string) { void copyToClipboard(modelId, t('modelPl
 </template>
 
 <style scoped>
-.model-catalog { --catalog-surface: var(--kc-panel,#fff); --catalog-muted-surface: var(--kc-panel-muted,#f8faf9); --catalog-border: var(--kc-line,#e5e7eb); --catalog-text: var(--kc-ink,#182b29); --catalog-muted: var(--kc-muted,#7b8382); --catalog-accent: var(--kc-accent-strong,#0d766e); --catalog-tint: var(--kc-accent-soft,#edf7f4); width: 100%; max-width: none; margin: 0; color: var(--catalog-text); }
-.model-catalog.is-dark { --catalog-surface: var(--kc-panel,#192523); --catalog-muted-surface: var(--kc-panel-muted,#14211f); --catalog-border: var(--kc-line,#30413d); --catalog-text: var(--kc-ink,#e6eeec); --catalog-muted: var(--kc-muted,#9eaead); --catalog-accent: var(--kc-accent-strong,#6dcdbc); --catalog-tint: var(--kc-accent-soft,#163a33); }
-.product-tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; border: 1px solid var(--catalog-border); border-radius: 8px; background: var(--catalog-surface); box-shadow: 0 1px 3px rgb(0 0 0 / 4%); }
-.product-tabs button { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 10px 16px; border: 1px solid transparent; border-radius: 5px; font-size: 18px; color: var(--catalog-muted); }
+.model-catalog { --catalog-surface:var(--studio-surface); --catalog-muted-surface:var(--studio-soft); --catalog-border:var(--studio-line); --catalog-text:var(--studio-ink); --catalog-muted:var(--studio-ink-muted); --catalog-accent:var(--studio-ink); --catalog-tint:var(--studio-soft-hover); width:100%; max-width:none; margin:0; color:var(--catalog-text); font-family:var(--studio-font-sans); }
+.catalog-toolbar { display: grid; gap: 10px; padding: 10px; margin-bottom: 12px; border: 1px solid var(--catalog-border); border-radius: 13px; background: var(--catalog-muted-surface); }
+.catalog-toolbar .product-tabs { padding: 0; border: 0; background: transparent; box-shadow: none; }
+.catalog-toolbar .product-tabs button { min-height: 36px; padding: 6px 10px; font-size: 13px; }
+.catalog-search { position: relative; display: block; width: min(100%, 310px); }
+.catalog-search svg { position: absolute; z-index: 1; top: 11px; inset-inline-start: 11px; pointer-events: none; }
+.catalog-search input { width: 100%; min-height: 38px; padding-inline-start: 34px; }
+.product-tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; border: 1px solid var(--catalog-border); border-radius: 16px; background: var(--catalog-surface); box-shadow: 0 1px 3px rgb(0 0 0 / 4%); }
+.product-tabs button { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 10px 16px; border: 1px solid transparent; border-radius: 999px; font-size: 18px; color: var(--catalog-muted); }
 .is-dark .product-tabs :deep(path[fill="#000000"]) { fill: var(--catalog-text); }
-.product-tabs button.active { color: var(--catalog-accent); border-color: var(--catalog-accent); background: var(--catalog-muted-surface); box-shadow: 0 0 0 3px var(--catalog-tint); }
-.pricing-rule-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 16px; padding: 13px 20px; border: 1px solid var(--catalog-border); border-radius: 8px; background: var(--catalog-surface); font-size: 12px; color: var(--catalog-muted); }
+.product-tabs button.active { color: var(--catalog-accent); border-color: var(--catalog-accent); background:var(--catalog-muted-surface); box-shadow:none; }
+.pricing-rule-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 16px; padding: 13px 20px; border: 1px solid var(--catalog-border); border-radius: 16px; background: var(--catalog-surface); font-size: 12px; color: var(--catalog-muted); }
 .pricing-rule-bar strong { color: var(--catalog-text); white-space: nowrap; }
 .pricing-rule-bar > svg { color: var(--catalog-accent); }
-.pricing-list-panel { margin-top: 16px; border: 1px solid var(--catalog-border); border-radius: 8px; overflow: hidden; background: var(--catalog-surface); box-shadow: 0 1px 3px rgb(0 0 0 / 3%); }
+.pricing-list-panel { margin-top: 16px; border: 1px solid var(--catalog-border); border-radius: 16px; overflow: hidden; background: var(--catalog-surface); box-shadow: 0 1px 3px rgb(0 0 0 / 3%); }
 .pricing-list-heading { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; min-height: 66px; padding: 16px 20px; border-bottom: 1px solid var(--catalog-border); }
-.pricing-list-heading h2 { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; margin-right: auto; }
+.pricing-list-heading h2 { display: flex; align-items: center; gap: 10px; font:400 23px/1.5 var(--studio-font-editorial); margin-right: auto; }
 .pricing-list-heading p { font-size: 12px; color: var(--catalog-muted); }
 .price-mode-switch { display: flex; flex: 0 0 auto; border-radius: 99px; padding: 4px; background: var(--catalog-muted-surface); }
 .price-mode-switch button { padding: 5px 13px; border-radius: 99px; font-size: 12px; font-weight: 600; }
-.price-mode-switch button[aria-pressed='true'] { background: var(--catalog-accent); color: var(--catalog-surface); box-shadow: 0 1px 3px rgb(0 0 0 / 10%); }
+.price-mode-switch button[aria-pressed='true'] { background:var(--studio-ink); color:var(--studio-on-ink); box-shadow:none; }
 .pricing-list-body { padding: 20px; }
 .pricing-group-scroll { display: flex; gap: 12px; overflow-x: auto; padding: 0 1px 10px; scrollbar-width: thin; scrollbar-color: #b7c0bd var(--catalog-muted-surface); }
-.pricing-group-card { flex: 0 0 auto; width: 270px; padding: 17px 16px; text-align: left; border: 1px solid var(--catalog-border); border-radius: 6px; background: var(--catalog-surface); }
+.pricing-group-card { flex: 0 0 auto; width: 270px; padding: 17px 16px; text-align: left; border: 1px solid var(--catalog-border); border-radius: 13px; background: var(--catalog-surface); }
 .pricing-group-card.active { border-color: var(--catalog-accent); background: var(--catalog-muted-surface); box-shadow: 0 0 0 2px var(--catalog-tint); }
 .pricing-group-title { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
 .pricing-group-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 1.5; }
 .pricing-group-title > svg { flex-shrink: 0; color: var(--catalog-accent); }
 .pricing-group-meta { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: 12px; color: var(--catalog-muted); }
 .pricing-group-meta small { font-size: 12px; font-variant-numeric: tabular-nums; }
-.group-description { display: flex; gap: 14px; margin: 12px 0 16px; padding: 12px 16px; border: 1px solid var(--catalog-border); border-radius: 6px; background: color-mix(in srgb, var(--catalog-tint) 38%,var(--catalog-surface)); font-size: 13px; line-height: 1.5; }
+.group-description { display: flex; gap: 14px; margin: 12px 0 16px; padding: 12px 16px; border: 1px solid var(--catalog-border); border-radius: 13px; background: color-mix(in srgb, var(--catalog-tint) 38%,var(--catalog-surface)); font-size: 13px; line-height: 1.5; }
 .group-description strong { flex-shrink: 0; color: var(--catalog-accent); }
 .group-description span { color: var(--catalog-muted); }
-.pricing-table-scroll { overflow-x: auto; border: 1px solid var(--catalog-border); border-radius: 7px; }
+.pricing-table-scroll { overflow-x: auto; border: 1px solid var(--catalog-border); border-radius: 13px; }
 .reference-pricing-table { width: 100%; min-width: 890px; border-collapse: collapse; font-size: 13px; text-align: left; }
 .reference-pricing-table th,.reference-pricing-table td { padding: 17px 16px; border-bottom: 1px solid var(--catalog-border); vertical-align: middle; }
 .reference-pricing-table thead th { background: var(--catalog-muted-surface); font-weight: 500; color: var(--catalog-muted); padding-block: 14px; white-space: nowrap; }
 .reference-pricing-table tbody:last-child tr:last-child > *, .reference-pricing-table tbody:last-child .model-id-cell { border-bottom: 0; }
 .model-price-group + .model-price-group { border-top: 2px solid var(--catalog-border); }
 .model-price-group .model-id-cell { vertical-align: top; background: var(--catalog-surface); }
-.context-pricing-notice { padding: 11px 14px; margin-bottom: 12px; border: 1px solid var(--catalog-border); border-radius: 7px; color: var(--catalog-accent); background: var(--catalog-tint); font-size: 13px; line-height: 1.6; }
+.context-pricing-notice { padding: 11px 14px; margin-bottom: 12px; border: 1px solid var(--catalog-border); border-radius: 13px; color: var(--catalog-accent); background: var(--catalog-tint); font-size: 13px; line-height: 1.6; }
 .context-tier-cell { min-width: 145px; }
-.context-tier-badge { display: inline-block; border: 1px solid var(--catalog-border); border-radius: 6px; padding: 3px 8px; background: var(--catalog-muted-surface); color: var(--catalog-text); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.context-tier-badge { display: inline-block; border: 1px solid var(--catalog-border); border-radius: 13px; padding: 3px 8px; background: var(--catalog-muted-surface); color: var(--catalog-text); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .context-tier-badge.is-extended { color: var(--catalog-accent); background: var(--catalog-tint); border-color: var(--catalog-accent); }
 .context-tier-range { display: block; margin-top: 6px; color: var(--catalog-text); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .context-period { display: block; max-width: 190px; margin-top: 6px; color: var(--catalog-muted); font-size: 11px; line-height: 1.5; }
@@ -231,7 +248,7 @@ function copyModelId(modelId: string) { void copyToClipboard(modelId, t('modelPl
 .catalog-notice :deep(a) { text-decoration: underline; }
 .empty-price { font-size: 12px; color: var(--catalog-muted); }
 .state-panel { min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: var(--catalog-muted); }
-.retry-button { padding: 8px 20px; border-radius: 6px; color: var(--catalog-accent); background: var(--catalog-tint); }
+.retry-button { padding: 8px 20px; border-radius: 13px; color: var(--catalog-accent); background: var(--catalog-tint); }
 .state-spinner { height: 28px; width: 28px; border: 3px solid var(--catalog-border); border-top-color: var(--catalog-accent); border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media(max-width: 767px) { .product-tabs { gap: 4px; } .product-tabs button { min-height: 42px; font-size: 14px; padding: 8px 10px; } .pricing-list-heading,.pricing-list-body { padding: 16px; } .pricing-list-heading p { display: none; } .pricing-list-heading h2 { font-size: 18px; } .pricing-group-card { width: 245px; } .group-description { flex-direction: column; gap: 5px; } .pricing-rule-bar { padding: 12px 16px; } }

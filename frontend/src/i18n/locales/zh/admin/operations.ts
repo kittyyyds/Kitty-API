@@ -4,7 +4,8 @@ export default {
     rechargeRanking: {
       title: '今日充值排行', hint: '普通用户完成入账的充值额度', top50: '前50名',
       window: '{date} 00:00 起 · {timezone}', totalAmount: '全体充值额度', totalUsers: '充值人数', totalCount: '充值笔数',
-      count: '{count} 笔', empty: '今日暂无完成入账的充值', loadFailed: '充值排行加载失败'
+      count: '{count} 笔', user: '用户', amount: '金额', share: '占今日 {percent}%',
+      empty: '今日暂无完成入账的充值', loadFailed: '充值排行加载失败'
     },
 
     profitIncomplete: '成本待补齐：业务 {requests} 条，监控 {monitors} 条',
@@ -75,7 +76,7 @@ export default {
 
         ordersTitle: '订单列表', ordersHint: '仅加载当前页，每页 25 条', timeRange: '订单时间范围',
         today: '今日', last7Days: '近七天', last30Days: '近30天', searchEmail: '搜索用户邮箱',
-        status: '状态', channel: '充值渠道', all: '全部', paid: '已支付', unpaid: '未支付',
+        status: '状态', channel: '充值渠道', all: '全部', allChannels: '全部渠道', paid: '已支付', unpaid: '未支付',
         code: '兑换码', direct: '直充', manual: '人工', email: '用户邮箱', amount: '充值金额', time: '时间',
         loadFailed: '加载订单失败', empty: '当前条件下暂无订单', pageSummary: '第 {page} / {pages} 页 · 共 {total} 条', previous: '上一页', next: '下一页'
       },
@@ -89,6 +90,9 @@ export default {
       defaultView: '默认',
       profitOnly: '仅显示盈利',
       profitRate: '盈利率',
+      updatedAt: '更新于 {time}',
+      todayBlock: '今日',
+      totalBlock: '累计',
       failedToLoad: '加载运营面板数据失败',
       retry: '重试'
     }

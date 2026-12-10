@@ -3,6 +3,7 @@ package routes
 
 import (
 	"github.com/Wei-Shaw/sub2api/internal/handler"
+	adminhandler "github.com/Wei-Shaw/sub2api/internal/handler/admin"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -115,11 +116,17 @@ func RegisterAdminRoutes(
 		registerChannelMonitorRoutes(admin, h, settingService)
 		registerChannelMonitorV2Routes(admin, h, settingService)
 
-		// Kitty 950/952: content-moderation, security-policy, and intelligent-test routes are retired (404).
+		// 风控中心（风控内容1 JEV + 风控内容2 ContentModeration + 独立防蒸馏与硬策略并行共存）
+		registerJevModerationRoutes(admin, h)
+		registerContentModerationRoutes(admin, h)
+		registerRiskDistillRoutes(admin, h)
 		registerAccountHealthRoutes(admin, h)
 
 		// 邀请返利（专属用户管理）
 		registerAffiliateRoutes(admin, h)
+
+		// 媒体上游与自动跟价（图片/视频逐模型一口价与上游价格同步）
+		registerMediaUpstreamRoutes(admin, h, settingService)
 
 		// 操作审计日志
 		registerAuditLogRoutes(admin, h, stepUpAuth)
@@ -136,6 +143,29 @@ func registerAuditLogRoutes(admin *gin.RouterGroup, h *handler.Handlers, _ middl
 	}
 }
 
+func registerMediaUpstreamRoutes(admin *gin.RouterGroup, h *handler.Handlers, settingService *service.SettingService) {
+	if h == nil || h.Admin == nil || h.Admin.Group == nil {
+		return
+	}
+	mediaUpstream := adminhandler.NewMediaUpstreamHandler(h.Admin.Group.AdminService(), settingService)
+	img := admin.Group("/image-upstream")
+	{
+		img.GET("", mediaUpstream.GetImageUpstream)
+		img.PUT("", mediaUpstream.SaveImageUpstream)
+		img.POST("/sync", mediaUpstream.SyncImageUpstream)
+		img.PUT("/model-price", mediaUpstream.SetImageModelPrice)
+		img.PUT("/group-prices", mediaUpstream.SaveImageGroupPrices)
+	}
+	vid := admin.Group("/video-upstream")
+	{
+		vid.GET("", mediaUpstream.GetVideoUpstream)
+		vid.PUT("", mediaUpstream.SaveVideoUpstream)
+		vid.POST("/probe", mediaUpstream.SyncVideoUpstream)
+		vid.POST("/sync", mediaUpstream.SyncVideoUpstream)
+		vid.POST("/import", mediaUpstream.ImportVideoModels)
+	}
+}
+
 func registerAdminComplianceRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	compliance := admin.Group("/compliance")
 	{
@@ -145,38 +175,53 @@ func registerAdminComplianceRoutes(admin *gin.RouterGroup, h *handler.Handlers) 
 }
 
 func registerContentModerationRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
+	if h == nil || h.Admin == nil || h.Admin.ContentModeration == nil {
+		return
+	}
 	risk := admin.Group("/risk-control")
 	{
 		risk.GET("/config", h.Admin.ContentModeration.GetConfig)
 		risk.PUT("/config", h.Admin.ContentModeration.UpdateConfig)
-		risk.POST("/deepseek/channels/:id/test", h.Admin.ContentModeration.TestDeepSeekChannel)
-		// Explicit name for the paid/real API usability test. Keep the legacy
-		// route above for existing admin clients.
-		risk.POST("/deepseek/channels/:id/test-api", h.Admin.ContentModeration.TestContentModerationChannelAPI)
+		risk.GET("/accounts/search", h.Admin.ContentModeration.SearchAccounts)
+		risk.POST("/api-keys/test", h.Admin.ContentModeration.TestAPIKeys)
 		risk.GET("/status", h.Admin.ContentModeration.GetStatus)
-		risk.GET("/usage-policy", h.Admin.UsagePolicy.GetConfig)
-		risk.PUT("/usage-policy", h.Admin.UsagePolicy.UpdateConfig)
-		risk.GET("/usage-policy/stats", h.Admin.UsagePolicy.GetStats)
 		risk.GET("/logs", h.Admin.ContentModeration.ListLogs)
 		risk.GET("/logs/:id", h.Admin.ContentModeration.GetLog)
-		risk.GET("/logs/:id/archive/preview", h.Admin.ContentModeration.PreviewArchive)
-		risk.GET("/logs/:id/archive/download", h.Admin.ContentModeration.DownloadArchive)
-		risk.DELETE("/logs/:id/archive", h.Admin.ContentModeration.DeleteArchive)
 		risk.POST("/users/:user_id/unban", h.Admin.ContentModeration.UnbanUser)
 		risk.DELETE("/hashes", h.Admin.ContentModeration.DeleteFlaggedHash)
 		risk.DELETE("/hashes/all", h.Admin.ContentModeration.ClearFlaggedHashes)
 	}
 }
 
-func registerSecurityPolicyRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
-	secpol := admin.Group("/security-policy")
+func registerRiskDistillRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
+	if h == nil || h.Admin == nil || h.Admin.RiskDistill == nil {
+		return
+	}
+	distill := admin.Group("/risk-control/distill")
 	{
-		secpol.GET("/keywords/builtin", h.Admin.SecurityPolicy.ListBuiltin)
-		secpol.GET("/keywords", h.Admin.SecurityPolicy.ListKeywords)
-		secpol.POST("/keywords", h.Admin.SecurityPolicy.CreateKeyword)
-		secpol.PUT("/keywords/:id", h.Admin.SecurityPolicy.UpdateKeyword)
-		secpol.DELETE("/keywords/:id", h.Admin.SecurityPolicy.DeleteKeyword)
-		secpol.POST("/sessions/unblock", h.Admin.SecurityPolicy.UnblockSession)
+		distill.GET("/config", h.Admin.RiskDistill.GetConfig)
+		distill.PUT("/config", h.Admin.RiskDistill.UpdateConfig)
+		distill.GET("/status", h.Admin.RiskDistill.GetStatus)
+		distill.POST("/test", h.Admin.RiskDistill.TestPayload)
+		distill.DELETE("/strikes/:user_id", h.Admin.RiskDistill.ResetUserStrikes)
+		distill.GET("/logs", h.Admin.RiskDistill.ListLogs)
+		distill.GET("/logs/:id", h.Admin.RiskDistill.GetLog)
+	}
+}
+
+func registerJevModerationRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
+	if h == nil || h.Admin == nil || h.Admin.JevModeration == nil {
+		return
+	}
+	jev := admin.Group("/jev-moderation")
+	{
+		jev.GET("/config", h.Admin.JevModeration.GetConfig)
+		jev.PUT("/config", h.Admin.JevModeration.UpdateConfig)
+		jev.GET("/status", h.Admin.JevModeration.GetStatus)
+		jev.POST("/test", h.Admin.JevModeration.TestPayload)
+		jev.POST("/keys/resume", h.Admin.JevModeration.ResumeKeys)
+		jev.GET("/logs", h.Admin.JevModeration.ListLogs)
+		jev.GET("/logs/:id", h.Admin.JevModeration.GetLog)
 	}
 }
 
@@ -361,6 +406,9 @@ func registerGroupRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAuth
 	{
 		groups.GET("", h.Admin.Group.List)
 		groups.GET("/all", h.Admin.Group.GetAll)
+		groups.GET("/anti-distillation", h.Admin.Group.ListAntiDistillation)
+		groups.GET("/:id/anti-distillation", h.Admin.Group.GetAntiDistillation)
+		groups.PUT("/:id/anti-distillation", h.Admin.Group.SaveAntiDistillation)
 		groups.GET("/usage-summary", h.Admin.Group.GetUsageSummary)
 		groups.GET("/capacity-summary", h.Admin.Group.GetCapacitySummary)
 		groups.GET("/live-capability", h.Admin.Group.GetLiveCapability)
@@ -493,10 +541,13 @@ func registerAnnouncementRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	announcements := admin.Group("/announcements")
 	{
 		announcements.GET("", h.Admin.Announcement.List)
+		announcements.GET("/stats", h.Admin.Announcement.Stats)
 		announcements.POST("", h.Admin.Announcement.Create)
 		announcements.GET("/:id", h.Admin.Announcement.GetByID)
 		announcements.PUT("/:id", h.Admin.Announcement.Update)
 		announcements.DELETE("/:id", h.Admin.Announcement.Delete)
+		announcements.POST("/:id/pin", h.Admin.Announcement.TogglePin)
+		announcements.POST("/:id/category-pin", h.Admin.Announcement.ToggleCategoryPin)
 		announcements.GET("/:id/read-status", h.Admin.Announcement.ListReadStatus)
 	}
 }
@@ -607,6 +658,18 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpA
 	adminSettings := admin.Group("/settings")
 	registerScopedAdminKeyRoutes(adminSettings, h, stepUpAuth)
 	{
+		if h != nil && h.Admin != nil && h.Admin.Setting != nil {
+			registerIPAuditRoutes(adminSettings, h.Admin.Setting)
+			adminSettings.GET("/ip-risk", h.Admin.Setting.GetIPRisk)
+			adminSettings.PUT("/ip-risk", h.Admin.Setting.SaveIPRisk)
+			adminSettings.GET("/ip-risk/events", h.Admin.Setting.GetIPRiskEvents)
+			adminSettings.DELETE("/ip-risk/events", h.Admin.Setting.ClearIPRiskEvents)
+			adminSettings.GET("/ip-risk/bans", h.Admin.Setting.GetIPRiskBans)
+			adminSettings.GET("/ip-risk/anonymous-bans", h.Admin.Setting.GetAnonymousAPIBans)
+			adminSettings.POST("/ip-risk/anonymous-unban", h.Admin.Setting.UnbanAnonymousAPI)
+			adminSettings.POST("/ip-risk/unban", h.Admin.Setting.UnbanIPRisk)
+			adminSettings.POST("/ip-risk/check", h.Admin.Setting.CheckIPRisk)
+		}
 		adminSettings.GET("", h.Admin.Setting.GetSettings)
 		adminSettings.PUT("", h.Admin.Setting.UpdateSettings)
 		adminSettings.GET("/guide", h.Admin.Setting.GetGuide)

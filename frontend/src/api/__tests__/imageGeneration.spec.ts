@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { buildGatewayUrl } = vi.hoisted(() => ({
+const { buildGatewayUrl, buildApiUrl, getAPIBaseURL } = vi.hoisted(() => ({
   buildGatewayUrl: vi.fn((path: string) => `https://gateway.test${path}`),
+  buildApiUrl: vi.fn((path: string) => `https://api.test${path}`),
+  getAPIBaseURL: vi.fn(() => 'https://api.test'),
 }))
 
-vi.mock('@/api/url', () => ({ buildGatewayUrl }))
+vi.mock('@/api/url', () => ({ buildGatewayUrl, buildApiUrl, getAPIBaseURL }))
 
 import {
   AsyncImageGatewayUnavailableError,
@@ -173,6 +175,21 @@ describe('imageGeneration API', () => {
     ])
   })
 
+  it('infers base64 image MIME type from magic bytes and output_format', () => {
+    expect(extractGeneratedImages({
+      output_format: 'webp',
+      data: [
+        { b64_json: '/9j/4AAQSkZJRg==' },
+        { b64_json: 'UklGRh4AAABXRUJQ' },
+        { b64_json: 'YWJj' },
+      ],
+    }).map(item => item.url)).toEqual([
+      'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+      'data:image/webp;base64,UklGRh4AAABXRUJQ',
+      'data:image/webp;base64,YWJj',
+    ])
+  })
+
   it('keeps synchronous gateway submission compatible', async () => {
     fetchMock.mockResolvedValue(response({
       data: [{ url: 'https://cdn.test/synchronous.png' }],
@@ -275,8 +292,9 @@ describe('imageGeneration API', () => {
       revisedPrompt: 'persisted prompt',
     }])
     expect(fetchMock).toHaveBeenCalledTimes(2)
-    expect(buildGatewayUrl).toHaveBeenNthCalledWith(1, '/v1/images/tasks/imgtask_poll')
-    expect(buildGatewayUrl).toHaveBeenNthCalledWith(2, '/v1/images/tasks/imgtask_poll')
+    expect(buildGatewayUrl).toHaveBeenCalledWith('/v1/images/tasks/imgtask_poll')
+    expect(fetchMock.mock.calls[0][0]).toBe('https://gateway.test/v1/images/tasks/imgtask_poll')
+    expect(fetchMock.mock.calls[1][0]).toBe('https://gateway.test/v1/images/tasks/imgtask_poll')
     expect((fetchMock.mock.calls[0][1] as RequestInit).headers).toEqual({
       Authorization: 'Bearer sk-poll',
       'X-Session-Id': 'run-poll',

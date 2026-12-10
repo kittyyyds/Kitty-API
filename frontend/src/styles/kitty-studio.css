@@ -1,0 +1,1696 @@
+/* ==========================================================================
+   Kitty Editorial Studio — Full-Site Paper & Ink Design System
+   Covers Customer Workspace, Admin Backend, Modals, Tables, Auth & Plaza
+   ========================================================================== */
+
+:root {
+  --studio-paper: #f1f2ee;
+  --studio-surface: #fffefa;
+  --studio-soft: #f7f7f2;
+  --studio-soft-hover: #efefea;
+  --studio-ink: #20211d;
+  --studio-ink-secondary: #4a4c44;
+  --studio-ink-muted: #686e60;
+  --studio-line: #deded5;
+  --studio-line-strong: #c9cabf;
+  --studio-accent: #c45100;
+  --studio-accent-soft: rgba(196, 81, 0, 0.11);
+  --studio-selection-bg: #f0be92;
+  --studio-selection-fg: #181915;
+  --studio-sage: #59634a;
+  --studio-sage-soft: #e3e8d8;
+  --studio-ticket-bg: #20211d;
+  --studio-ticket-fg: #fffefa;
+  --studio-ticket-muted: rgba(255, 254, 250, 0.66);
+  --studio-ticket-line: rgba(255, 254, 250, 0.2);
+  --studio-pill-shadow: 0 3px 0 #20211d;
+  --studio-btn-shadow: 0 2px 0 #20211d;
+  --studio-modal-shadow: 0 6px 0 var(--studio-hard-shadow);
+  --studio-radius-dialog: 18px;
+  --studio-radius-popover: 13px;
+  --studio-overlay: rgb(26 25 21 / 33%);
+  --studio-table-surface: var(--studio-surface);
+  --studio-table-hover: color-mix(in srgb, var(--studio-soft) 72%, var(--studio-surface));
+
+  --studio-font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
+  --studio-font-numeric: "Noto Serif SC", "Source Han Serif SC", serif;
+  --studio-font-editorial: var(--studio-font-serif);
+  --studio-bg: #f1f2ee;
+  --studio-on-ink: var(--studio-surface);
+  --studio-ink-faint: #707568;
+  --studio-hover: var(--studio-soft-hover);
+  --studio-font-sans: "Inter", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --studio-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --studio-ease-spring: cubic-bezier(0.2, 0.75, 0.25, 1);
+
+  /* Bridge legacy console variables globally */
+  --kc-bg: var(--studio-paper);
+  --kc-surface: var(--studio-surface);
+  --kc-panel: var(--studio-surface);
+  --kc-panel-muted: var(--studio-soft);
+  --kc-line: var(--studio-line);
+  --kc-line-strong: var(--studio-line-strong);
+  --kc-accent-strong: var(--studio-sage);
+  --kc-warm: var(--studio-accent);
+  --kc-shadow: none;
+  --kc-surface-subtle: var(--studio-soft);
+  --kc-border: var(--studio-line);
+  --kc-border-strong: var(--studio-line-strong);
+  --kc-ink: var(--studio-ink);
+  --kc-ink-2: var(--studio-ink-secondary);
+  --kc-muted: var(--studio-ink-muted);
+  --kc-accent: var(--studio-accent);
+  --kc-accent-soft: var(--studio-accent-soft);
+  --kc-action: var(--studio-ink);
+  --kc-on-action: var(--studio-surface);
+}
+
+html.dark {
+  --studio-hard-shadow: #0b0c0a;
+  --studio-paper: #171815;
+  --studio-bg: #171815;
+  --studio-on-ink: #171815;
+  --studio-ink-faint: #a0a694;
+  --studio-hover: #32362d;
+  --studio-surface: #22241f;
+  --studio-soft: #2a2d26;
+  --studio-soft-hover: #32362d;
+  --studio-ink: #ecece2;
+  --studio-ink-secondary: #c2c3b8;
+  --studio-ink-muted: #a5aa99;
+  --studio-line: #363930;
+  --studio-line-strong: #4a4e42;
+  --studio-accent: #eb9e6c;
+  --studio-accent-soft: rgba(235, 158, 108, 0.15);
+  --studio-selection-bg: #eb9e6c;
+  --studio-selection-fg: #171815;
+  --studio-sage: #b9c49c;
+  --studio-sage-soft: rgba(185, 196, 156, 0.18);
+  --studio-ticket-bg: #ecece2;
+  --studio-ticket-fg: #20211d;
+  --studio-ticket-muted: #55584e;
+  --studio-ticket-line: rgba(32, 33, 29, 0.25);
+  --studio-pill-shadow: 0 3px 0 #090a08;
+  --studio-btn-shadow: 0 2px 0 #090a08;
+  --studio-overlay: rgb(0 0 0 / 55%);
+}
+
+:root { --studio-hard-shadow: #20211d; }
+
+/* ---------- 1. Global Document & Editorial Typography ---------- */
+html, body {
+  background-color: var(--studio-paper) !important;
+  color: var(--studio-ink) !important;
+  font-family: var(--studio-font-sans) !important;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--studio-selection-bg) !important;
+  color: var(--studio-selection-fg) !important;
+}
+
+.kitty-console-shell {
+  background: var(--studio-paper) !important;
+  color: var(--studio-ink) !important;
+  font-family: var(--studio-font-sans) !important;
+}
+
+/* Editorial Serif Headings across Customer + Admin + Modals + Auth */
+:is(.kitty-console-shell, .modal-content, .studio-auth-shell, .studio-public-page)
+  :is(h1, .page-title, .modal-title, .studio-serif) {
+  font-family: var(--studio-font-editorial) !important;
+  letter-spacing: 0;
+  color: var(--studio-ink);
+}
+
+/* Editorial Tabular Numerals for KPI numbers */
+:is(.stat-card-value, .kpi-value, .studio-kpi-value, .dashboard-ticket__value, .dashboard-metric__value) {
+  font-family: var(--studio-font-editorial) !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+/* ---------- 2. Floating Hard-Edge Topbar Pill (Customer & Admin) ---------- */
+.kitty-console-shell .app-header-shell {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 25 !important;
+  height: auto !important;
+  padding: 14px 20px 6px !important;
+  background: linear-gradient(180deg, var(--studio-paper) 72%, color-mix(in srgb, var(--studio-paper) 0%, transparent)) !important;
+  border-bottom: none !important;
+  backdrop-filter: none !important;
+}
+
+.kitty-console-shell .app-header-inner {
+  max-width: 1360px;
+  min-height: 54px;
+  margin: 0 auto;
+  padding: 6px 12px 6px 14px !important;
+  background: var(--studio-surface) !important;
+  border: 1.6px solid var(--studio-ink) !important;
+  border-radius: 999px !important;
+  box-shadow: var(--studio-pill-shadow) !important;
+}
+
+.kitty-admin-shell .app-header-inner {
+  max-width: none !important;
+}
+
+.studio-topbar-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13.5px;
+  color: var(--studio-ink-muted);
+}
+
+.studio-topbar-crumb__scope {
+  font-family: var(--studio-font-sans);
+  font-weight: 400;
+  color: var(--studio-ink-muted);
+  white-space: nowrap;
+}
+
+.studio-topbar-crumb__sep {
+  opacity: 0.45;
+}
+
+.studio-topbar-crumb__current {
+  font-family: var(--studio-font-editorial);
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--studio-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Header tool pills */
+.kitty-console-shell .console-header-tools :is(.header-pill, .header-icon-btn, .announcement-header-button) {
+  height: 33px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--studio-line-strong) !important;
+  background: var(--studio-soft) !important;
+  color: var(--studio-ink) !important;
+  box-shadow: none !important;
+  font-size: 12.5px !important;
+  font-weight: 550 !important;
+  transition: transform 0.16s var(--studio-ease-spring), border-color 0.16s ease, background-color 0.16s ease !important;
+}
+
+.kitty-console-shell .console-header-tools :is(.header-pill, .header-icon-btn, .announcement-header-button):hover {
+  background: var(--studio-surface) !important;
+  border-color: var(--studio-ink) !important;
+}
+
+.studio-mode-switch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 33px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1.4px solid var(--studio-ink);
+  background: var(--studio-ink);
+  color: var(--studio-surface);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  transition: transform 0.16s var(--studio-ease-spring), opacity 0.16s ease;
+}
+
+.studio-mode-switch-pill:hover {
+  opacity: 0.9;
+}
+
+.studio-avatar-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1.5px solid var(--studio-ink);
+  background: var(--studio-sage-soft);
+  color: var(--studio-ink);
+  font-family: var(--studio-font-sans);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* User dropdown menu in Editorial Paper & Ink */
+.studio-user-dropdown {
+  background: var(--studio-surface) !important;
+  border: 1.5px solid var(--studio-ink) !important;
+  border-radius: 20px !important;
+  box-shadow: var(--studio-modal-shadow) !important;
+  overflow: hidden;
+}
+
+/* ---------- 3. Editorial Sidebar (Customer + Admin) ---------- */
+.kitty-console-shell aside.sidebar {
+  background: var(--studio-surface) !important;
+  border-right: 1px solid var(--studio-line) !important;
+  box-shadow: none !important;
+}
+
+.kitty-console-shell .sidebar-header {
+  min-height: 68px !important;
+  border-bottom: 1px solid var(--studio-line) !important;
+  padding: 12px 16px !important;
+}
+
+/* Workspace switcher inside Sidebar for Admins */
+.studio-sidebar-switcher {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 10px 12px 4px;
+  padding: 3.5px;
+  border-radius: 999px;
+  border: 1px solid var(--studio-line-strong);
+  background: var(--studio-soft);
+}
+
+.studio-sidebar-switcher__btn {
+  height: 30px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--studio-ink-muted);
+  transition: all 0.18s var(--studio-ease-spring);
+}
+
+.studio-sidebar-switcher__btn.is-active {
+  background: var(--studio-ink);
+  color: var(--studio-surface);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.18);
+}
+
+.kitty-console-shell .sidebar-section-title {
+  font-family: var(--studio-font-mono) !important;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.14em !important;
+  text-transform: uppercase !important;
+  color: var(--studio-ink-muted) !important;
+  padding: 10px 12px 4px !important;
+}
+
+.kitty-console-shell .sidebar-section-title::after {
+  display: none !important;
+}
+
+.kitty-console-shell .sidebar-link {
+  min-height: 39px !important;
+  padding: 7px 13px !important;
+  margin-bottom: 2px;
+  border-radius: 999px !important;
+  border: 1px solid transparent !important;
+  color: var(--studio-ink-secondary) !important;
+  font-size: 13.5px !important;
+  font-weight: 520 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.16s var(--studio-ease-spring) !important;
+}
+
+.kitty-console-shell .sidebar-link:hover {
+  background: var(--studio-soft) !important;
+  border-color: var(--studio-line) !important;
+  color: var(--studio-ink) !important;
+}
+
+.kitty-console-shell .sidebar-link.sidebar-link-active,
+.kitty-console-shell .sidebar-link[aria-current="page"] {
+  background: var(--studio-ink) !important;
+  border-color: var(--studio-ink) !important;
+  color: var(--studio-surface) !important;
+  font-weight: 620 !important;
+}
+
+.kitty-console-shell .sidebar-link.sidebar-link-active svg,
+.kitty-console-shell .sidebar-link[aria-current="page"] svg {
+  color: currentColor !important;
+}
+
+/* ---------- 4. Content Width: Customer Editorial Container vs Admin Full-Width ---------- */
+.kitty-customer-shell .kitty-console-content {
+  max-width: 1340px;
+  margin: 0 auto;
+  padding: 12px 24px 48px !important;
+}
+
+.kitty-admin-shell .kitty-console-content {
+  max-width: none !important;
+  width: 100% !important;
+  padding: 12px 22px 42px !important;
+}
+
+/* ---------- 5. Studio Page Intro Header (.studio-page-intro) ---------- */
+.studio-page-intro {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 6px 2px 20px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--studio-line);
+}
+
+.studio-page-intro.is-compact {
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+}
+
+.studio-page-intro__copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.studio-page-intro__eyebrow {
+  margin: 0 0 6px;
+  font-family: var(--studio-font-mono) !important;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--studio-ink-muted);
+}
+
+.studio-page-intro__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.studio-page-intro__title {
+  margin: 0;
+  font-family: var(--studio-font-editorial) !important;
+  font-size: clamp(24px, 2.3vw, 31px);
+  font-weight: 400;
+  line-height: 1.18;
+  letter-spacing: 0;
+  color: var(--studio-ink);
+}
+
+.studio-page-intro__sub {
+  margin: 7px 0 0;
+  max-width: 68ch;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--studio-ink-muted);
+}
+
+.studio-page-intro__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 15px;
+}
+
+.studio-page-intro__side {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.studio-page-intro__mascot {
+  width: 136px;
+  height: 118px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  margin-bottom: -14px;
+}
+
+.studio-page-intro.is-compact .studio-page-intro__mascot {
+  width: 122px;
+  height: 106px;
+  margin-bottom: -12px;
+}
+
+.studio-page-intro__mascot svg {
+  width: 100%;
+  height: auto;
+}
+
+/* ---------- 6. Sub-Navigation Capsule Switcher (CustomerPageTabs & .lt-subnav) ---------- */
+.customer-page-tabs,
+.studio-subnav {
+  display: inline-flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px !important;
+  margin-bottom: 18px !important;
+  padding: 4px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--studio-line-strong) !important;
+  background: var(--studio-surface) !important;
+  box-shadow: none !important;
+}
+
+.customer-page-tabs a,
+.customer-page-tabs button,
+.studio-subnav__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 15px !important;
+  border-radius: 999px !important;
+  font-size: 13px !important;
+  font-weight: 560 !important;
+  color: var(--studio-ink-muted) !important;
+  border: none !important;
+  background: transparent !important;
+  transition: all 0.18s var(--studio-ease-spring) !important;
+}
+
+.customer-page-tabs a:hover,
+.customer-page-tabs button:hover,
+.studio-subnav__tab:hover {
+  color: var(--studio-ink) !important;
+  background: var(--studio-soft) !important;
+}
+
+.customer-page-tabs :is(a.router-link-active, a.is-active, button.is-active, [aria-current="page"]),
+.studio-subnav__tab.is-active {
+  background: var(--studio-ink) !important;
+  color: var(--studio-surface) !important;
+  font-weight: 620 !important;
+}
+
+/* ---------- 7. Global Editorial Cards, Ledger Tables & Form Controls ---------- */
+:is(.kitty-console-shell, .studio-public-page) :is(.card, .stat-card, .panel-card, .studio-card) {
+  background: var(--studio-surface) !important;
+  border: 1px solid var(--studio-line) !important;
+  border-radius: 20px !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Editorial Ledger Tables (DataTable, Keys, Usage, Orders, Admin Tables) */
+:is(.kitty-console-shell, .modal-content) :is(.table-wrapper, .table-container, .data-table-shell) {
+  background: var(--studio-surface) !important;
+  border: 1px solid var(--studio-line) !important;
+  border-radius: 18px !important;
+  box-shadow: none !important;
+  overflow: hidden;
+}
+
+:is(.kitty-console-shell, .modal-content) table thead {
+  background: var(--studio-soft) !important;
+  border-bottom: 1px solid var(--studio-line) !important;
+}
+
+:is(.kitty-console-shell, .modal-content) table thead th {
+  font-family: var(--studio-font-mono) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.09em !important;
+  text-transform: uppercase !important;
+  color: var(--studio-ink-muted) !important;
+  background: transparent !important;
+  padding-top: 12px !important;
+  padding-bottom: 12px !important;
+  border-bottom: 1px solid var(--studio-line) !important;
+}
+
+:is(.kitty-console-shell, .modal-content) table tbody tr {
+  border-bottom: 1px solid color-mix(in srgb, var(--studio-line) 78%, transparent) !important;
+  transition: background-color 0.14s ease;
+}
+
+:is(.kitty-console-shell, .modal-content) table tbody tr:last-child {
+  border-bottom: none !important;
+}
+
+:is(.kitty-console-shell, .modal-content) table tbody tr:hover {
+  background: color-mix(in srgb, var(--studio-soft) 72%, var(--studio-surface)) !important;
+}
+
+:is(.kitty-console-shell, .modal-content) table tbody td {
+  color: var(--studio-ink) !important;
+  font-size: 13.2px;
+}
+
+:is(.kitty-console-shell, .modal-content) table thead th.sticky-col { background:var(--studio-soft) !important; }
+:is(.btn,.studio-btn):disabled { cursor:not-allowed; opacity:.45; transform:none !important; filter:none !important; }
+html.kitty-console-theme :is(button,a,input,select,textarea,[tabindex]):focus-visible { outline:2px solid var(--studio-ink); outline-offset:3px; }
+html.kitty-console-theme :is(input[type=checkbox],input[type=radio]) { accent-color:var(--studio-ink); }
+html.kitty-console-theme :is(.kitty-console-shell,.modal-content) [role=switch] { box-shadow:none; }
+html.kitty-console-theme :is(.kitty-console-shell,.modal-content) [role=switch][aria-checked=true] { background:var(--studio-ink) !important; }
+html.kitty-console-theme :is(.kitty-console-shell,.modal-content) [role=switch][aria-checked=false] { background:var(--studio-line-strong) !important; }
+html.kitty-console-theme :is(.kitty-console-shell,.modal-content) [role=switch] > span { background:var(--studio-surface) !important; }
+
+/* Shared segmented selection contract; status/brand colors are not neutralized. */
+html.kitty-console-theme :is(.kitty-console-shell,.modal-content) :is([role=tablist],[role=radiogroup]) { border-color:var(--studio-line-strong); background:var(--studio-soft); }
+html.kitty-console-theme :is(.kitty-console-shell,.modal-content) :is(button[role=tab],button[role=radio],.studio-segmented-button) { border-radius:999px; font:500 13px/1.5 var(--studio-font-sans); padding:6px 12px; color:var(--studio-ink-secondary); box-shadow:none; }
+html.kitty-console-theme :is(.kitty-console-shell,.modal-content) :is(button[role=tab][aria-selected=true],button[role=radio][aria-checked=true],.studio-segmented-button[aria-pressed=true]) { background:var(--studio-ink) !important; color:var(--studio-on-ink) !important; --studio-brand-mono:currentColor; box-shadow:none !important; }
+html.kitty-console-theme :is(.kitty-console-shell,.modal-content) :is(button[role=tab][aria-selected=false],button[role=radio][aria-checked=false],.studio-segmented-button[aria-pressed=false]) { background:transparent; color:var(--studio-ink-secondary); }
+.modal-overlay.drawer-overlay { padding:0 !important; }
+
+/* ---------- 8. Capsule Buttons & Spring Tactile Press Physics ---------- */
+:is(.btn, .studio-btn) {
+  border-radius: 999px !important;
+  font-family: var(--studio-font-sans) !important;
+  font-weight: 600 !important;
+  letter-spacing: 0;
+  transition: transform 0.16s var(--studio-ease-spring), filter 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease !important;
+}
+
+.btn-primary,
+.studio-btn-primary {
+  background: var(--studio-ink) !important;
+  background-image: none !important;
+  color: var(--studio-surface) !important;
+  border: 1.5px solid var(--studio-ink) !important;
+  box-shadow: var(--studio-btn-shadow) !important;
+}
+
+.btn-primary:not(:disabled):hover,
+.studio-btn-primary:not(:disabled):hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.btn-secondary,
+.btn-outline,
+.studio-btn-secondary {
+  background: var(--studio-surface) !important;
+  color: var(--studio-ink) !important;
+  border: 1px solid var(--studio-line-strong) !important;
+  box-shadow: none !important;
+}
+
+.btn-secondary:hover,
+.btn-outline:hover,
+.studio-btn-secondary:hover {
+  background: var(--studio-soft) !important;
+  border-color: var(--studio-ink) !important;
+}
+
+.btn-danger {
+  border-radius: 999px !important;
+}
+
+/* Tactile active press across interactive controls */
+:is(button, a.btn, .sidebar-link, .header-pill, .studio-btn, .customer-page-tabs a):not(:disabled):active {
+  transform: scale(0.965) !important;
+  filter: brightness(0.94);
+}
+
+/* ---------- 9. Inputs, Selects, Search & Filters ---------- */
+:is(.kitty-console-shell, .modal-content, .studio-auth-shell)
+  :is(.input, input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="url"], input[type="search"], select, textarea) {
+  background-color: var(--studio-soft) !important;
+  border: 1px solid var(--studio-line-strong) !important;
+  border-radius: 13px !important;
+  color: var(--studio-ink) !important;
+  box-shadow: none !important;
+  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+:is(.kitty-console-shell, .modal-content, .studio-auth-shell)
+  :is(.input, input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="url"], input[type="search"], select, textarea):focus {
+  background-color: var(--studio-surface) !important;
+  border-color: var(--studio-ink) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--studio-ink) 10%, transparent) !important;
+  outline: none !important;
+}
+
+:is(.kitty-console-shell, .modal-content) :is(.select-trigger, .search-input-wrap, .date-picker-trigger) {
+  border-radius: 999px !important;
+  background: var(--studio-surface) !important;
+  border: 1px solid var(--studio-line-strong) !important;
+}
+
+/* ---------- 10. Editorial Modals & Drawers (BaseDialog) ---------- */
+
+.modal-overlay {
+  padding: 12px !important;
+  background: var(--studio-overlay) !important;
+  backdrop-filter: none !important;
+}
+.modal-content {
+  background: var(--studio-surface) !important;
+  border: 1px solid var(--studio-ink-secondary) !important;
+  border-radius: var(--studio-radius-dialog) !important;
+  box-shadow: var(--studio-modal-shadow) !important;
+  color: var(--studio-ink) !important;
+  max-height: min(92dvh, calc(100dvh - 24px));
+  font: 400 14px/1.55 var(--studio-font-sans);
+}
+.modal-content.drawer-content { border-radius: var(--studio-radius-dialog) 0 0 var(--studio-radius-dialog) !important; border-right:none !important; }
+.modal-header {
+  gap:16px;
+  padding: 16px 20px !important;
+  border-bottom: 1px solid var(--studio-line) !important;
+  background: var(--studio-surface) !important;
+  border-radius: calc(var(--studio-radius-dialog) - 1px) calc(var(--studio-radius-dialog) - 1px) 0 0;
+}
+.modal-title { min-width:0; overflow-wrap:anywhere; font:400 20px/1.5 var(--studio-font-editorial) !important; letter-spacing:0 !important; color:var(--studio-ink) !important; }
+.modal-close-button { display:grid; place-items:center; width:32px; height:32px; flex:none; padding:6px; border:1px solid var(--studio-line); border-radius:50%; background:var(--studio-surface); color:var(--studio-ink-muted); }
+.modal-close-button:hover { background:var(--studio-soft-hover); color:var(--studio-ink); }
+.modal-close-button:focus-visible { outline:2px solid var(--studio-ink); outline-offset:3px; }
+.modal-body { min-height:0; padding:20px !important; background:var(--studio-surface) !important; }
+.modal-body:last-child { border-radius:0 0 calc(var(--studio-radius-dialog) - 1px) calc(var(--studio-radius-dialog) - 1px); }
+.modal-footer { flex-wrap:wrap; padding:14px 20px !important; border-top:1px solid var(--studio-line) !important; background:var(--studio-surface) !important; border-radius:0 0 calc(var(--studio-radius-dialog) - 1px) calc(var(--studio-radius-dialog) - 1px); }
+.modal-content.announcement-list-dialog { width:620px; max-width:100% !important; }
+.modal-content.announcement-detail-dialog { width:740px; max-width:100% !important; }
+@media(max-width:520px) { .modal-header,.modal-body,.modal-footer { padding-inline:15px !important; } }
+
+
+/* ---------- 11. Signature Editorial Modules ---------- */
+
+/* A. Perforated Voucher Card (/redeem) */
+.studio-voucher {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(240px, 0.9fr);
+  background: var(--studio-surface);
+  border: 1.5px solid var(--studio-ink);
+  border-radius: 24px;
+  box-shadow: var(--studio-pill-shadow);
+  overflow: hidden;
+}
+
+.studio-voucher__main {
+  padding: 28px 30px;
+}
+
+.studio-voucher__stub {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 28px 26px;
+  background: var(--studio-ticket-bg);
+  color: var(--studio-ticket-fg);
+  border-left: 1.5px dashed var(--studio-line-strong);
+}
+
+.studio-voucher__stub::before,
+.studio-voucher__stub::after {
+  content: "";
+  position: absolute;
+  left: -10px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--studio-paper);
+  border: 1.5px solid var(--studio-ink);
+}
+
+.studio-voucher__stub::before {
+  top: -11px;
+}
+
+.studio-voucher__stub::after {
+  bottom: -11px;
+}
+
+/* B. Warm Paper & Ink 90-Day Usage Heatmap (/usage) */
+.studio-heat-card {
+  padding: 20px 22px;
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-line);
+  border-radius: 20px;
+}
+
+.studio-heat-grid {
+  display: grid;
+  grid-template-rows: repeat(7, 11px);
+  grid-auto-flow: column;
+  grid-auto-columns: 11px;
+  gap: 3.5px;
+  overflow-x: auto;
+  padding: 6px 0 4px;
+}
+
+.studio-heat-cell {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  background: var(--studio-soft);
+  border: 1px solid color-mix(in srgb, var(--studio-line) 70%, transparent);
+}
+
+.studio-heat-cell[data-level="1"] { background: color-mix(in srgb, var(--studio-accent) 22%, var(--studio-surface)); }
+.studio-heat-cell[data-level="2"] { background: color-mix(in srgb, var(--studio-accent) 45%, var(--studio-surface)); }
+.studio-heat-cell[data-level="3"] { background: color-mix(in srgb, var(--studio-accent) 72%, var(--studio-surface)); }
+.studio-heat-cell[data-level="4"] { background: var(--studio-accent); border-color: var(--studio-accent); }
+
+/* C. KPI Summary Strip (Usage, Channel Monitor, Billing, Admin) */
+.studio-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.studio-kpi-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 18px 20px;
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-line);
+  border-radius: 18px;
+}
+
+.studio-kpi-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--studio-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--studio-ink-muted);
+}
+
+.studio-kpi-card__val {
+  margin-top: 12px;
+  font-family: var(--studio-font-editorial);
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--studio-ink);
+}
+
+.studio-kpi-card__meta {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--studio-ink-muted);
+}
+
+/* D. Membership Pass Card (/subscriptions & /profile) */
+.studio-pass-card {
+  position: relative;
+  background: var(--studio-surface);
+  border: 1.5px solid var(--studio-ink);
+  border-radius: 22px;
+  overflow: hidden;
+}
+
+.studio-pass-card__banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px;
+  background: var(--studio-ticket-bg);
+  color: var(--studio-ticket-fg);
+  border-bottom: 1.5px dashed var(--studio-ticket-line);
+}
+
+@media (max-width: 1024px) {
+  .studio-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .studio-voucher {
+    grid-template-columns: 1fr;
+  }
+  .studio-voucher__stub {
+    border-left: none;
+    border-top: 1.5px dashed var(--studio-line-strong);
+  }
+  .studio-voucher__stub::before,
+  .studio-voucher__stub::after {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .kitty-console-shell .app-header-shell {
+    padding: 10px 12px 4px !important;
+  }
+  .kitty-customer-shell .kitty-console-content,
+  .kitty-admin-shell .kitty-console-content {
+    padding: 10px 14px 32px !important;
+  }
+  .studio-page-intro {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .studio-page-intro__side {
+    align-self: flex-end;
+    margin-top: -12px;
+  }
+  .studio-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+/* === UNIFIED FULL-SITE STUDIO SHELL & ADMIN EXTENSION === */
+.kitty-studio-shell {
+  background-color: var(--studio-paper) !important;
+  color: var(--studio-ink) !important;
+  font-family: var(--studio-font-sans);
+}
+
+.kitty-studio-shell .kitty-console-main {
+  background-color: var(--studio-paper) !important;
+}
+
+.kitty-studio-shell .kitty-console-content.is-customer-content {
+  max-width: none;
+  margin-inline: 0;
+  padding: 18px 26px 44px !important;
+}
+
+.kitty-studio-shell .kitty-console-content.is-admin-content {
+  max-width: none;
+  padding: 16px 26px 36px !important;
+}
+
+.kitty-studio-shell .kitty-studio-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  padding: 14px 26px 6px !important;
+  background: linear-gradient(to bottom, var(--studio-paper) 68%, transparent) !important;
+  border-bottom: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+.kitty-studio-shell .kitty-studio-header .app-header-shell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 54px !important;
+  padding: 6px 12px 6px 16px !important;
+  border-radius: 999px !important;
+  background: var(--studio-surface) !important;
+  border: 1.6px solid var(--studio-ink) !important;
+  box-shadow: var(--studio-pill-shadow) !important;
+}
+
+.kitty-topbar-icon-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--studio-line-strong);
+  background: var(--studio-surface);
+  color: var(--studio-ink);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.kitty-topbar-icon-pill:hover {
+  border-color: var(--studio-ink);
+  background: var(--studio-soft);
+}
+
+.kitty-console-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  margin-left: 6px;
+  border-radius: 999px;
+  background: var(--studio-soft);
+  border: 1px solid var(--studio-line-strong);
+}
+
+.kitty-console-mode-switch__btn {
+  display: inline-flex;
+  align-items: center;
+  height: 27px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--studio-ink-muted);
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.kitty-console-mode-switch__btn:hover {
+  color: var(--studio-ink);
+}
+
+.kitty-console-mode-switch__btn.is-active {
+  background: var(--studio-ink);
+  color: var(--studio-on-ink);
+}
+
+.kitty-studio-shell .kitty-console-sidebar {
+  background: var(--studio-surface) !important;
+  border-right: 1px solid var(--studio-line) !important;
+  box-shadow: none !important;
+}
+
+.kitty-sidebar-mark {
+  background: var(--studio-soft) !important;
+  border: 1.4px solid var(--studio-ink) !important;
+  color: var(--studio-ink) !important;
+  box-shadow: 0 2px 0 var(--studio-hard-shadow) !important;
+}
+
+.kitty-sidebar-wordmark {
+  display: inline-flex !important;
+  align-items: baseline;
+  gap: 2px;
+  font-family: var(--studio-font-editorial) !important;
+  font-size: 17.5px !important;
+  font-weight: 400 !important;
+  letter-spacing: 0 !important;
+  color: var(--studio-ink) !important;
+}
+
+.kitty-sidebar-reg {
+  font-family: var(--studio-font-sans);
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--studio-ink-muted);
+  top: -0.5em;
+}
+
+.kitty-sidebar-sub {
+  font-family: var(--studio-font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.13em;
+  color: var(--studio-ink-muted);
+}
+
+.kitty-studio-shell .sidebar-link {
+  min-height: 38px !important;
+  padding: 7px 13px !important;
+  border-radius: 999px !important;
+  font-size: 13.5px !important;
+  font-weight: 520 !important;
+  color: var(--studio-ink) !important;
+}
+
+.kitty-studio-shell .sidebar-link:hover {
+  background: var(--studio-soft) !important;
+  color: var(--studio-ink) !important;
+}
+
+.kitty-studio-shell .sidebar-link.sidebar-link-active {
+  background: var(--studio-ink) !important;
+  color: var(--studio-on-ink) !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
+.kitty-studio-shell .sidebar-link.sidebar-link-active svg {
+  color: var(--studio-on-ink) !important;
+}
+
+
+
+
+
+
+.kitty-studio-shell .stat-card,
+.kitty-studio-shell .card {
+  background: var(--studio-surface) !important;
+  border: 1px solid var(--studio-line) !important;
+  border-radius: 20px !important;
+  box-shadow: none !important;
+}
+
+.kitty-studio-shell .stat-value {
+  font-family: var(--studio-font-editorial) !important;
+  font-weight: 400 !important;
+  letter-spacing: 0 !important;
+  font-variant-numeric: tabular-nums !important;
+  color: var(--studio-ink) !important;
+}
+
+.kitty-studio-shell .table-page-layout {
+  height: auto !important;
+  min-height: calc(100dvh - 175px);
+}
+
+.kitty-studio-shell .table-scroll-container {
+  background: var(--studio-surface) !important;
+  border: 1px solid var(--studio-line) !important;
+  border-radius: 20px !important;
+  box-shadow: none !important;
+}
+
+.kitty-studio-shell table thead {
+  background: var(--studio-soft) !important;
+}
+
+.kitty-studio-shell table thead th {
+  font-family: var(--studio-font-mono) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: var(--studio-ink-muted) !important;
+  border-bottom: 1px solid var(--studio-line) !important;
+  background: var(--studio-soft) !important;
+}
+
+.kitty-studio-shell table tbody td {
+  border-bottom: 1px solid color-mix(in srgb, var(--studio-line) 72%, transparent) !important;
+  color: var(--studio-ink) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.kitty-studio-shell table tbody tr:hover td {
+  background: color-mix(in srgb, var(--studio-soft) 80%, transparent) !important;
+}
+
+@media (max-width: 767px) {
+  .kitty-studio-shell .kitty-studio-header {
+    padding: 10px 14px 4px !important;
+  }
+  .kitty-studio-shell .kitty-console-content.is-customer-content,
+  .kitty-studio-shell .kitty-console-content.is-admin-content {
+    padding: 14px 14px 28px !important;
+  }
+}
+
+
+/* === PERFORATED VOUCHER STUB BANNER (/redeem) === */
+.studio-voucher-banner {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(240px, 0.9fr);
+  border-radius: 22px;
+  background: var(--studio-ticket-bg, #20211d);
+  color: var(--studio-ticket-fg, #f7f7f0);
+  border: 1px solid rgba(247, 247, 240, 0.12);
+  overflow: hidden;
+}
+
+.dark .studio-voucher-banner {
+  background: #141512;
+  border-color: #363930;
+}
+
+.studio-voucher-banner__main {
+  padding: 24px 28px;
+}
+
+.studio-voucher-banner__stub {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 24px 28px;
+  border-left: 1.5px dashed rgba(247, 247, 240, 0.24);
+  background: rgba(255, 255, 250, 0.03);
+}
+
+.studio-voucher-banner__stub::before,
+.studio-voucher-banner__stub::after {
+  content: "";
+  position: absolute;
+  left: -10px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--studio-paper, #f1f2ee);
+}
+
+.studio-voucher-banner__stub::before { top: -9px; }
+.studio-voucher-banner__stub::after { bottom: -9px; }
+
+@media (max-width: 767px) {
+  .studio-voucher-banner {
+    grid-template-columns: 1fr;
+  }
+  .studio-voucher-banner__stub {
+    border-left: none;
+    border-top: 1.5px dashed rgba(247, 247, 240, 0.24);
+  }
+  .studio-voucher-banner__stub::before,
+  .studio-voucher-banner__stub::after {
+    display: none;
+  }
+}
+
+/* Model Plaza & Checkout Editorial Overrides */
+.kitty-media-page {
+  background: var(--studio-paper, #f1f2ee) !important;
+  color: var(--studio-ink, #20211d) !important;
+}
+
+
+/* === Dual-Workspace Switch Banner & Editorial Modals & Admin Polish === */
+.kitty-sidebar-switch-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px dashed var(--studio-line-strong);
+  background: var(--studio-soft);
+  color: var(--studio-accent);
+  font-family: var(--studio-font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  transition: all 0.16s ease;
+}
+.kitty-sidebar-switch-banner:hover {
+  border-style: solid;
+  border-color: var(--studio-ink);
+  background: var(--studio-surface);
+  color: var(--studio-ink);
+}
+
+/* Editorial Paper Dialogs (Create API Key, Use Key, Admin Modals) */
+
+/* StatCard & Admin Console Unified Editorial Surfaces */
+.kitty-studio-shell .stat-card {
+  background: var(--studio-surface) !important;
+  border: 1px solid var(--studio-line) !important;
+  border-radius: 20px !important;
+  box-shadow: none !important;
+}
+.kitty-studio-shell .stat-value,
+.studio-serif-num {
+  font-family: var(--studio-font-editorial) !important;
+  font-weight: 400 !important;
+  letter-spacing: 0 !important;
+  font-variant-numeric: tabular-nums !important;
+  color: var(--studio-ink) !important;
+}
+.kitty-studio-shell .stat-icon {
+  border-radius: 999px !important;
+  background: var(--studio-soft) !important;
+  border: 1px solid var(--studio-line) !important;
+  color: var(--studio-accent) !important;
+}
+
+/* De-duplicate legacy inner page headers when StudioPageIntro is already shown */
+.kitty-admin-shell .studio-page-intro ~ div > .page-header > div:first-child > .page-title,
+.kitty-admin-shell .studio-page-intro ~ div > .page-header > div:first-child > .page-description {
+  display: none;
+}
+
+/* Editorial Subscription Pass & User Dropdown */
+.studio-pass-card {
+  position: relative;
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+.studio-pass-card:hover {
+  border-color: var(--studio-line-strong);
+}
+
+
+/* === Model Plaza & Admin Subview Refinements === */
+.kitty-studio-shell .studio-page-intro + div > h1:first-child,
+.kitty-studio-shell .studio-page-intro + section > h1:first-child {
+  display: none;
+}
+
+.kitty-studio-shell .studio-page-intro + div > header > h1,
+.kitty-studio-shell .studio-page-intro + div > header > div > h1,
+.kitty-studio-shell .studio-page-intro + div > div.flex > h1 {
+  font-family: var(--studio-font-mono);
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--studio-ink-muted) !important;
+}
+
+.model-catalog {
+  font-family: var(--studio-font-sans) !important;
+  color: var(--studio-ink) !important;
+}
+
+.model-catalog .pricing-list-panel,
+.model-catalog .pricing-rule-bar {
+  background: var(--studio-surface) !important;
+  border: 1px solid var(--studio-line) !important;
+  border-radius: 20px !important;
+  box-shadow: none !important;
+}
+
+.model-catalog .pricing-list-heading h2 {
+  font-family: var(--studio-font-editorial) !important;
+  letter-spacing: 0 !important;
+}
+
+.model-catalog .product-tabs button,
+.model-catalog .price-mode-switch button {
+  border-radius: 999px !important;
+  font-weight: 400 !important;
+}
+
+.model-catalog .product-tabs button.active,
+.model-catalog .price-mode-switch button.active {
+  background: var(--studio-ink) !important;
+  color: var(--studio-on-ink) !important;
+  border-color: var(--studio-ink) !important;
+  --studio-brand-mono: currentColor;
+}
+
+.model-catalog .product-tabs button.active svg path[fill="#000000"],
+.model-catalog .product-tabs button.active svg path[fill="#16191E"] {
+  fill: var(--studio-on-ink) !important;
+}
+
+/* HeyRoute Landing Editorial Headings */
+.heyroute-preview h1,
+.heyroute-preview h2 {
+  font-family: var(--studio-font-editorial, "Noto Serif SC", Georgia, serif) !important;
+  letter-spacing: 0 !important;
+}
+
+
+/* === KC TOKEN BRIDGE & FULL-SITE EDITORIAL === */
+:root,
+.kitty-studio-shell,
+.kitty-console-shell {
+  --studio-paper: var(--studio-bg, #f1f2ee);
+  --kc-bg: var(--studio-bg, #f1f2ee);
+  --kc-panel: var(--studio-surface, #fffefa);
+  --kc-panel-muted: var(--studio-soft, #f7f7f2);
+  --kc-line: var(--studio-line, #deded5);
+  --kc-line-strong: var(--studio-line-strong, #c9cabf);
+  --kc-ink: var(--studio-ink, #20211d);
+  --kc-muted: var(--studio-ink-muted, #727469);
+  --kc-accent: var(--studio-accent, #c45100);
+  --kc-accent-strong: var(--studio-accent, #c45100);
+  --kc-accent-soft: var(--studio-accent-soft, #fbf0e7);
+  --kc-action: var(--studio-ink, #20211d);
+  --kc-on-action: var(--studio-on-ink, #f7f7f0);
+}
+
+.dark,
+.dark .kitty-studio-shell,
+.dark .kitty-console-shell {
+  --studio-paper: var(--studio-bg, #171815);
+  --kc-bg: var(--studio-bg, #171815);
+  --kc-panel: var(--studio-surface, #20221e);
+  --kc-panel-muted: var(--studio-soft, #272924);
+  --kc-line: var(--studio-line, #32342e);
+  --kc-line-strong: var(--studio-line-strong, #464940);
+  --kc-ink: var(--studio-ink, #ecebe3);
+  --kc-muted: var(--studio-ink-muted, #9d9f93);
+  --kc-accent: var(--studio-accent, #e9a67b);
+  --kc-accent-strong: var(--studio-accent, #e9a67b);
+  --kc-accent-soft: var(--studio-accent-soft, #2d231c);
+  --kc-action: var(--studio-ink, #ecebe3);
+  --kc-on-action: var(--studio-on-ink, #171815);
+}
+
+/* Editorial Admin Operations & Stat Metrics */
+.kitty-studio-shell .ops-metric {
+  border-radius: 18px !important;
+  border: 1px solid var(--studio-line, #deded5) !important;
+  background: var(--studio-surface, #fffefa) !important;
+  box-shadow: none !important;
+}
+.kitty-studio-shell .ops-metric .tabular-nums.text-lg,
+.kitty-studio-shell .ops-metric .tabular-nums.sm\:text-xl {
+  font-family: var(--studio-font-editorial, "Noto Serif SC", Georgia, serif);
+  font-size: 26px !important;
+  font-weight: 400 !important;
+  letter-spacing: 0;
+}
+.kitty-studio-shell .ops-metric-icon {
+  border-radius: 999px !important;
+  background: var(--studio-soft, #f7f7f2) !important;
+  border: 1px solid var(--studio-line, #deded5) !important;
+  color: var(--studio-accent, #c45100) !important;
+}
+
+/* Editorial Model Plaza & Pricing Catalog */
+.kitty-studio-shell .model-catalog .pricing-list-heading h2 {
+  font-family: var(--studio-font-editorial, "Noto Serif SC", Georgia, serif);
+  letter-spacing: 0;
+}
+.kitty-studio-shell .model-catalog .product-tabs {
+  border-radius: 16px;
+  box-shadow: none;
+}
+.kitty-studio-shell .model-catalog .product-tabs button {
+  border-radius: 12px;
+  font-size: 15px;
+  min-height: 44px;
+}
+.kitty-studio-shell .model-catalog .model-id-cell code {
+  font-family: var(--studio-font-mono, "JetBrains Mono", monospace);
+  font-size: 12.5px;
+}
+
+/* === Profile & Modal Deep Editorial Refinement === */
+.kitty-console-shell .card h2,
+.kitty-console-shell .card h3 {
+  font-family: var(--studio-font-serif);
+  letter-spacing: 0;
+}
+
+.kitty-console-shell .bg-gray-50\/80,
+.kitty-console-shell .bg-gray-50,
+.kitty-console-shell .bg-slate-50 {
+  background-color: var(--studio-soft) !important;
+}
+html.dark .kitty-console-shell .dark\:bg-dark-900\/30,
+html.dark .kitty-console-shell .dark\:bg-dark-800\/50,
+html.dark .kitty-console-shell .dark\:bg-dark-800 {
+  background-color: var(--studio-soft) !important;
+}
+
+
+/* === Checkout, Monitor & Full-Site Editorial Polish === */
+.kitty-console-shell .checkout-page {
+  --checkout-ink: var(--studio-ink);
+  --checkout-muted: var(--studio-ink-muted);
+  --checkout-line: var(--studio-line);
+  --checkout-line-strong: var(--studio-line-strong);
+  --checkout-surface: var(--studio-surface);
+  --checkout-surface-soft: var(--studio-soft);
+  --checkout-coral: var(--studio-ink);
+  --checkout-coral-soft: var(--studio-accent-soft);
+  --checkout-mint: var(--studio-accent);
+  --checkout-mint-soft: var(--studio-accent-soft);
+  --checkout-settlement: var(--studio-soft);
+  --checkout-shadow: none;
+}
+.kitty-console-shell .checkout-body {
+  border-top: 1px solid var(--studio-line) !important;
+  border: 1px solid var(--studio-line) !important;
+  border-radius: 22px !important;
+  background: var(--studio-surface) !important;
+  box-shadow: none !important;
+}
+.kitty-console-shell .checkout-tabs {
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 999px !important;
+  border: 1px solid var(--studio-line-strong) !important;
+  background: var(--studio-soft) !important;
+}
+.kitty-console-shell .checkout-tabs button {
+  border-radius: 999px !important;
+}
+.kitty-console-shell .checkout-tabs button.active {
+  background: var(--studio-ink) !important;
+  color: var(--studio-on-ink) !important;
+}
+.kitty-console-shell :is(.checkout-section, .checkout-summary, .checkout-account, .monitor-toolbar) {
+  border-radius: 20px !important;
+  border: 1px solid var(--studio-line) !important;
+  background: var(--studio-surface) !important;
+  box-shadow: none !important;
+}
+.kitty-console-shell .studio-kpi-card__value {
+  font-size:clamp(25px,2.1vw,32px);
+  line-height:1.4;
+  font-family: var(--studio-font-serif) !important;
+  letter-spacing: 0;
+}
+
+
+/* Sidebar Brand 2-Line Editorial Stack (Zero Horizontal Overflow) */
+.kitty-console-sidebar .sidebar-header {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  padding: 16px 16px 12px !important;
+  overflow: hidden !important;
+}
+
+.kitty-console-sidebar .sidebar-brand {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: center !important;
+  gap: 2px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+  overflow: hidden !important;
+}
+
+.kitty-console-sidebar .kitty-sidebar-wordmark {
+  display: inline-flex !important;
+  align-items: baseline !important;
+  max-width: 100% !important;
+  font-family: var(--studio-font-editorial, "Noto Serif SC", Georgia, serif) !important;
+  font-size: 18px !important;
+  font-weight: 400 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.15 !important;
+  color: var(--studio-ink, #20211d) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.kitty-console-sidebar .kitty-sidebar-sub {
+  display: block !important;
+  max-width: 100% !important;
+  font-family: var(--studio-font-mono, ui-monospace, monospace) !important;
+  font-size: 9.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.1em !important;
+  line-height: 1.2 !important;
+  color: var(--studio-ink-muted, #727469) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.kitty-console-sidebar nav {
+  padding-bottom: 18px !important;
+}
+
+/* Explicit local preview identity; never confuse fixtures with a live wallet. */
+.studio-demo-notice__dot { width:6px; height:6px; border-radius:50%; background:var(--studio-accent); flex-shrink:0; }
+.studio-coupon { position:relative; overflow:hidden; border:1px solid var(--studio-line-strong) !important; padding-top:26px !important; }
+.studio-coupon::before { content:'KITTY / MEMBER BENEFITS'; font:9px var(--studio-font-mono); letter-spacing:.15em; color:var(--studio-ink-muted); border-bottom:1px dashed var(--studio-line-strong); padding-bottom:12px; margin-bottom:6px; }
+.studio-coupon::after { content:''; position:absolute; top:42px; right:-9px; width:18px; height:18px; border-radius:50%; background:var(--studio-paper); border:1px solid var(--studio-line-strong); }
+.studio-coupon__value { font-family:var(--studio-font-editorial); font-size:25px !important; line-height:1.4; color:var(--studio-accent); }
+.studio-coupon.is-used { background:var(--studio-soft) !important; }
+.studio-coupon.is-used .studio-coupon__value { color:var(--studio-ink-muted); }
+.guide-page .guide-header { background:var(--studio-surface); border-color:var(--studio-line); }
+.guide-page .guide-content { background:var(--studio-surface); border:1px solid var(--studio-line); border-radius:22px; box-shadow:none; }
+.guide-page .guide-content :is(h2,h3) { font-family:var(--studio-font-editorial); }
+@media (prefers-reduced-motion:reduce) {
+  .kitty-studio-shell *, .modal-content *, .auth-studio-shell * { animation-duration:.01ms !important; transition-duration:.01ms !important; scroll-behavior:auto !important; }
+}
+@media (max-width:640px) {
+  .modal-content { max-height:calc(100dvh - 24px) !important; max-width:calc(100vw - 24px) !important; }
+}
+
+/* Keep the floating header a single useful row on narrow phones. */
+@media (max-width:640px) {
+  .kitty-studio-shell .kitty-studio-header { padding:10px 12px 6px !important; }
+  .kitty-studio-shell .kitty-studio-header .app-header-shell { gap:8px; padding:6px 8px !important; border-radius:28px !important; flex-wrap:nowrap !important; }
+  .kitty-studio-header .app-header-shell > div:first-child { flex:1 1 auto; min-width:0; }
+  .kitty-studio-header .app-header-controls { flex:0 0 auto; gap:6px; flex-wrap:nowrap !important; }
+  .kitty-studio-header :is(.studio-header-community,.studio-header-locale,.studio-header-subscription,[data-studio-pricing-link],.console-intelligence-button) { display:none !important; }
+  .kitty-studio-header .kitty-topbar-title { font-size:17px !important; max-width:145px; }
+  .kitty-studio-header :is(.customer-header-primary-actions,.console-header-tools) { display:contents !important; }
+  .kitty-studio-header .announcement-header-button { width:32px !important; height:32px !important; padding:0 !important; justify-content:center; }
+  .kitty-studio-header .announcement-header-button span { display:none !important; }
+  .studio-welcome { position:relative; display:block; padding-bottom:18px; }
+  .studio-welcome__mascot { position:absolute; top:0; right:0; margin:0 !important; width:42px; height:50px; }
+  .studio-welcome__mascot svg { width:42px; height:50px; }
+  .studio-welcome__title { padding-right:42px; font-size:26px; }
+  .studio-welcome__eyebrow { padding-right:42px; font-size:9px; }
+  .studio-welcome__sub { font-size:12px; }
+}
+
+@media (max-width:640px) {
+  .kitty-studio-header .kitty-console-mode-switch { display:none !important; }
+  .studio-welcome__mascot svg { width:42px !important; height:50px !important; max-width:100%; }
+}
+.studio-route-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:12px; }
+.studio-route-link { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 18px; border:1px solid var(--studio-line); border-radius:16px; background:var(--studio-surface); transition:border-color .15s,transform .15s; }
+.studio-route-link:hover { border-color:var(--studio-ink); transform:translateY(-2px); }
+.studio-route-link code { display:block; margin-top:5px; color:var(--studio-ink-muted); font-size:10px; }
+
+
+/* Full-window workspace: never constrain the console to a centered page.
+   Header, sidebar and content share these measurements in both workspaces. */
+.kitty-studio-shell {
+  --studio-window-gutter: 20px;
+  --studio-header-height: 80px;
+  --studio-sidebar-top: calc(var(--studio-header-height) + 16px);
+  --studio-sidebar-width: 256px;
+  width: 100%;
+  min-width: 0;
+}
+.kitty-studio-shell.kitty-admin-shell { --studio-sidebar-width: 230px; }
+.kitty-studio-shell.is-sidebar-collapsed { --studio-sidebar-width: 72px; }
+.kitty-studio-shell.kitty-admin-shell.is-sidebar-collapsed { --studio-sidebar-width: 68px; }
+.kitty-studio-shell > .kitty-studio-header {
+  width: 100%;
+  height: var(--studio-header-height);
+  min-height: var(--studio-header-height);
+  padding: 14px var(--studio-window-gutter) 12px !important;
+  z-index: 45;
+}
+.kitty-studio-shell > .kitty-studio-header .app-header-shell {
+  height: 54px !important;
+  min-width: 0;
+  max-width: none;
+  flex-wrap: nowrap !important;
+}
+.kitty-studio-header .app-header-controls { flex: 0 0 auto; flex-wrap: nowrap !important; white-space: nowrap; }
+.kitty-studio-header .kitty-console-mode-switch { flex-shrink: 0; white-space: nowrap; }
+.studio-header-brand { display: inline-flex; flex-shrink: 0; padding-right: 14px; border-right: 1px solid var(--studio-line); }
+.kitty-studio-shell .kitty-console-sidebar {
+  top: var(--studio-sidebar-top);
+  bottom: var(--studio-window-gutter);
+  left: var(--studio-window-gutter);
+  height: auto;
+  width: var(--studio-sidebar-width);
+  border: 1px solid var(--studio-ink-muted) !important;
+  border-radius: 20px;
+  overflow: visible;
+}
+.studio-sidebar-directory { display: flex; flex-shrink: 0; align-items: baseline; gap: 10px; padding: 18px 20px 12px; font: 24px var(--studio-font-editorial); color: var(--studio-ink); }
+.studio-sidebar-directory__caption { font: 8px var(--studio-font-mono); letter-spacing: .12em; color: var(--studio-ink-muted); }
+.studio-sidebar-directory.is-collapsed { padding: 18px 0 12px; justify-content: center; }
+.kitty-studio-shell .kitty-console-sidebar .sidebar-header { display: none !important; }
+.kitty-studio-shell .kitty-console-main {
+  width: auto;
+  min-height: calc(100dvh - var(--studio-header-height));
+  margin-inline-start: calc(var(--studio-sidebar-width) + var(--studio-window-gutter)) !important;
+  margin-inline-end: 0 !important;
+}
+.kitty-studio-shell .kitty-console-content:is(.is-customer-content, .is-admin-content) {
+  width: 100%;
+  max-width: none !important;
+  margin-inline: 0 !important;
+  padding: 16px var(--studio-window-gutter) 36px 28px !important;
+}
+/* Only page-level wrappers are stretched. Dialogs, inputs and readable copy
+   keep their intentional width limits. */
+.kitty-studio-shell .kitty-console-content > :where(div, section, article) {
+  max-width: none;
+  margin-inline: 0;
+}
+.kitty-studio-shell.app-layout-contained .kitty-console-main { min-height: 0; }
+@media (max-width: 1439px) {
+  .kitty-studio-header .kitty-console-mode-switch__btn { padding-inline: 9px; }
+  .kitty-studio-header :is(.studio-header-subscription, .studio-header-community, [data-studio-pricing-link]) { display: none !important; }
+  .kitty-studio-header [aria-label="用户菜单"] > .text-left { display: none !important; }
+}
+@media (max-width: 1199px) {
+}
+@media (max-width: 1023px) {
+  .kitty-studio-shell { --studio-window-gutter: 14px; }
+  .kitty-studio-shell .kitty-console-main { margin-inline-start: 0 !important; }
+  .kitty-studio-shell .kitty-console-content:is(.is-customer-content, .is-admin-content) { padding-inline: var(--studio-window-gutter) !important; }
+  .kitty-studio-shell .kitty-console-sidebar { width: 256px; top: calc(var(--studio-header-height) + 8px); }
+  .kitty-studio-shell .kitty-console-sidebar[data-mobile-open="false"] { transform: translateX(calc(-100% - var(--studio-window-gutter))); }
+  .kitty-studio-shell .kitty-console-sidebar .sidebar-header { display: flex !important; }
+  .kitty-studio-shell .studio-sidebar-directory { display: none; }
+}
+@media (max-width: 640px) {
+  .kitty-studio-shell { --studio-window-gutter: 12px; --studio-header-height: 74px; }
+  .kitty-studio-shell > .kitty-studio-header { padding-block: 10px !important; }
+  .studio-header-brand { border-right: 0; padding-right: 0; max-width: 150px; overflow: hidden; }
+  .studio-header-brand .kitty-brand { gap: 4px; }
+}
+
+
+/* Relaxed editorial typography: normal-width glyphs, not compressed display text. */
+:is(.kitty-studio-shell, .modal-content, .auth-studio-shell) {
+  font-synthesis: none;
+  font-stretch: normal;
+}
+.kitty-studio-shell :is(.studio-page-intro__title, h1, h2),
+.modal-content .modal-title {
+  font-weight: 400;
+  letter-spacing: 0 !important;
+  line-height: 1.35;
+}
+.kitty-studio-shell .sidebar-link { font-weight: 400 !important; }
+.kitty-studio-shell .sidebar-link.sidebar-link-active { font-weight: 500 !important; }
+.kitty-studio-shell .kitty-sidebar-wordmark {
+  font-family: var(--studio-font-sans) !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.35 !important;
+}
+:is(.kitty-studio-shell, .auth-studio-shell) .studio-kpi-card__value {
+  font-family: var(--studio-font-numeric) !important;
+  font-weight: 400 !important;
+  letter-spacing: 0 !important;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+
+/* One shared moving selection capsule, including across page-layout remounts. */
+.kitty-studio-shell .sidebar-nav { position: relative; isolation: isolate; }
+.studio-sidebar-active-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 999px;
+  background: var(--studio-ink);
+  will-change: transform;
+}
+.studio-sidebar-active-pill.is-ready {
+  transition: transform 300ms cubic-bezier(.22,.68,0,1), width 220ms ease, height 220ms ease, opacity 140ms ease;
+}
+.kitty-studio-shell .sidebar-nav.has-active-pill .sidebar-link { position: relative; z-index: 1; }
+.kitty-studio-shell .sidebar-nav.has-active-pill .sidebar-link.sidebar-link-active,
+.kitty-studio-shell .sidebar-nav.has-active-pill .sidebar-link[aria-current="page"] {
+  background: transparent !important;
+  border-color: transparent !important;
+  transition: color 140ms ease 70ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-sidebar-active-pill.is-ready { transition: none !important; }
+}
+
+/* The type system is shared by both consoles, public/auth pages and Teleport UI. */
+html.kitty-console-theme,
+.kitty-console-shell,
+.kitty-studio-shell {
+  --kc-font: var(--studio-font-sans);
+}
+html.kitty-console-theme :is(button, input, select, textarea, .font-sans) {
+  font-family: var(--studio-font-sans);
+}
+html.kitty-console-theme :is(code, pre, kbd, .font-mono) {
+  font-family: var(--studio-font-mono);
+}
+html.kitty-console-theme .font-serif {
+  font-family: var(--studio-font-serif);
+}
+html.kitty-console-theme :is(h1, h2, .modal-title, .dialog-title) {
+  font-family: var(--studio-font-serif);
+  font-weight: 400;
+  letter-spacing: 0;
+  font-stretch: normal;
+}
+html.kitty-console-theme :is(.modal-content, .dialog-container, .dropdown, .select-dropdown-portal) {
+  color: var(--studio-ink);
+  font-family: var(--studio-font-sans);
+}
+/* Explicit foreground/background pairs, never a blanket white-text override. */
+html.kitty-console-theme .btn-primary {
+  background: var(--studio-ink);
+  color: var(--studio-on-ink);
+}
+.kitty-console-shell .studio-sidebar-active-pill { background: var(--studio-ink); }
+html.dark .kitty-console-shell .sidebar-link-active { color: var(--studio-on-ink) !important; }
+html.dark .kitty-console-shell .sidebar-link-active :is(svg, .sidebar-label, .sidebar-label-text) { color: inherit; }
+.kitty-console-shell .sidebar-link-active .sidebar-promo-badge { background: transparent !important; color: inherit !important; border-color: currentColor; }

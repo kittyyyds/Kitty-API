@@ -215,6 +215,38 @@ func TestDashboardAggregationService_StartupGroupSyncUsesIndependentLongLivedLea
 	require.Equal(t, 1, repo.groupRollupCalls)
 }
 
+type dashboardAggregationCacheRateBackfillRepoTestStub struct {
+	*dashboardAggregationRepoTestStub
+	backfillCalls int
+	backfillErr   error
+}
+
+func (s *dashboardAggregationCacheRateBackfillRepoTestStub) BackfillMissingCacheRateMetrics(ctx context.Context) error {
+	s.backfillCalls++
+	return s.backfillErr
+}
+
+func TestDashboardAggregationService_StartupCacheRateBackfillUsesIndependentLeaderLock(t *testing.T) {
+	delegate := &fakeLeaderLockCache{}
+	_, err := delegate.TryAcquireLeaderLock(context.Background(), dashboardAggregationLeaderLockKey, "periodic-peer", time.Hour)
+	require.NoError(t, err)
+	cache := &dashboardAggregationLeaderLockRecordingCache{delegate: delegate}
+	repo := &dashboardAggregationCacheRateBackfillRepoTestStub{dashboardAggregationRepoTestStub: &dashboardAggregationRepoTestStub{}}
+	svc := &DashboardAggregationService{
+		repo:       repo,
+		lockCache:  cache,
+		instanceID: "startup-instance",
+	}
+
+	svc.runStartupCacheRateBackfill()
+
+	require.Len(t, cache.acquireKeys, 1)
+	require.Equal(t, dashboardAggregationCacheRateBackfillLeaderLockKey, cache.acquireKeys[0])
+	require.Len(t, cache.acquireTTLs, 1)
+	require.Greater(t, cache.acquireTTLs[0], defaultDashboardAggregationBackfillTimeout)
+	require.Equal(t, 1, repo.backfillCalls)
+}
+
 func TestDashboardAggregationService_CleanupRetentionFailure_DoesNotRecord(t *testing.T) {
 	repo := &dashboardAggregationRepoTestStub{cleanupAggregatesErr: errors.New("清理失败")}
 	svc := &DashboardAggregationService{

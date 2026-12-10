@@ -178,11 +178,7 @@ func (r *securityPolicyTestModerationRepo) UpdateLogEmailSent(context.Context, i
 
 func (r *securityPolicyTestModerationRepo) UpdateLogOverturned(_ context.Context, id int64) error {
 	r.overturned = append(r.overturned, id)
-	for i := range r.logs {
-		if r.logs[i].ID == id {
-			r.logs[i].Overturned = true
-		}
-	}
+
 	return nil
 }
 

@@ -175,16 +175,79 @@
       <div class="card p-6">
         <div class="flex flex-col items-center space-y-4">
           <p class="text-lg font-semibold text-gray-900 dark:text-white">{{ scanTitle }}</p>
-          <div :class="['payment-status__qr-frame relative rounded-lg border-2 p-4', qrBorderClass]">
-            <canvas ref="qrCanvas" class="payment-status__qr-canvas mx-auto"></canvas>
-            <!-- Brand logo overlay -->
-            <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <span :class="['rounded-full p-2 shadow ring-2 ring-white', qrLogoBgClass]">
-                <img :src="qrLogoIcon" alt="" class="h-5 w-5 brightness-0 invert" />
+          <div
+            v-if="isAlipayBill"
+            data-test="alipay-bill-amount-box"
+            class="w-full rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-center dark:border-amber-700/60 dark:bg-amber-950/30"
+          >
+            <p class="text-xs font-medium text-amber-800 dark:text-amber-200">
+              {{ t('payment.qr.alipayBillExactAmountTitle') }}
+            </p>
+            <div class="mt-1 flex items-center justify-center gap-2">
+              <span class="text-2xl font-bold tabular-nums text-red-600 dark:text-red-400">
+                {{ displayPaymentAmount }}
               </span>
+              <button
+                type="button"
+                data-test="copy-alipay-bill-amount"
+                class="rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-100 dark:border-amber-700 dark:bg-dark-800 dark:text-amber-200"
+                @click="copyExactPayAmount"
+              >
+                {{ amountCopied ? t('common.copied') : t('payment.qr.copyExactAmount') }}
+              </button>
             </div>
+            <p class="mt-1.5 text-xs leading-relaxed text-amber-700 dark:text-amber-300">
+              {{ isAlipayBillPidMode ? t('payment.qr.alipayBillPidAmountHint') : t('payment.qr.alipayBillFixedQrHint', { amount: displayPaymentAmount }) }}
+            </p>
+          </div>
+          <div :class="['payment-status__qr-frame relative rounded-lg border-2 p-4', qrBorderClass]">
+            <img
+              v-if="isQrImageDirect"
+              :src="qrUrl"
+              alt="Payment QR Code"
+              data-test="alipay-bill-qr-image"
+              class="mx-auto max-h-72 w-auto max-w-full rounded-lg object-contain"
+            />
+            <template v-else>
+              <canvas ref="qrCanvas" class="payment-status__qr-canvas mx-auto"></canvas>
+              <!-- Brand logo overlay -->
+              <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <span :class="['rounded-full p-2 shadow ring-2 ring-white', qrLogoBgClass]">
+                  <img :src="qrLogoIcon" alt="" class="h-5 w-5 brightness-0 invert" />
+                </span>
+              </div>
+            </template>
           </div>
           <p v-if="scanHint" class="text-center text-sm text-gray-500 dark:text-gray-400">{{ scanHint }}</p>
+          <button
+            v-if="isAlipayBill && isQrImageDirect"
+            type="button"
+            data-test="save-alipay-bill-qr"
+            class="btn btn-secondary inline-flex w-full items-center justify-center gap-2 sm:hidden"
+            @click="saveQRCode"
+          >
+            <Icon name="download" size="sm" />
+            {{ t('payment.qr.saveQRCode') }}
+          </button>
+          <a
+            v-else-if="isAlipayBill && qrUrl"
+            :href="alipayBillLaunchUrl"
+            data-test="open-alipay-bill-app"
+            class="btn btn-alipay inline-flex w-full items-center justify-center gap-2 sm:hidden"
+          >
+            <Icon name="externalLink" size="sm" />
+            {{ t('payment.qr.openAlipayApp') }}
+          </a>
+          <button
+            v-if="isAlipayBill"
+            type="button"
+            data-test="verify-alipay-bill-now"
+            class="btn btn-primary w-full"
+            :disabled="verifyingNow"
+            @click="handleVerifyNow"
+          >
+            {{ verifyingNow ? t('common.processing') : t('payment.qr.verifyPaymentNow') }}
+          </button>
           <button v-if="payUrl" class="btn btn-secondary text-sm" @click="reopenPopup">
             {{ t('payment.qr.openPayWindow') }}
           </button>
@@ -232,7 +295,7 @@ import { usePaymentStore } from '@/stores/payment'
 import { useAppStore } from '@/stores'
 import { paymentAPI } from '@/api/payment'
 import { extractI18nErrorMessage } from '@/utils/apiError'
-import { getPaymentPopupFeatures, isBuiltInAlipayMethod, isBuiltInWxpayMethod } from '@/components/payment/providerConfig'
+import { getPaymentPopupFeatures, isAlipayBillMethod, isBuiltInAlipayMethod, isBuiltInWxpayMethod, isQrCodeImageDataUrl } from '@/components/payment/providerConfig'
 import { currencySymbol, formatPaymentAmount, normalizePaymentCurrency } from '@/components/payment/currency'
 import type { PaymentOrder } from '@/types/payment'
 import Icon from '@/components/icons/Icon.vue'
@@ -253,6 +316,7 @@ const props = defineProps<{
   qrCode: string
   expiresAt: string
   paymentType: string
+  providerKey?: string
   payUrl?: string
   orderType?: string
   currency?: string
@@ -299,10 +363,21 @@ let alipayLauncher: AlipayDeepLinkLauncher | null = null
 const VERIFY_RETRY_INTERVAL_MS = 15000
 const VERIFY_RETRY_MAX_ATTEMPTS = 6
 
-const isAlipay = computed(() => isBuiltInAlipayMethod(props.paymentType))
+const isAlipayBill = computed(() => isAlipayBillMethod(props.paymentType) || props.providerKey === 'alipay_bill')
+const isAlipay = computed(() => isBuiltInAlipayMethod(props.paymentType) || isAlipayBill.value)
 const isWxpay = computed(() => isBuiltInWxpayMethod(props.paymentType))
-const isMobileAlipayDeepLink = computed(() => props.mobileAlipayDeepLink === true && isAlipay.value && !!qrUrl.value)
+const isMobileAlipayDeepLink = computed(() => !isAlipayBill.value && props.mobileAlipayDeepLink === true && isBuiltInAlipayMethod(props.paymentType) && !!qrUrl.value)
 const showQRCode = computed(() => !!qrUrl.value && (!isMobileAlipayDeepLink.value || deepLinkFallbackVisible.value))
+const amountCopied = ref(false)
+const verifyingNow = ref(false)
+const isAlipayBillPidMode = computed(() => isAlipayBill.value && qrUrl.value.startsWith('alipays://'))
+const isQrImageDirect = computed(() => isQrCodeImageDataUrl(qrUrl.value))
+const alipayBillLaunchUrl = computed(() => {
+  if (!qrUrl.value) return ''
+  return qrUrl.value.startsWith('alipays://')
+    ? qrUrl.value
+    : `alipays://platformapi/startapp?saId=10000007&qrcode=${encodeURIComponent(qrUrl.value)}`
+})
 
 const qrBorderClass = computed(() => {
   if (isAlipay.value) return 'border-[#00AEEF] bg-blue-50 dark:border-[#00AEEF]/70 dark:bg-blue-950/20'
@@ -368,7 +443,7 @@ function setOutcome(next: PaymentOutcome) {
 
 async function renderQR() {
   await nextTick()
-  if (!showQRCode.value || !qrCanvas.value || !qrUrl.value) return
+  if (!showQRCode.value || isQrImageDirect.value || !qrCanvas.value || !qrUrl.value) return
   const cardWidth = qrCanvas.value.closest<HTMLElement>('.card')?.clientWidth ?? 0
   const viewportWidth = document.documentElement.clientWidth || window.innerWidth
   const availableWidth = cardWidth > 0 ? cardWidth - 84 : viewportWidth - 120
@@ -393,11 +468,52 @@ function reopenAlipay() {
   alipayLauncher?.launch()
 }
 
+async function copyExactPayAmount() {
+  const numericAmount = (props.payAmount || props.amount || 0).toFixed(2)
+  try {
+    await navigator.clipboard.writeText(numericAmount)
+    amountCopied.value = true
+    setTimeout(() => { amountCopied.value = false }, 2000)
+  } catch {
+    appStore.showError(t('common.copyFailed'))
+  }
+}
+
+async function handleVerifyNow() {
+  if (verifyingNow.value || !props.orderId || outcome.value) return
+  verifyingNow.value = true
+  try {
+    let order: PaymentOrder | null = null
+    if (props.outTradeNo) {
+      const res = await paymentAPI.verifyOrder(props.outTradeNo)
+      order = res.data ?? null
+    } else {
+      order = await paymentStore.pollOrderStatus(props.orderId)
+    }
+    if (order && isSuccessStatus(order.status)) {
+      cleanup()
+      paidOrder.value = order
+      setOutcome('success')
+      emit('success')
+      return
+    }
+    appStore.showInfo?.(t('payment.qr.verifyPendingTip'))
+  } catch (err: unknown) {
+    appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
+  } finally {
+    verifyingNow.value = false
+  }
+}
+
 function saveQRCode() {
-  const canvas = qrCanvas.value
-  if (!canvas) return
   const link = document.createElement('a')
-  link.href = canvas.toDataURL('image/png')
+  if (isQrImageDirect.value && qrUrl.value) {
+    link.href = qrUrl.value
+  } else {
+    const canvas = qrCanvas.value
+    if (!canvas) return
+    link.href = canvas.toDataURL('image/png')
+  }
   link.download = `alipay-${props.outTradeNo || props.orderId}.png`
   document.body.appendChild(link)
   link.click()

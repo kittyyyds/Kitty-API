@@ -19,6 +19,25 @@ const (
 )
 
 const (
+	AnnouncementCategorySystem  = "system"
+	AnnouncementCategoryPricing = "pricing"
+	AnnouncementCategoryModel   = "model"
+)
+
+func NormalizeAnnouncementCategory(raw string) (string, bool) {
+	cat := strings.TrimSpace(strings.ToLower(raw))
+	if cat == "" {
+		return AnnouncementCategorySystem, true
+	}
+	switch cat {
+	case AnnouncementCategorySystem, AnnouncementCategoryPricing, AnnouncementCategoryModel:
+		return cat, true
+	default:
+		return "", false
+	}
+}
+
+const (
 	AnnouncementConditionTypeSubscription = "subscription"
 	AnnouncementConditionTypeBalance      = "balance"
 )
@@ -200,18 +219,22 @@ func (c AnnouncementCondition) validate() error {
 }
 
 type Announcement struct {
-	ID         int64
-	Title      string
-	Content    string
-	Status     string
-	NotifyMode string
-	Targeting  AnnouncementTargeting
-	StartsAt   *time.Time
-	EndsAt     *time.Time
-	CreatedBy  *int64
-	UpdatedBy  *int64
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	ID               int64
+	Title            string
+	Content          string
+	Category         string
+	Status           string
+	NotifyMode       string
+	IsPinned         bool
+	IsCategoryPinned bool
+	ReadCount        int64
+	Targeting        AnnouncementTargeting
+	StartsAt         *time.Time
+	EndsAt           *time.Time
+	CreatedBy        *int64
+	UpdatedBy        *int64
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 func (a *Announcement) IsActiveAt(now time.Time) bool {

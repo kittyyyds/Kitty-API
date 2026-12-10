@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
+	"github.com/lib/pq"
 )
 
 func intelligenceScheduleKey(id int64) string {
@@ -74,19 +75,70 @@ func (r *accountRepository) IntelligenceSchedules(ctx context.Context) ([]servic
 	sort.Slice(plans, func(i, j int) bool { return plans[i].NextRunAt.Before(*plans[j].NextRunAt) })
 	return plans, rows.Err()
 }
+func (r *accountRepository) IntelligenceSchedulesByAccountIDs(ctx context.Context, ids []int64) ([]service.AccountIntelligenceSchedule, error) {
+	if len(ids) == 0 {
+		return []service.AccountIntelligenceSchedule{}, nil
+	}
+	keys := make([]string, 0, len(ids))
+	for _, id := range ids {
+		keys = append(keys, intelligenceScheduleKey(id))
+	}
+	rows, err := r.sql.QueryContext(ctx, `SELECT key,value FROM settings WHERE key = ANY($1)`, pq.Array(keys))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	plans := make([]service.AccountIntelligenceSchedule, 0, len(ids))
+	for rows.Next() {
+		var key, raw string
+		if err = rows.Scan(&key, &raw); err != nil {
+			return nil, err
+		}
+		var p service.AccountIntelligenceSchedule
+		if json.Unmarshal([]byte(raw), &p) != nil {
+			continue
+		}
+		if p.AccountID <= 0 {
+			var parsedID int64
+			if _, scanErr := fmt.Sscanf(key, service.AccountIntelligenceSchedulePrefix+"%d", &parsedID); scanErr == nil {
+				p.AccountID = parsedID
+			}
+		}
+		plans = append(plans, p)
+	}
+	return plans, rows.Err()
+}
+func (r *accountRepository) IntelligenceSchedulePatchState(ctx context.Context, accountID int64, revision int64, patch map[string]any) (bool, error) {
+	if len(patch) == 0 {
+		return true, nil
+	}
+	rawPatch, err := json.Marshal(patch)
+	if err != nil {
+		return false, err
+	}
+	result, err := r.sql.ExecContext(ctx, `UPDATE settings SET value=(value::jsonb || $3::jsonb)::text,updated_at=NOW() WHERE key=$1 AND (value::jsonb->>'revision')::bigint=$2`, intelligenceScheduleKey(accountID), revision, string(rawPatch))
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
+}
 func (r *accountRepository) IntelligenceScheduleClaim(ctx context.Context, p *service.AccountIntelligenceSchedule, now, next time.Time) (bool, error) {
 	if !p.Enabled || p.NextRunAt == nil || p.NextRunAt.After(now) {
 		return false, nil
-	}
-	old, err := json.Marshal(p)
-	if err != nil {
-		return false, err
 	}
 	patch, err := json.Marshal(map[string]any{"next_run_at": next, "last_attempt_at": now, "last_error": ""})
 	if err != nil {
 		return false, err
 	}
-	result, err := r.sql.ExecContext(ctx, `UPDATE settings SET value=(value::jsonb || $3::jsonb)::text,updated_at=NOW() WHERE key=$1 AND value::jsonb=$2::jsonb`, intelligenceScheduleKey(p.AccountID), string(old), string(patch))
+	result, err := r.sql.ExecContext(ctx, `
+		UPDATE settings
+		SET value=(value::jsonb || $4::jsonb)::text, updated_at=NOW()
+		WHERE key=$1
+		  AND (value::jsonb->>'revision')::bigint=$2
+		  AND COALESCE((value::jsonb->>'enabled')::boolean, false)=true
+		  AND (value::jsonb->>'next_run_at')::timestamptz=$3`,
+		intelligenceScheduleKey(p.AccountID), p.Revision, *p.NextRunAt, string(patch))
 	if err != nil {
 		return false, err
 	}

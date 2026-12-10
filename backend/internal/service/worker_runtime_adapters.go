@@ -22,6 +22,7 @@ const (
 )
 
 const paymentOrderExpiryWorkerTimeout = paymentOrderExpiryLockAcquireTimeout + 2*expiryCheckTimeout + time.Second
+const alipayBillReconcileWorkerTimeout = paymentOrderExpiryLockAcquireTimeout + alipayBillReconcileTimeout + time.Second
 
 const userMessageQueueCleanupWorkerTimeout = 10*time.Second + 1000*2*time.Second + time.Second
 
@@ -170,6 +171,27 @@ func NewPaymentOrderExpiryWorker(svc *PaymentOrderExpiryService) (*workerruntime
 		Timeout:        paymentOrderExpiryWorkerTimeout,
 		RunImmediately: true,
 		Run:            svc.Run,
+	})
+}
+
+// NewAlipayBillReconcileWorker 按 4 秒间隔对待支付的支付宝商家账单免挂订单执行轻量后台对账。
+func NewAlipayBillReconcileWorker(svc *PaymentOrderExpiryService) (*workerruntime.PeriodicJob, error) {
+	if svc == nil {
+		return nil, fmt.Errorf("payment order expiry service is required")
+	}
+	return workerruntime.NewPeriodicJob(workerruntime.PeriodicJobSpec{
+		Descriptor: workerruntime.Descriptor{
+			Name:             "payment-alipay-bill-reconcile",
+			Kind:             workerruntime.KindPeriodic,
+			Group:            "maintenance",
+			CoordinationMode: workerruntime.CoordinationSingletonRun,
+			Description:      "Polls Alipay merchant account logs for pending alipay_bill orders",
+			Tags:             []string{"payments", "alipay_bill", "reconciliation"},
+		},
+		Interval:       4 * time.Second,
+		Timeout:        alipayBillReconcileWorkerTimeout,
+		RunImmediately: false,
+		Run:            svc.RunAlipayBillReconcile,
 	})
 }
 

@@ -519,6 +519,9 @@ func TestChannelMonitorV2SQLTaxonomyContainsGoNeedles(t *testing.T) {
 		"gateway timeout",
 		"connection refused",
 		"unexpected eof",
+		"内容审计",
+		"防蒸馏",
+		"no available account",
 	}
 	for _, needle := range needles {
 		require.Containsf(t, strings.ToLower(sql), strings.ToLower(needle), "SQL taxonomy missing Go needle %q", needle)
@@ -603,4 +606,12 @@ func TestChannelMonitorV2CatalogFilterClearsMultiSelectDimensions(t *testing.T) 
 	// Group seeding without multi-select uses full config allow-list.
 	require.Equal(t, []int64{3, 4}, configuredChannelMonitorV2GroupIDs(catalog, cfg))
 	require.Equal(t, []int64{3}, configuredChannelMonitorV2GroupIDs(filter, cfg))
+}
+
+func TestOpsClientRejectionSQLIncludesPermissionAndRoutingNotFound(t *testing.T) {
+	sql := strings.ToLower(opsClientRejectionSQL("current_error"))
+	require.Contains(t, sql, "'permission_error'")
+	require.Contains(t, sql, "'not_found_error'")
+	require.Contains(t, sql, "upstream_status_code, 0) = 0")
+	require.Contains(t, sql, "error_source, '') <> 'upstream_http'")
 }

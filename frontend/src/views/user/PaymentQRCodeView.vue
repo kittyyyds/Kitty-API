@@ -5,7 +5,8 @@
         {{ qrUrl ? scanTitle : t('payment.qr.payInNewWindow') }}
       </h2>
       <div v-if="qrUrl" class="rounded-2xl bg-white p-6 shadow-lg dark:bg-dark-800">
-        <canvas ref="qrCanvas" class="customer-payment-qr mx-auto"></canvas>
+        <img v-if="isQrImageDirect" :src="qrUrl" alt="Payment QR" class="mx-auto max-h-72 w-auto max-w-full rounded-lg object-contain" />
+        <canvas v-else ref="qrCanvas" class="customer-payment-qr mx-auto"></canvas>
       </div>
       <!-- Scan prompt for QR code -->
       <p v-if="qrUrl && !expired && scanHint" class="text-center text-sm text-gray-500 dark:text-gray-400">
@@ -41,7 +42,7 @@ import { usePaymentStore } from '@/stores/payment'
 import { paymentAPI } from '@/api/payment'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import { useAppStore } from '@/stores'
-import { isBuiltInAlipayMethod, isBuiltInWxpayMethod } from '@/components/payment/providerConfig'
+import { isAlipayBillMethod, isBuiltInAlipayMethod, isBuiltInWxpayMethod, isQrCodeImageDataUrl } from '@/components/payment/providerConfig'
 import QRCode from 'qrcode'
 import alipayIcon from '@/assets/icons/alipay.svg'
 import wxpayIcon from '@/assets/icons/wxpay.svg'
@@ -70,8 +71,9 @@ const countdownDisplay = computed(() => {
   return m.toString().padStart(2, '0') + ':' + s.toString().padStart(2, '0')
 })
 
-const isAlipay = computed(() => isBuiltInAlipayMethod(paymentType.value))
+const isAlipay = computed(() => isBuiltInAlipayMethod(paymentType.value) || isAlipayBillMethod(paymentType.value))
 const isWxpay = computed(() => isBuiltInWxpayMethod(paymentType.value))
+const isQrImageDirect = computed(() => isQrCodeImageDataUrl(qrUrl.value))
 
 const scanTitle = computed(() => {
   if (isAlipay.value) return t('payment.qr.scanAlipay')
@@ -93,7 +95,7 @@ function getLogoForType(): string | null {
 
 async function renderQR() {
   await nextTick()
-  if (!qrCanvas.value || !qrUrl.value) return
+  if (isQrImageDirect.value || !qrCanvas.value || !qrUrl.value) return
 
   // Use medium error correction to support logo overlay while keeping QR code scannable
   const logoSrc = getLogoForType()

@@ -20,6 +20,8 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { ChartOptions } from 'chart.js'
+import { useChartTheme } from '@/composables/useChartTheme'
 import { useI18n } from 'vue-i18n'
 import {
   Chart as ChartJS,
@@ -85,27 +87,23 @@ const chartData = computed(() => {
   }
 })
 
-const chartOptions = {
-  responsive: true,
-  maintainAspectRatio: false,
-  interaction: { mode: 'index' as const, intersect: false },
-  scales: {
-    y: {
-      type: 'linear' as const,
-      display: true,
-      position: 'left' as const,
-      title: { display: true, text: t('payment.admin.revenue') },
+const chartTheme = useChartTheme()
+const chartOptions = computed<ChartOptions<'line'>>(() => {
+  const palette = chartTheme.value
+  return {
+    responsive:true,
+    maintainAspectRatio:false,
+    interaction:{ mode:'index', intersect:false },
+    scales:{
+      x:{ ticks:{ color:palette.text }, grid:{ color:palette.grid }, border:{ color:palette.grid } },
+      y:{ type:'linear', display:true, position:'left', ticks:{ color:palette.text }, grid:{ color:palette.grid }, border:{ color:palette.grid }, title:{ display:true, text:t('payment.admin.revenue'), color:palette.text } },
+      y1:{ type:'linear', display:true, position:'right', ticks:{ color:palette.text }, border:{ color:palette.grid }, title:{ display:true, text:t('payment.admin.orderCount'), color:palette.text }, grid:{ drawOnChartArea:false } },
     },
-    y1: {
-      type: 'linear' as const,
-      display: true,
-      position: 'right' as const,
-      title: { display: true, text: t('payment.admin.orderCount') },
-      grid: { drawOnChartArea: false },
-    }
-  },
-  plugins: {
-    legend: { position: 'top' as const },
+    plugins:{
+      legend:{ position:'top', labels:{ color:palette.text, usePointStyle:true, boxWidth:8 } },
+      tooltip:{ backgroundColor:palette.surface, titleColor:palette.ink, bodyColor:palette.text, borderColor:palette.grid, borderWidth:1, padding:12 },
+    },
   }
-}
+})
+
 </script>

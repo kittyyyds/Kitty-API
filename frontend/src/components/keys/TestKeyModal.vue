@@ -3,6 +3,7 @@
     :show="show"
     :title="t('keys.test.title')"
     width="normal"
+    content-class="studio-key-dialog key-test-dialog"
     :close-on-escape="!running"
     :show-close-button="!running"
     @close="close"
@@ -27,12 +28,12 @@
         </div>
         <span
           :class="[
-            'shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold',
+            'key-status-chip shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold',
             apiKey.status === 'active'
               ? 'bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-400'
               : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400'
           ]"
-        >{{ apiKey.status }}</span>
+        >{{ t(`keys.status.${apiKey.status}`) }}</span>
       </div>
 
       <div class="space-y-1.5">
@@ -109,10 +110,10 @@
     </form>
     <template #footer>
       <div class="flex justify-end gap-3">
-        <button type="button" class="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-dark-600 dark:text-gray-300 dark:hover:bg-dark-500" :disabled="running" @click="close">{{ t('common.close') }}</button>
+        <button type="button" class="btn btn-secondary rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-dark-600 dark:text-gray-300 dark:hover:bg-dark-500" :disabled="running" @click="close">{{ t('common.close') }}</button>
         <button
           :class="[
-            'flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-white transition-all',
+            'btn btn-primary flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-white transition-all',
             !canStartTest
               ? 'cursor-not-allowed bg-primary-400'
               : result

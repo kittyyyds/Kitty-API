@@ -9,10 +9,15 @@ export interface AccountIntelligenceInput { request_id: string; kind: 'candy' | 
 export interface AccountIntelligenceSchedule {
  account_id: number; revision: number; enabled: boolean; kind: 'candy' | 'custom'; model: string; reasoning_effort: string; prompt: string;
  cron_expression: string; max_results: number; timezone: string; next_run_at: string | null; last_attempt_at: string | null; last_error: string;
+ auto_pause_enabled?: boolean; pause_threshold?: number; resume_threshold?: number;
+ consecutive_incorrect?: number; consecutive_correct?: number; auto_paused_by_intelligence?: boolean;
+ auto_paused_at?: string | null; auto_resumed_at?: string | null;
 }
+export type AccountIntelligenceScheduleSaveInput = AccountIntelligenceSchedule & { run_now?: boolean }
 export const accountIntelligence = {
  schedule: async (id: number): Promise<AccountIntelligenceSchedule> => (await apiClient.get(`/admin/accounts/${id}/intelligence-schedule`)).data,
- saveSchedule: async (id: number, input: AccountIntelligenceSchedule): Promise<AccountIntelligenceSchedule> => (await apiClient.put(`/admin/accounts/${id}/intelligence-schedule`, input)).data,
+ schedulesBatch: async (ids: number[]): Promise<AccountIntelligenceSchedule[]> => (await apiClient.get('/admin/accounts/intelligence-schedules/batch', { params: { ids: ids.join(',') } })).data,
+ saveSchedule: async (id: number, input: AccountIntelligenceScheduleSaveInput): Promise<AccountIntelligenceSchedule> => (await apiClient.put(`/admin/accounts/${id}/intelligence-schedule`, input)).data,
  history: async (id: number, offset = 0): Promise<AccountIntelligenceTest[]> => (await apiClient.get(`/admin/accounts/${id}/intelligence-tests`, { params: { limit: 50, offset } })).data,
  recent: async (ids: number[]): Promise<AccountIntelligenceTest[]> => (await apiClient.get('/admin/accounts/intelligence-tests/recent', { params: { ids: ids.join(',') } })).data,
  start: async (id: number, input: AccountIntelligenceInput): Promise<AccountIntelligenceTest> => (await apiClient.post(`/admin/accounts/${id}/intelligence-tests`, input)).data,

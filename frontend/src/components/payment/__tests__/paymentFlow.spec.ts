@@ -329,6 +329,42 @@ describe('decidePaymentLaunch', () => {
     // wxpay mobile with pay_url still redirects
     expect(decision.kind).toBe('redirect_waiting')
   })
+
+  it('always routes alipay_bill directly to in-page qr_waiting without popup redirects', () => {
+    const decision = decidePaymentLaunch(createOrderResult({
+      payment_type: 'alipay_bill',
+      qr_code: 'https://qr.alipay.com/tsx12345',
+      pay_url: '',
+      pay_amount: 100.01,
+    }), {
+      visibleMethod: 'alipay_bill',
+      orderType: 'balance',
+      isMobile: true,
+    })
+
+    expect(decision.kind).toBe('qr_waiting')
+    expect(decision.paymentState.qrCode).toBe('https://qr.alipay.com/tsx12345')
+    expect(decision.paymentState.payAmount).toBe(100.01)
+  })
+
+  it('routes alipay order backed by alipay_bill provider_key to qr_waiting even on mobile deep link mode', () => {
+    const decision = decidePaymentLaunch(createOrderResult({
+      payment_type: 'alipay',
+      provider_key: 'alipay_bill',
+      qr_code: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
+      pay_url: '',
+      pay_amount: 88.01,
+      alipay_mobile_precreate_deep_link: true,
+    }), {
+      visibleMethod: 'alipay',
+      orderType: 'balance',
+      isMobile: true,
+    })
+
+    expect(decision.kind).toBe('qr_waiting')
+    expect(decision.paymentState.providerKey).toBe('alipay_bill')
+    expect(decision.paymentState.payAmount).toBe(88.01)
+  })
 })
 
 describe('buildCreateOrderPayload', () => {

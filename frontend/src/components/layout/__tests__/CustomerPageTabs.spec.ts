@@ -34,6 +34,10 @@ describe('CustomerPageTabs', () => {
   it('shows the sibling pages of the current route and marks the current one', async () => {
     const { router, wrapper, tabs } = await render('/orders')
     expect(tabs()).toEqual(['/billing', '/orders*', '/invoices'])
+    await router.push('/purchase')
+    await wrapper.vm.$nextTick()
+    expect(tabs()).toEqual(['/purchase*', '/redeem'])
+    appStore.cachedPublicSettings = { available_channels_enabled: true, coupons_enabled: true }
     await router.push('/coupons')
     await wrapper.vm.$nextTick()
     expect(tabs()).toEqual(['/purchase', '/redeem', '/coupons*'])
@@ -63,7 +67,7 @@ describe('CustomerPageTabs', () => {
     billing.wrapper.unmount()
 
     const recharge = await render('/redeem')
-    expect(recharge.tabs()).toEqual(['/redeem*', '/coupons'])
+    expect(recharge.wrapper.find('[data-customer-page-tabs]').exists()).toBe(false)
     recharge.wrapper.unmount()
   })
 

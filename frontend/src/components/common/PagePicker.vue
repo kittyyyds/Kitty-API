@@ -4,7 +4,7 @@
       {{ t(exact ? 'pagination.pageOf' : 'optimizations.pagesAtLeast', { page, total: pages }) }}
       <span aria-hidden="true">▾</span>
     </button>
-    <div v-if="open" class="absolute bottom-full left-1/2 z-50 mb-2 w-56 -translate-x-1/2 rounded-xl border border-gray-200 bg-white p-2 shadow-lg dark:border-dark-600 dark:bg-dark-800" @keydown.esc.stop.prevent="close">
+    <div v-if="open" class="studio-choice-panel absolute bottom-full left-1/2 z-50 mb-2 w-56 -translate-x-1/2 rounded-xl border border-gray-200 bg-white p-2 shadow-lg dark:border-dark-600 dark:bg-dark-800" @keydown.esc.stop.prevent="close">
       <form class="flex gap-2" @submit.prevent="submit">
         <input v-model="input" type="number" min="1" :max="pages" step="1" class="input min-w-0 flex-1 text-sm" :aria-label="t('pagination.jumpTo')" :placeholder="t('pagination.jumpTo')">
         <button type="submit" class="btn btn-primary btn-sm">{{ t('pagination.jumpAction') }}</button>

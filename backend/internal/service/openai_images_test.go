@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/riskdistill"
 	"github.com/gin-gonic/gin"
 	"github.com/imroc/req/v3"
 	"github.com/stretchr/testify/require"
@@ -141,7 +142,10 @@ func TestOpenAIImagesRequestModerationBody_MultipartEditIncludesUploadsInMemory(
 	}, input.Images)
 
 	log := (&ContentModerationService{}).buildLog(ContentModerationCheckInput{}, defaultContentModerationConfig(), ContentModerationActionAllow, false, "", 0, nil, input.ExcerptText(), nil, nil, "")
-	require.Equal(t, "replace background", log.InputExcerpt)
+	ev, ok := riskdistill.ParseEvidenceJSON(log.InputExcerpt)
+	require.True(t, ok)
+	require.NotNil(t, ev)
+	require.Equal(t, "replace background", ev.Preview)
 	require.NotContains(t, log.InputExcerpt, "ZmFrZS")
 }
 

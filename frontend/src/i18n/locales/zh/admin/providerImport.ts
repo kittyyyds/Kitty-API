@@ -73,9 +73,16 @@ export default {
       PROVIDER_KEY_SECRET_UNAVAILABLE: '服务提供商未返回完整的 API 密钥，请稍后重试。',
       PROVIDER_LOGIN_UNAVAILABLE: '无法读取已保存的服务商登录信息，请在上游管理中重新登录该站点。',
       PROVIDER_LOGIN_FAILED: '服务商登录失败：保存的凭据无效或已过期，请在上游管理中重新登录该站点。',
+      PROVIDER_TURNSTILE_REQUIRED: '目标站点开启了 Turnstile 人机验证，请在上游管理中改用令牌方式重新连接该站点。',
+      PROVIDER_CAPTCHA_REQUIRED: '目标站点开启了验证码校验，请在上游管理中改用令牌方式重新连接该站点。',
+      PROVIDER_CHALLENGE_BLOCKED: '目标站点启用了 Cloudflare / WAF 安全拦截，请改用令牌连接或放行服务器 IP。',
+      PROVIDER_TWO_FACTOR_REQUIRED: '目标账号开启了二步验证（2FA），请在上游管理中改用令牌方式连接。',
       PROVIDER_TOKEN_EXPIRED: '服务商访问令牌已过期，请在服务商站点重新创建，并在上游管理中更新。',
       PROVIDER_TOKEN_RETIRED: '服务商已停用旧版系统访问令牌，请在其「安全设置 → 访问令牌」中创建 nap_ 个人访问令牌，并在上游管理中更新。',
-      PROVIDER_SCOPE_DENIED: '服务商访问令牌缺少 {scope} 权限，请在服务商站点为该令牌授予后重试。'
+      PROVIDER_SCOPE_DENIED: '服务商访问令牌缺少 {scope} 权限，请在服务商站点为该令牌授予后重试。',
+      PROVIDER_BINDING_CONFLICT: '不能同时指定服务商密钥和手动 API Key，请仅保留一种方式。',
+      PROVIDER_BINDING_INCOMPLETE: '请同时选择服务提供商和对应的 API 密钥。',
+      PROVIDER_PLATFORM_UNSUPPORTED: '当前账号类型或平台暂不支持从服务商导入密钥。'
     }
   }
 }

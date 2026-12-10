@@ -41,6 +41,40 @@ func isRejectedRawAPIKeyCredential(raw string) bool {
 	return raw == "" || strings.HasPrefix(raw, "$sha256$")
 }
 
+func isStudioInternalAPIKeyPredicate() predicate.APIKey {
+	return apikey.Or(
+		apikey.KeyHasPrefix(service.StudioInternalKeyPrefix),
+		apikey.KeyContains(service.StudioInternalKeyMaskMarker),
+	)
+}
+
+func excludeStudioInternalAPIKeysPredicate() predicate.APIKey {
+	return apikey.And(
+		apikey.Not(apikey.KeyHasPrefix(service.StudioInternalKeyPrefix)),
+		apikey.Not(apikey.KeyContains(service.StudioInternalKeyMaskMarker)),
+	)
+}
+
+func (r *apiKeyRepository) FindStudioKeyByUserAndGroup(ctx context.Context, userID, groupID int64) (*service.APIKey, error) {
+	m, err := r.activeQuery().
+		Where(
+			apikey.UserIDEQ(userID),
+			apikey.GroupIDEQ(groupID),
+			apikey.StatusEQ(service.StatusActive),
+			isStudioInternalAPIKeyPredicate(),
+		).
+		Order(dbent.Asc(apikey.FieldID)).
+		Select(apikey.FieldID).
+		First(ctx)
+	if err != nil {
+		if dbent.IsNotFound(err) {
+			return nil, service.ErrAPIKeyNotFound
+		}
+		return nil, err
+	}
+	return r.KittyGetByIDForAuth(ctx, m.ID)
+}
+
 func (r *apiKeyRepository) KittyGetByIDForAuth(ctx context.Context, id int64) (*service.APIKey, error) {
 	m, err := r.activeQuery().
 		Where(apikey.IDEQ(id)).

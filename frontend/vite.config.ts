@@ -2,6 +2,7 @@ import { defineConfig, loadEnv, Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import checker from 'vite-plugin-checker'
 import { resolve } from 'path'
+import { realpathSync } from 'node:fs'
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => ({
@@ -93,11 +94,11 @@ export default defineConfig(({ mode }) => {
   const devPort = Number(env.VITE_DEV_PORT || 3000)
 
   return {
+    root: resolve(__dirname),
     plugins: [
       vue(),
-      checker({
-        vueTsc: true
-      }),
+      // Studio is typechecked separately; avoid a second full-project TS worker while doing visual QA.
+      ...(env.VITE_STUDIO_DEMO === '1' ? [] : [checker({ vueTsc: true })]),
       injectPublicSettings(backendUrl)
     ],
   resolve: {
@@ -162,6 +163,7 @@ export default defineConfig(({ mode }) => {
     server: {
       host: '0.0.0.0',
       port: devPort,
+      fs: { allow: [resolve(__dirname), realpathSync(resolve(__dirname, 'node_modules'))] },
       proxy: {
         '/api': {
           target: backendUrl,

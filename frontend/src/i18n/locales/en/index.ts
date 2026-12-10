@@ -32,6 +32,7 @@ import requestTiming from './requestTiming'
 
 import qqbot from './qqbot'
 import ipAudit from './ipAudit'
+import usageApi from './usageApi'
 import securityRecords from './securityRecords'
 
 export default {
@@ -65,6 +66,7 @@ export default {
   ...native,
   videoModule,
   optimizations,
+  usageApi,
   ipAudit,
   securityRecords,
 }

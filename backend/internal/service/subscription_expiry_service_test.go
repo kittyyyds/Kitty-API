@@ -14,6 +14,7 @@ import (
 
 type subscriptionExpiryRepoStub struct {
 	listCalls int
+	subs      []UserSubscription
 }
 
 func (r *subscriptionExpiryRepoStub) Create(context.Context, *UserSubscription) error {
@@ -66,7 +67,7 @@ func (r *subscriptionExpiryRepoStub) ListByGroupID(context.Context, int64, pagin
 
 func (r *subscriptionExpiryRepoStub) List(context.Context, pagination.PaginationParams, *int64, *int64, string, string, string, string) ([]UserSubscription, *pagination.PaginationResult, error) {
 	r.listCalls++
-	return nil, &pagination.PaginationResult{Page: 1, Pages: 1}, nil
+	return r.subs, &pagination.PaginationResult{Page: 1, Pages: 1}, nil
 }
 
 func (r *subscriptionExpiryRepoStub) ExistsByUserIDAndGroupID(context.Context, int64, int64) (bool, error) {

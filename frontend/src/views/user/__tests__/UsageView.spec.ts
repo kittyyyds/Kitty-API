@@ -115,6 +115,7 @@ vi.mock('vue-i18n', async () => {
   return {
     ...actual,
     useI18n: () => ({
+      locale: { value: 'en' },
       t: (key: string) => messages[key] ?? key,
     }),
   }
@@ -223,6 +224,21 @@ describe('user UsageView', () => {
     listMyErrorRequests.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20, pages: 0 })
     list.mockResolvedValue({ items: [{ id: 1, name: 'demo-key' }], total: 1, page: 1, page_size: 100, pages: 1 })
     getAvailable.mockResolvedValue([{ id: 1, name: 'default' }])
+  })
+
+  it('keeps the trend and all three distributions before records, including in activity view', async () => {
+    const wrapper = mountUsageView()
+    await flushPromises()
+    const parts = [...wrapper.get('.studio-usage-page').element.children]
+    const order = ['.usage-range-strip', '.usage-trend-panel', '.usage-distributions', '.usage-record-heading', '.usage-record-filters']
+      .map(selector => parts.indexOf(wrapper.get(selector).element))
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect(wrapper.get('.usage-distributions').element.children).toHaveLength(3)
+    await wrapper.get('.usage-trend-panel header button:last-child').trigger('click')
+    expect(wrapper.find('.usage-activity').exists()).toBe(true)
+    expect(wrapper.get('.usage-trend-panel header button:last-child').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('.usage-distributions').element.closest('details')).toBeNull()
+    wrapper.unmount()
   })
 
   it('passes the same own API key choices to traffic and usage details', async () => {

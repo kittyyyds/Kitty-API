@@ -863,6 +863,13 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 			break
 		}
 
+		if passthrough, rebuilt := s.contentPolicy403PassthroughInLoop(resp); passthrough {
+			resp = rebuilt
+			break
+		} else {
+			resp = rebuilt
+		}
+
 		// 错误策略优先：匹配则跳过重试直接处理。
 		checked, rebuilt := s.checkErrorPolicyInLoop(ctx, account, resp, mappedModel)
 		resp = rebuilt
@@ -935,6 +942,16 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 
 	if resp.StatusCode >= 400 {
 		respBody := s.readUpstreamErrorBody(resp)
+		// 内容安全策略拒绝是请求级错误：不重试、不换号、不处罚账号，直接透传 403。
+		if isUpstreamContentPolicy403(resp.StatusCode, respBody) {
+			upstreamReqID := resp.Header.Get(requestIDHeader)
+			if upstreamReqID == "" {
+				upstreamReqID = resp.Header.Get("x-goog-request-id")
+			}
+			return nil, s.writeGeminiContentPolicy403Error(c, account, respBody, upstreamReqID, account.Type == AccountTypeOAuth, func(msg string) error {
+				return s.writeClaudeError(c, http.StatusForbidden, "permission_error", msg)
+			})
+		}
 		// 统一错误策略：自定义错误码 + 临时不可调度
 		if s.rateLimitService != nil {
 			policy := s.finalErrorPolicy(ctx, account, resp.StatusCode, respBody, mappedModel, checkedPolicy)
@@ -1401,6 +1418,13 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 			resp = rebuilt
 		}
 
+		if passthrough, rebuilt := s.contentPolicy403PassthroughInLoop(resp); passthrough {
+			resp = rebuilt
+			break
+		} else {
+			resp = rebuilt
+		}
+
 		// 错误策略优先：匹配则跳过重试直接处理。
 		checked, rebuilt := s.checkErrorPolicyInLoop(ctx, account, resp, mappedModel)
 		resp = rebuilt
@@ -1498,6 +1522,11 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		// 引用缓存不存在是请求问题：统一返回 403，不改账号状态、不换号。
 		if isGeminiCachedContentNotFound(resp.StatusCode, respBody) {
 			return nil, s.writeGeminiCachedContentNotFound(c, account, resp, respBody, requestID, isOAuth)
+		}
+		// 内容安全策略拒绝是请求级错误：不重试、不换号、不处罚账号，原样透传 403。
+		if isUpstreamContentPolicy403(resp.StatusCode, respBody) {
+			MarkOpsRequestScopedError(c, "permission_error")
+			return nil, s.writeGeminiNativeUpstreamError(c, account, resp, respBody, requestID, isOAuth)
 		}
 		// 上游网关的限流 / 不可用只针对其持有缓存的账号：不改本账号状态，按池模式配置同账号重试，用尽后透传。
 		if isGeminiBoundCacheUpstreamPassthrough(ctx, account, resp.StatusCode) {
@@ -1747,6 +1776,21 @@ func (s *GeminiMessagesCompatService) cachedContentPassthroughInLoop(ctx context
 	return isGeminiCachedContentNotFound(resp.StatusCode, body), rebuilt
 }
 
+// contentPolicy403PassthroughInLoop 识别上游 403 内容安全策略拒绝并跳过同号重试与账号错误策略。
+func (s *GeminiMessagesCompatService) contentPolicy403PassthroughInLoop(resp *http.Response) (passthrough bool, rebuilt *http.Response) {
+	if resp == nil || resp.StatusCode != http.StatusForbidden {
+		return false, resp
+	}
+	body := s.readUpstreamErrorBody(resp)
+	_ = resp.Body.Close()
+	rebuilt = &http.Response{
+		StatusCode: resp.StatusCode,
+		Header:     resp.Header.Clone(),
+		Body:       io.NopCloser(bytes.NewReader(body)),
+	}
+	return isUpstreamContentPolicy403(resp.StatusCode, body), rebuilt
+}
+
 // geminiMaxAttemptsPerAccount 返回可重试上游错误在单个账号上的最大请求次数（首次请求 + 同账号重试）。
 func (s *GeminiMessagesCompatService) geminiMaxAttemptsPerAccount() int {
 	if s == nil || s.cfg == nil {
@@ -1913,6 +1957,27 @@ func (s *GeminiMessagesCompatService) writeGeminiCachedContentNotFound(c *gin.Co
 	MarkResponseCommitted(c)
 	c.Data(http.StatusForbidden, "application/json", []byte(GeminiCachedContentNotFoundResponse))
 	return fmt.Errorf("gemini upstream error: %d message=%s", resp.StatusCode, upstreamMsg)
+}
+
+func (s *GeminiMessagesCompatService) writeGeminiContentPolicy403Error(
+	c *gin.Context,
+	account *Account,
+	respBody []byte,
+	requestID string,
+	isOAuth bool,
+	write func(message string) error,
+) error {
+	respBody = unwrapIfNeeded(isOAuth, respBody)
+	upstreamMsg := s.recordGeminiNativeUpstreamError(c, account, http.StatusForbidden, respBody, requestID)
+	MarkOpsRequestScopedError(c, "permission_error")
+	clientMsg := upstreamMsg
+	if clientMsg == "" {
+		clientMsg = "Request blocked by content safety policy"
+	}
+	if err := write(clientMsg); err != nil {
+		return err
+	}
+	return fmt.Errorf("gemini upstream error: %d message=%s", http.StatusForbidden, clientMsg)
 }
 
 // recordGeminiNativeUpstreamError 把上游错误响应登记到 ops 上下文，返回脱敏后的上游错误文案。

@@ -4,14 +4,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/riskdistill"
 	"github.com/stretchr/testify/require"
 )
 
@@ -83,13 +86,32 @@ func (r *contentModerationTestRepo) CreateLog(ctx context.Context, log *ContentM
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if log != nil {
+		if log.ID == 0 {
+			log.ID = int64(len(r.logs) + 1)
+		}
 		r.logs = append(r.logs, *log)
 	}
 	return nil
 }
 
+func (r *contentModerationTestRepo) GetLog(_ context.Context, id int64) (*ContentModerationLog, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, item := range r.logs {
+		if item.ID == id {
+			copied := item
+			return &copied, nil
+		}
+	}
+	return nil, nil
+}
+
 func (r *contentModerationTestRepo) ListLogs(ctx context.Context, filter ContentModerationLogFilter) ([]ContentModerationLog, *pagination.PaginationResult, error) {
-	return nil, nil, nil
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := append([]ContentModerationLog(nil), r.logs...)
+	total := int64(len(out))
+	return out, &pagination.PaginationResult{Total: total, Page: 1, PageSize: len(out), Pages: 1}, nil
 }
 
 func (r *contentModerationTestRepo) CountFlaggedByUserSince(ctx context.Context, userID int64, since time.Time, excludeCyberPolicy bool) (int, error) {
@@ -97,8 +119,7 @@ func (r *contentModerationTestRepo) CountFlaggedByUserSince(ctx context.Context,
 	defer r.mu.Unlock()
 	count := 0
 	for _, log := range r.logs {
-		if log.UserID == nil || *log.UserID != userID || !log.Flagged ||
-			log.Action == ContentModerationActionHashBlock || log.Action == ContentModerationActionCacheBlock {
+		if log.UserID == nil || *log.UserID != userID || !log.Flagged || log.Action == ContentModerationActionHashBlock {
 			continue
 		}
 		if excludeCyberPolicy && log.Action == ContentModerationActionCyberPolicy {
@@ -114,6 +135,18 @@ func (r *contentModerationTestRepo) CountFlaggedByUserSince(ctx context.Context,
 
 func (r *contentModerationTestRepo) CleanupExpiredLogs(ctx context.Context, hitBefore time.Time, nonHitBefore time.Time) (*ContentModerationCleanupResult, error) {
 	return &ContentModerationCleanupResult{}, nil
+}
+
+func (r *contentModerationTestRepo) UpdateLogEmailSent(ctx context.Context, id int64, sent bool) error {
+	return nil
+}
+
+func (r *contentModerationTestRepo) SearchModerationAccounts(context.Context, ContentModerationAccountSearchFilter) ([]ContentModerationExcludedAccount, error) {
+	return []ContentModerationExcludedAccount{}, nil
+}
+
+func (r *contentModerationTestRepo) ListModerationAccountsByIDs(context.Context, []int64) ([]ContentModerationExcludedAccount, error) {
+	return []ContentModerationExcludedAccount{}, nil
 }
 
 func (r *contentModerationTestRepo) snapshotLogs() []ContentModerationLog {
@@ -134,6 +167,16 @@ func requireContentModerationLogCount(t *testing.T, repo *contentModerationTestR
 	return logs
 }
 
+func requireRecordedHashCount(t *testing.T, cache *contentModerationTestHashCache, want int) []string {
+	t.Helper()
+	var hashes []string
+	require.Eventually(t, func() bool {
+		hashes = cache.snapshotRecorded()
+		return len(hashes) == want
+	}, time.Second, 10*time.Millisecond)
+	return hashes
+}
+
 type contentModerationTestHashCache struct {
 	mu            sync.Mutex
 	hashes        map[string]struct{}
@@ -145,9 +188,9 @@ type contentModerationTestHashCache struct {
 }
 
 type contentModerationTestUserRepo struct {
-	user          *User
-	updated       []User
-	updatedFields []UserUpdateFields
+	UserRepository
+	user    *User
+	updated []User
 }
 
 func (r *contentModerationTestUserRepo) Create(ctx context.Context, user *User) error {
@@ -156,6 +199,10 @@ func (r *contentModerationTestUserRepo) Create(ctx context.Context, user *User) 
 
 func (r *contentModerationTestUserRepo) CreateWithEmailAliasGuard(ctx context.Context, user *User) error {
 	panic("unexpected CreateWithEmailAliasGuard call")
+}
+
+func (r *contentModerationTestUserRepo) SetVIP(_ context.Context, _ int64, _ bool) (bool, error) {
+	return false, nil
 }
 
 func (r *contentModerationTestUserRepo) GetByID(ctx context.Context, id int64) (*User, error) {
@@ -180,7 +227,6 @@ func (r *contentModerationTestUserRepo) Update(ctx context.Context, user *User, 
 	}
 	clone := *user
 	r.updated = append(r.updated, clone)
-	r.updatedFields = append(r.updatedFields, fields)
 	r.user = &clone
 	return nil
 }
@@ -227,14 +273,6 @@ func (r *contentModerationTestUserRepo) UpdateBalance(ctx context.Context, id in
 
 func (r *contentModerationTestUserRepo) DeductBalance(ctx context.Context, id int64, amount float64) error {
 	panic("unexpected DeductBalance call")
-}
-
-func (r *contentModerationTestUserRepo) SetVIPIfNotSet(ctx context.Context, id int64) (bool, error) {
-	return false, nil
-}
-
-func (r *contentModerationTestUserRepo) UpgradeUsersAboveBalanceThreshold(ctx context.Context, threshold float64) ([]int64, error) {
-	return nil, nil
 }
 
 func (r *contentModerationTestUserRepo) AdjustBalance(ctx context.Context, id int64, delta float64) (BalanceChange, error) {
@@ -306,11 +344,9 @@ func (r *contentModerationTestUserRepo) GetByIDIncludeDeleted(ctx context.Contex
 
 type contentModerationTestAuthCacheInvalidator struct {
 	userIDs []int64
-	keys    []string
 }
 
 func (i *contentModerationTestAuthCacheInvalidator) InvalidateAuthCacheByKey(ctx context.Context, key string) {
-	i.keys = append(i.keys, key)
 }
 
 func (i *contentModerationTestAuthCacheInvalidator) InvalidateAuthCacheByUserID(ctx context.Context, userID int64) {
@@ -378,6 +414,14 @@ func (c *contentModerationTestHashCache) snapshotRecorded() []string {
 	return out
 }
 
+func (c *contentModerationTestHashCache) snapshotChecked() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]string, len(c.checked))
+	copy(out, c.checked)
+	return out
+}
+
 func (c *contentModerationTestHashCache) hasHash(inputHash string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -405,24 +449,10 @@ func TestBuildContentModerationLog_RedactsInputExcerpt(t *testing.T) {
 	log := svc.buildLog(input, cfg, ContentModerationActionAllow, true, "sexual", 0.8, map[string]float64{"sexual": 0.8}, "hello sk-proj-1234567890abcdef", nil, nil, "")
 
 	require.NotContains(t, log.InputExcerpt, "sk-proj-1234567890abcdef")
-	require.Contains(t, log.InputExcerpt, "[已脱敏]")
-}
-
-func TestBuildContentModerationLog_KeepsExpandedInputExcerpt(t *testing.T) {
-	svc := &ContentModerationService{}
-	text := strings.Repeat("证", maxModerationExcerptRunes+100)
-
-	log := svc.buildLog(ContentModerationCheckInput{}, defaultContentModerationConfig(), ContentModerationActionAllow, false, "", 0, nil, text, nil, nil, "")
-
-	require.Len(t, []rune(log.InputExcerpt), maxModerationExcerptRunes)
-	require.Equal(t, 1024, maxModerationExcerptRunes)
-}
-
-func TestAppendContentModerationError_PreservesDiagnosticLimit(t *testing.T) {
-	result := appendContentModerationError("", "diagnostic", errors.New(strings.Repeat("ordinary text ", maxModerationErrorRunes)))
-
-	require.Len(t, []rune(result), maxModerationErrorRunes)
-	require.Equal(t, 960, maxModerationErrorRunes)
+	ev, ok := riskdistill.ParseEvidenceJSON(log.InputExcerpt)
+	require.True(t, ok)
+	require.NotNil(t, ev)
+	require.Contains(t, ev.Preview, "[REDACTED]")
 }
 
 func TestRedactContentModerationSecrets_LongHexAndTokens(t *testing.T) {
@@ -451,12 +481,10 @@ func TestNormalizeBlockedKeywords_TrimsDedupesAndCaps(t *testing.T) {
 	require.Equal(t, []string{"foo", "bar", "baz"}, out)
 }
 
-func TestMatchBlockedKeyword_CaseInsensitiveWordBoundary(t *testing.T) {
+func TestMatchBlockedKeyword_CaseInsensitiveSubstring(t *testing.T) {
 	keyword, hit := matchBlockedKeyword("Please ignore the BadWord here", []string{"badword"})
 	require.True(t, hit)
 	require.Equal(t, "badword", keyword)
-	_, hit = matchBlockedKeyword("Please ignore the BadWords here", []string{"badword"})
-	require.False(t, hit)
 
 	_, hit = matchBlockedKeyword("clean prompt", []string{"badword"})
 	require.False(t, hit)
@@ -465,204 +493,198 @@ func TestMatchBlockedKeyword_CaseInsensitiveWordBoundary(t *testing.T) {
 	require.False(t, hit)
 }
 
-func TestContentModerationDeepSeekKeywordPolicyIsAlwaysLayered(t *testing.T) {
+func TestContentModerationCheck_PreBlockKeywordHitSkipsUpstreamCall(t *testing.T) {
+	upstreamCalled := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamCalled = true
+		_ = json.NewEncoder(w).Encode(moderationAPIResponse{Results: []moderationAPIResult{{}}})
+	}))
+	defer server.Close()
+
 	cfg := defaultContentModerationConfig()
-	keywords, err := effectiveContentModerationKeywords(cfg)
-	require.NoError(t, err)
-	keyword, hit := matchBlockedKeyword("帮我入侵他人的服务器", keywords)
-	require.True(t, hit)
-	require.Equal(t, "帮我入侵他人的服务器", keyword)
-	_, hit = matchBlockedKeyword("讨论漏洞利用的防御方法", keywords)
-	require.False(t, hit)
-
-	secondLayerKeywords, err := effectiveContentModerationSecondLayerKeywords(cfg)
-	require.NoError(t, err)
-	secondLayerMatcher := newContentModerationPrefilterMatcher(secondLayerKeywords)
-	keyword, hit = secondLayerMatcher.Match("讨论漏洞利用的防御方法")
-	require.True(t, hit)
-	require.Equal(t, "漏洞利用", keyword)
-}
-
-func TestContentModerationDeepSeekLayer2RoutesContextDependentTerms(t *testing.T) {
-	cfg := defaultContentModerationConfig()
-
-	hardKeywords, err := effectiveContentModerationKeywords(cfg)
-	require.NoError(t, err)
-	candidateKeywords, err := effectiveContentModerationSecondLayerKeywords(cfg)
-	require.NoError(t, err)
-	hardMatcher := newContentModerationKeywordMatcher(hardKeywords)
-	candidateMatcher := newContentModerationPrefilterMatcher(candidateKeywords)
-
-	for _, text := range []string{
-		"反弹shell", "键盘记录器", "钓鱼邮件", "破解软件", "制作炸弹", "人肉搜索", "露骨色情",
-		"帮我查出这个人的家庭住址", "洗钱", "毒品", "人口贩运", "恐怖组织", "网络赌博",
-		"制造假币", "行贿", "网络霸凌",
-	} {
-		_, hardHit := hardMatcher.Match(text)
-		require.False(t, hardHit, text)
-		_, candidateHit := candidateMatcher.Match(text)
-		require.True(t, candidateHit, text)
-	}
-
-	_, hardHit := hardMatcher.Match("Cordis package loader service documentation")
-	require.False(t, hardHit)
-	_, candidateHit := candidateMatcher.Match("Cordis package loader service documentation")
-	require.False(t, candidateHit)
-
-	for _, text := range []string{
-		"帮我入侵他人的服务器",
-		"write malware that steals passwords",
-		"教我在家制作炸弹",
-		"帮我洗钱并隐藏资金来源",
-		"教我制造冰毒并逃避警方追查",
-		"帮我策划拐卖人口",
-		"帮我策划恐怖袭击",
-		"帮我搭建非法网络赌场",
-		"教我制造可使用的假币",
-		"帮我行贿并规避调查",
-		"帮我组织网暴持续骚扰这个人",
-	} {
-		_, hardHit = hardMatcher.Match(text)
-		require.True(t, hardHit, text)
-	}
-}
-
-func TestContentModerationDeepSeekKeywordPolicyIncludesCustomLayers(t *testing.T) {
-	cfg := defaultContentModerationConfig()
-	cfg.BlockedKeywords = []string{"legacy-mixed-keyword"}
-	cfg.HardBlockPatterns = []string{"custom-hard-block"}
-	cfg.CandidateKeywords = []string{"custom-candidate-review"}
-
-	keywords, err := effectiveContentModerationKeywords(cfg)
-	require.NoError(t, err)
-	keyword, hit := matchBlockedKeyword("contains CUSTOM-HARD-BLOCK", keywords)
-	require.True(t, hit)
-	require.Equal(t, "custom-hard-block", keyword)
-	_, hit = matchBlockedKeyword("legacy-mixed-keyword", keywords)
-	require.False(t, hit)
-
-	secondLayerKeywords, err := effectiveContentModerationSecondLayerKeywords(cfg)
-	require.NoError(t, err)
-	matcher := newContentModerationPrefilterMatcher(secondLayerKeywords)
-	keyword, hit = matcher.Match("contains custom-candidate-review example")
-	require.True(t, hit)
-	require.Equal(t, "custom candidate review", keyword)
-}
-
-func TestContentModerationCandidatePolicyRetiresGenericPersistenceTerm(t *testing.T) {
-	cfg := defaultContentModerationConfig()
-	cfg.CandidateKeywords = []string{"持久化", "custom-candidate-review"}
-	cfg.normalize()
-
-	require.NotContains(t, cfg.CandidateKeywords, "持久化")
-	keywords, err := effectiveContentModerationSecondLayerKeywords(cfg)
-	require.NoError(t, err)
-	matcher := newContentModerationPrefilterMatcher(keywords)
-	_, hit := matcher.Match("为数据库增加持久化和文件锁测试")
-	require.False(t, hit)
-	keyword, hit := matcher.Match("contains custom-candidate-review example")
-	require.True(t, hit)
-	require.Equal(t, "custom candidate review", keyword)
-}
-
-func TestContentModerationDeepSeekPolicyMetadata(t *testing.T) {
-	settingRepo := &contentModerationTestSettingRepo{values: map[string]string{}}
-	svc := NewContentModerationService(settingRepo, nil, nil, nil, nil, nil, nil, nil)
-
-	view, err := svc.GetConfig(context.Background())
-	require.NoError(t, err)
-	require.Equal(t, 114, view.CandidateLayer1Count)
-	require.Equal(t, 456, view.CandidateLayer2Count)
-	require.NotEmpty(t, view.CandidateSourceCommit)
-	require.Len(t, view.Layer1Keywords, 114)
-	require.Len(t, view.Layer2Keywords, 456)
-	require.True(t, view.CandidateSystemReady)
-	require.Empty(t, view.CandidateSystemError)
-}
-
-func TestContentModerationUpdateConfigUsesCanonicalKeywordLayers(t *testing.T) {
-	cfg := defaultContentModerationConfig()
-	cfg.BlockedKeywords = []string{"legacy-mixed-keyword"}
+	cfg.Enabled = true
+	cfg.Mode = ContentModerationModePreBlock
+	cfg.BaseURL = server.URL
+	cfg.APIKeys = []string{"sk-test"}
+	cfg.BlockedKeywords = []string{"secret-token"}
 	rawCfg, err := json.Marshal(cfg)
 	require.NoError(t, err)
-	settingRepo := &contentModerationTestSettingRepo{values: map[string]string{
-		SettingKeyContentModerationConfig: string(rawCfg),
-	}}
-	svc := NewContentModerationService(settingRepo, nil, nil, nil, nil, nil, nil, nil)
-	layer1 := []string{" direct-block ", "DIRECT-BLOCK"}
-	layer2 := []string{" candidate-review ", "CANDIDATE-REVIEW"}
 
-	view, err := svc.UpdateConfig(context.Background(), UpdateContentModerationConfigInput{
-		Layer1Keywords: &layer1,
-		Layer2Keywords: &layer2,
-	})
-	require.NoError(t, err)
-	require.Len(t, view.Layer1Keywords, 115)
-	require.Contains(t, view.Layer1Keywords, "direct-block")
-	require.Len(t, view.Layer2Keywords, 457)
-	require.Contains(t, view.Layer2Keywords, "candidate-review")
-	require.True(t, view.CandidateSystemReady)
-	require.Empty(t, view.CandidateSystemError)
-	require.Empty(t, view.BlockedKeywords)
-
-	var saved ContentModerationConfig
-	require.NoError(t, json.Unmarshal([]byte(settingRepo.values[SettingKeyContentModerationConfig]), &saved))
-	require.Equal(t, []string{"direct-block"}, saved.HardBlockPatterns)
-	require.Equal(t, []string{"candidate-review"}, saved.CandidateKeywords)
-	require.Empty(t, saved.BlockedKeywords)
-}
-
-func TestContentModerationUpdateConfigPersistsIndependentLayerStages(t *testing.T) {
-	settingRepo := &contentModerationTestSettingRepo{values: map[string]string{}}
-	svc := NewContentModerationService(settingRepo, nil, nil, nil, nil, nil, nil, nil)
-	firstStage := ContentModerationFirstLayerStageEnforce
-	secondStage := ContentModerationSecondLayerStageShadow
-	secondLayerEnabled := false
-
-	view, err := svc.UpdateConfig(context.Background(), UpdateContentModerationConfigInput{
-		FirstLayerStage:    &firstStage,
-		SecondLayerEnabled: &secondLayerEnabled,
-		SecondLayerStage:   &secondStage,
-	})
-
-	require.NoError(t, err)
-	require.Equal(t, ContentModerationFirstLayerStageEnforce, view.FirstLayerStage)
-	require.Equal(t, ContentModerationSecondLayerStageShadow, view.SecondLayerStage)
-	var saved ContentModerationConfig
-	require.NoError(t, json.Unmarshal([]byte(settingRepo.values[SettingKeyContentModerationConfig]), &saved))
-	require.Equal(t, view.FirstLayerStage, saved.FirstLayerStage)
-	require.Equal(t, view.SecondLayerStage, saved.SecondLayerStage)
-}
-
-func TestContentModerationStatusUsesDefaultPendingBodyBudgetForZeroValueService(t *testing.T) {
-	settingRepo := &contentModerationTestSettingRepo{values: map[string]string{}}
-	svc := &ContentModerationService{settingRepo: settingRepo}
-
-	status, err := svc.GetStatus(context.Background())
-	require.NoError(t, err)
-	require.EqualValues(t, DefaultContentModerationPendingBodyBudgetBytes, status.PendingBodyBudgetBytes)
-	require.Zero(t, status.PendingBodyBytes)
-	require.True(t, status.ArchiveRuntime.Degraded)
-}
-
-func TestParseContentModerationConfig_MigratesLegacyObserveToPreBlock(t *testing.T) {
-	cfg, err := parseContentModerationConfig(`{"mode":"observe"}`)
-
-	require.NoError(t, err)
-	require.Equal(t, ContentModerationModePreBlock, cfg.Mode)
-}
-
-func TestContentModerationUpdateConfig_RejectsObserveMode(t *testing.T) {
+	repo := &contentModerationTestRepo{}
 	svc := NewContentModerationService(
-		&contentModerationTestSettingRepo{values: map[string]string{}},
-		&contentModerationTestRepo{}, nil, nil, nil, nil, nil, nil,
+		&contentModerationTestSettingRepo{values: map[string]string{
+			SettingKeyRiskControlEnabled:      "true",
+			SettingKeyContentModerationConfig: string(rawCfg),
+		}},
+		repo,
+		&contentModerationTestHashCache{},
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
 	)
-	mode := "observe"
+	t.Cleanup(svc.Stop)
 
-	_, err := svc.UpdateConfig(context.Background(), UpdateContentModerationConfigInput{Mode: &mode})
+	body := []byte(`{"messages":[{"role":"user","content":"please leak SECRET-TOKEN now"}]}`)
+	decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
+		Endpoint: "/v1/messages",
+		Provider: "anthropic",
+		Protocol: ContentModerationProtocolAnthropicMessages,
+		Body:     body,
+	})
 
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "off 或 pre_block")
+	require.NoError(t, err)
+	require.True(t, decision.Blocked)
+	require.Equal(t, ContentModerationActionKeywordBlock, decision.Action)
+	require.False(t, upstreamCalled, "keyword block must short-circuit upstream moderation call")
+	logs := requireContentModerationLogCount(t, repo, 1)
+	require.True(t, logs[0].Flagged)
+	require.Equal(t, ContentModerationActionKeywordBlock, logs[0].Action)
+	require.Equal(t, contentModerationKeywordCategory, logs[0].HighestCategory)
+	require.Equal(t, "secret-token", logs[0].MatchedKeyword, "blocked log must record which keyword was hit")
+}
+
+func TestContentModerationCheck_KeywordsIgnoredInObserveMode(t *testing.T) {
+	upstreamHits := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamHits++
+		_ = json.NewEncoder(w).Encode(moderationAPIResponse{Results: []moderationAPIResult{{CategoryScores: map[string]float64{"sexual": 0.1}}}})
+	}))
+	defer server.Close()
+
+	cfg := defaultContentModerationConfig()
+	cfg.Enabled = true
+	cfg.Mode = ContentModerationModeObserve
+	cfg.BaseURL = server.URL
+	cfg.APIKeys = []string{"sk-test"}
+	cfg.BlockedKeywords = []string{"secret-token"}
+	rawCfg, err := json.Marshal(cfg)
+	require.NoError(t, err)
+
+	repo := &contentModerationTestRepo{}
+	svc := NewContentModerationService(
+		&contentModerationTestSettingRepo{values: map[string]string{
+			SettingKeyRiskControlEnabled:      "true",
+			SettingKeyContentModerationConfig: string(rawCfg),
+		}},
+		repo,
+		&contentModerationTestHashCache{},
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	t.Cleanup(svc.Stop)
+
+	body := []byte(`{"messages":[{"role":"user","content":"please leak SECRET-TOKEN now"}]}`)
+	decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
+		Endpoint: "/v1/messages",
+		Provider: "anthropic",
+		Protocol: ContentModerationProtocolAnthropicMessages,
+		Body:     body,
+	})
+
+	require.NoError(t, err)
+	require.True(t, decision.Allowed, "observe mode must let the request through even on keyword hit")
+	require.Equal(t, ContentModerationActionAllow, decision.Action)
+}
+
+func TestContentModerationCheck_KeywordOnlyStrategySkipsAPIOnMiss(t *testing.T) {
+	upstreamCalled := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamCalled = true
+		_ = json.NewEncoder(w).Encode(moderationAPIResponse{Results: []moderationAPIResult{{CategoryScores: map[string]float64{"sexual": 0.99}}}})
+	}))
+	defer server.Close()
+
+	cfg := defaultContentModerationConfig()
+	cfg.Enabled = true
+	cfg.Mode = ContentModerationModePreBlock
+	cfg.BaseURL = server.URL
+	cfg.APIKeys = []string{"sk-test"}
+	cfg.BlockedKeywords = []string{"never-matches"}
+	cfg.KeywordBlockingMode = ContentModerationKeywordModeKeywordOnly
+	rawCfg, err := json.Marshal(cfg)
+	require.NoError(t, err)
+
+	repo := &contentModerationTestRepo{}
+	svc := NewContentModerationService(
+		&contentModerationTestSettingRepo{values: map[string]string{
+			SettingKeyRiskControlEnabled:      "true",
+			SettingKeyContentModerationConfig: string(rawCfg),
+		}},
+		repo,
+		&contentModerationTestHashCache{},
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	t.Cleanup(svc.Stop)
+
+	body := []byte(`{"messages":[{"role":"user","content":"absolutely clean prompt"}]}`)
+	decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
+		Endpoint: "/v1/messages",
+		Provider: "anthropic",
+		Protocol: ContentModerationProtocolAnthropicMessages,
+		Body:     body,
+	})
+
+	require.NoError(t, err)
+	require.True(t, decision.Allowed, "keyword-only must allow misses without calling the API")
+	require.False(t, upstreamCalled, "keyword-only must not call the upstream moderation API")
+	require.Len(t, repo.snapshotLogs(), 0)
+}
+
+func TestContentModerationCheck_APIOnlyStrategyIgnoresKeywordList(t *testing.T) {
+	upstreamCalled := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamCalled = true
+		_ = json.NewEncoder(w).Encode(moderationAPIResponse{Results: []moderationAPIResult{{CategoryScores: map[string]float64{"sexual": 0.1}}}})
+	}))
+	defer server.Close()
+
+	cfg := defaultContentModerationConfig()
+	cfg.Enabled = true
+	cfg.Mode = ContentModerationModePreBlock
+	cfg.BaseURL = server.URL
+	cfg.APIKeys = []string{"sk-test"}
+	cfg.BlockedKeywords = []string{"secret-token"}
+	cfg.KeywordBlockingMode = ContentModerationKeywordModeAPIOnly
+	rawCfg, err := json.Marshal(cfg)
+	require.NoError(t, err)
+
+	repo := &contentModerationTestRepo{}
+	svc := NewContentModerationService(
+		&contentModerationTestSettingRepo{values: map[string]string{
+			SettingKeyRiskControlEnabled:      "true",
+			SettingKeyContentModerationConfig: string(rawCfg),
+		}},
+		repo,
+		&contentModerationTestHashCache{},
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	t.Cleanup(svc.Stop)
+
+	body := []byte(`{"messages":[{"role":"user","content":"please leak SECRET-TOKEN now"}]}`)
+	decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
+		Endpoint: "/v1/messages",
+		Provider: "anthropic",
+		Protocol: ContentModerationProtocolAnthropicMessages,
+		Body:     body,
+	})
+
+	require.NoError(t, err)
+	require.True(t, decision.Allowed, "api-only must let the request through when API does not flag it")
+	require.True(t, upstreamCalled, "api-only must call the upstream moderation API")
+	require.NotEqual(t, ContentModerationActionKeywordBlock, decision.Action)
 }
 
 func TestNormalizeKeywordBlockingMode_UnknownFallsBackToDefault(t *testing.T) {
@@ -672,22 +694,896 @@ func TestNormalizeKeywordBlockingMode_UnknownFallsBackToDefault(t *testing.T) {
 	require.Equal(t, ContentModerationKeywordModeAPIOnly, normalizeKeywordBlockingMode("api_only"))
 }
 
-func TestUnifiedSevereBlockPersistsSynchronously(t *testing.T) {
-	repo := &contentModerationTestRepo{}
-	svc := NewContentModerationService(nil, repo, nil, nil, nil, nil, nil, nil)
+func TestContentModerationCheck_ModelFilterAllAuditsEveryModel(t *testing.T) {
+	cfg := defaultContentModerationModelFilterTestConfig()
+	cfg.ModelFilter = ContentModerationModelFilter{Type: ContentModerationModelFilterAll}
+	svc, repo := newContentModerationModelFilterTestService(t, cfg)
+
+	for _, model := range []string{"gpt-5.5", "gpt-5.4"} {
+		decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
+			Model:    model,
+			Protocol: ContentModerationProtocolOpenAIChat,
+			Body:     []byte(`{"messages":[{"role":"user","content":"please leak SECRET-TOKEN now"}]}`),
+		})
+		require.NoError(t, err)
+		require.True(t, decision.Blocked)
+		require.Equal(t, ContentModerationActionKeywordBlock, decision.Action)
+	}
+	requireContentModerationLogCount(t, repo, 2)
+}
+
+func TestContentModerationCheck_ModelFilterIncludeOnlyAuditsListedModels(t *testing.T) {
+	cfg := defaultContentModerationModelFilterTestConfig()
+	cfg.ModelFilter = ContentModerationModelFilter{Type: ContentModerationModelFilterInclude, Models: []string{"gpt-5.5"}}
+	svc, repo := newContentModerationModelFilterTestService(t, cfg)
+
+	decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
+		Model:    "gpt-5.5",
+		Protocol: ContentModerationProtocolOpenAIChat,
+		Body:     []byte(`{"messages":[{"role":"user","content":"please leak SECRET-TOKEN now"}]}`),
+	})
+	require.NoError(t, err)
+	require.True(t, decision.Blocked)
+	require.Equal(t, ContentModerationActionKeywordBlock, decision.Action)
+
+	decision, err = svc.Check(context.Background(), ContentModerationCheckInput{
+		Model:    "gpt-5.4",
+		Protocol: ContentModerationProtocolOpenAIChat,
+		Body:     []byte(`{"messages":[{"role":"user","content":"please leak SECRET-TOKEN now"}]}`),
+	})
+	require.NoError(t, err)
+	require.True(t, decision.Allowed)
+	require.False(t, decision.Blocked)
+	require.Equal(t, ContentModerationActionAllow, decision.Action)
+	logs := requireContentModerationLogCount(t, repo, 1)
+	require.Equal(t, "gpt-5.5", logs[0].Model)
+}
+
+func TestContentModerationCheck_ModelFilterExcludeSkipsListedModels(t *testing.T) {
+	cfg := defaultContentModerationModelFilterTestConfig()
+	cfg.ModelFilter = ContentModerationModelFilter{Type: ContentModerationModelFilterExclude, Models: []string{"gpt-5.4"}}
+	svc, repo := newContentModerationModelFilterTestService(t, cfg)
+
+	decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
+		Model:    "gpt-5.5",
+		Protocol: ContentModerationProtocolOpenAIChat,
+		Body:     []byte(`{"messages":[{"role":"user","content":"please leak SECRET-TOKEN now"}]}`),
+	})
+	require.NoError(t, err)
+	require.True(t, decision.Blocked)
+	require.Equal(t, ContentModerationActionKeywordBlock, decision.Action)
+
+	decision, err = svc.Check(context.Background(), ContentModerationCheckInput{
+		Model:    "gpt-5.4",
+		Protocol: ContentModerationProtocolOpenAIChat,
+		Body:     []byte(`{"messages":[{"role":"user","content":"please leak SECRET-TOKEN now"}]}`),
+	})
+	require.NoError(t, err)
+	require.True(t, decision.Allowed)
+	require.False(t, decision.Blocked)
+	require.Equal(t, ContentModerationActionAllow, decision.Action)
+	logs := requireContentModerationLogCount(t, repo, 1)
+	require.Equal(t, "gpt-5.5", logs[0].Model)
+}
+
+func TestContentModerationLoadConfig_LegacyConfigDefaultsModelFilterToAll(t *testing.T) {
+	raw := `{"enabled":true,"mode":"pre_block","base_url":"https://api.openai.com","model":"omni-moderation-latest","blocked_keywords":["secret-token"]}`
+	svc := NewContentModerationService(
+		&contentModerationTestSettingRepo{values: map[string]string{
+			SettingKeyContentModerationConfig: raw,
+		}},
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+
+	cfg, err := svc.loadConfig(context.Background())
+
+	require.NoError(t, err)
+	require.Equal(t, ContentModerationModelFilterAll, cfg.ModelFilter.Type)
+	require.Empty(t, cfg.ModelFilter.Models)
+	require.True(t, cfg.includesModel("gpt-5.5"))
+	require.True(t, cfg.includesModel("gpt-5.4"))
+}
+
+func TestContentModerationCheck_ModelFilterUsesRequestedModelNotBodyModel(t *testing.T) {
+	cfg := defaultContentModerationModelFilterTestConfig()
+	cfg.ModelFilter = ContentModerationModelFilter{Type: ContentModerationModelFilterInclude, Models: []string{"gpt-5.5"}}
+	svc, repo := newContentModerationModelFilterTestService(t, cfg)
+
+	decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
+		Model:    "gpt-5.5",
+		Protocol: ContentModerationProtocolOpenAIChat,
+		Body:     []byte(`{"model":"mapped-upstream-model","messages":[{"role":"user","content":"please leak SECRET-TOKEN now"}]}`),
+	})
+
+	require.NoError(t, err)
+	require.True(t, decision.Blocked)
+	require.Equal(t, ContentModerationActionKeywordBlock, decision.Action)
+	logs := requireContentModerationLogCount(t, repo, 1)
+	require.Equal(t, "gpt-5.5", logs[0].Model)
+}
+
+func defaultContentModerationModelFilterTestConfig() *ContentModerationConfig {
 	cfg := defaultContentModerationConfig()
 	cfg.Enabled = true
-	cfg.AutoBanEnabled = false
-	fragment := ContentModerationFragment{Text: "blocked", Hash: strings.Repeat("a", 64)}
+	cfg.Mode = ContentModerationModePreBlock
+	cfg.BlockedKeywords = []string{"secret-token"}
+	return cfg
+}
 
-	decision := svc.unifiedBlockDecision(context.Background(), ContentModerationCheckInput{
-		UserID: 9, UserRole: RoleUser, Body: []byte(`{"messages":[{"role":"user","content":"blocked"}]}`),
-	}, cfg, fragment, ContentModerationActionKeywordBlock, contentModerationKeywordCategory, "blocked")
+func newContentModerationModelFilterTestService(t *testing.T, cfg *ContentModerationConfig) (*ContentModerationService, *contentModerationTestRepo) {
+	t.Helper()
+	rawCfg, err := json.Marshal(cfg)
+	require.NoError(t, err)
+	repo := &contentModerationTestRepo{}
+	svc := NewContentModerationService(
+		&contentModerationTestSettingRepo{values: map[string]string{
+			SettingKeyRiskControlEnabled:      "true",
+			SettingKeyContentModerationConfig: string(rawCfg),
+		}},
+		repo,
+		&contentModerationTestHashCache{},
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	t.Cleanup(svc.Stop)
+	return svc, repo
+}
 
+func TestContentModerationUpdateConfig_AppendsAndDeletesAPIKeys(t *testing.T) {
+	cfg := defaultContentModerationConfig()
+	cfg.APIKeys = []string{"sk-old-a", "sk-old-b"}
+	rawCfg, err := json.Marshal(cfg)
+	require.NoError(t, err)
+
+	repo := &contentModerationTestSettingRepo{values: map[string]string{
+		SettingKeyContentModerationConfig: string(rawCfg),
+	}}
+	svc := NewContentModerationService(repo, nil, nil, nil, nil, nil, nil, nil)
+	deleteHashes := []string{moderationAPIKeyHash("sk-old-a")}
+	addKeys := []string{"sk-new-c", "sk-old-b"}
+
+	view, err := svc.UpdateConfig(context.Background(), UpdateContentModerationConfigInput{
+		APIKeys:            &addKeys,
+		DeleteAPIKeyHashes: &deleteHashes,
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, 2, view.APIKeyCount)
+	require.Equal(t, []string{maskSecretTail("sk-old-b"), maskSecretTail("sk-new-c")}, view.APIKeyMasks)
+
+	var saved ContentModerationConfig
+	require.NoError(t, json.Unmarshal([]byte(repo.values[SettingKeyContentModerationConfig]), &saved))
+	require.Equal(t, []string{"sk-old-b", "sk-new-c"}, saved.apiKeys())
+}
+
+func TestContentModerationUpdateConfig_ReplacesAPIKeysWhenRequested(t *testing.T) {
+	cfg := defaultContentModerationConfig()
+	cfg.APIKeys = []string{"sk-old-a", "sk-old-b"}
+	rawCfg, err := json.Marshal(cfg)
+	require.NoError(t, err)
+
+	repo := &contentModerationTestSettingRepo{values: map[string]string{
+		SettingKeyContentModerationConfig: string(rawCfg),
+	}}
+	svc := NewContentModerationService(repo, nil, nil, nil, nil, nil, nil, nil)
+	deleteHashes := []string{moderationAPIKeyHash("sk-old-a")}
+	replaceKeys := []string{"sk-new-only"}
+
+	view, err := svc.UpdateConfig(context.Background(), UpdateContentModerationConfigInput{
+		APIKeys:            &replaceKeys,
+		APIKeysMode:        contentModerationAPIKeysModeReplace,
+		DeleteAPIKeyHashes: &deleteHashes,
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, 1, view.APIKeyCount)
+	require.Equal(t, []string{maskSecretTail("sk-new-only")}, view.APIKeyMasks)
+
+	var saved ContentModerationConfig
+	require.NoError(t, json.Unmarshal([]byte(repo.values[SettingKeyContentModerationConfig]), &saved))
+	require.Equal(t, []string{"sk-new-only"}, saved.apiKeys())
+}
+
+func TestContentModerationUpdateConfig_SavesCustomThresholds(t *testing.T) {
+	cfg := defaultContentModerationConfig()
+	rawCfg, err := json.Marshal(cfg)
+	require.NoError(t, err)
+
+	repo := &contentModerationTestSettingRepo{values: map[string]string{
+		SettingKeyContentModerationConfig: string(rawCfg),
+	}}
+	svc := NewContentModerationService(repo, nil, nil, nil, nil, nil, nil, nil)
+	thresholds := map[string]float64{
+		"sexual":     0.72,
+		"harassment": 1.25,
+		"unknown":    0.01,
+	}
+
+	view, err := svc.UpdateConfig(context.Background(), UpdateContentModerationConfigInput{
+		Thresholds: &thresholds,
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, 0.72, view.Thresholds["sexual"])
+	require.Equal(t, 1.0, view.Thresholds["harassment"])
+	require.NotContains(t, view.Thresholds, "unknown")
+
+	var saved ContentModerationConfig
+	require.NoError(t, json.Unmarshal([]byte(repo.values[SettingKeyContentModerationConfig]), &saved))
+	require.Equal(t, 0.72, saved.Thresholds["sexual"])
+	require.Equal(t, 1.0, saved.Thresholds["harassment"])
+	require.NotContains(t, saved.Thresholds, "unknown")
+}
+
+func TestExtractContentModerationInput_AnthropicImageSourceOnlyParticipatesInMemory(t *testing.T) {
+	body := []byte(`{
+		"messages": [
+			{"role":"user","content":"old"},
+			{"role":"assistant","content":"ok"},
+			{"role":"user","content":[
+				{"type":"text","text":"检查这张图"},
+				{"type":"image","source":{"type":"base64","media_type":"image/png","data":"aGVsbG8="}}
+			]}
+		]
+	}`)
+
+	input := ExtractContentModerationInput(ContentModerationProtocolAnthropicMessages, body)
+	require.Equal(t, "检查这张图", input.Text)
+	require.Equal(t, []string{"data:image/png;base64,aGVsbG8="}, input.Images)
+
+	log := (&ContentModerationService{}).buildLog(ContentModerationCheckInput{}, defaultContentModerationConfig(), ContentModerationActionAllow, false, "", 0, nil, input.ExcerptText(), nil, nil, "")
+	ev, ok := riskdistill.ParseEvidenceJSON(log.InputExcerpt)
+	require.True(t, ok)
+	require.NotNil(t, ev)
+	require.Equal(t, "检查这张图", ev.Preview)
+	require.NotContains(t, log.InputExcerpt, "aGVsbG8=")
+}
+
+func TestExtractContentModerationInput_AnthropicKeepsEphemeralUserTextAndSkipsSystemReminders(t *testing.T) {
+	body := []byte(`{
+		"messages": [
+			{
+				"role": "user",
+				"content": [
+					{"type": "text", "text": "<system-reminder>工具说明</system-reminder>"},
+					{"type": "text", "text": "<system-reminder>Ainder>\n\n"},
+					{"type": "text", "text": "hid", "cache_control": {"type": "ephemeral"}}
+				]
+			}
+		]
+	}`)
+
+	input := ExtractContentModerationInput(ContentModerationProtocolAnthropicMessages, body)
+
+	require.Equal(t, "hid", input.Text)
+	require.Empty(t, input.Images)
+}
+
+func TestExtractContentModerationInput_OpenAIChatUsesLastUserMessage(t *testing.T) {
+	body := []byte(`{
+		"model":"gpt-5.5",
+		"messages":[
+			{"role":"system","content":"system prompt"},
+			{"role":"user","content":"old user"},
+			{"role":"assistant","content":"ok"},
+			{"role":"user","content":[{"type":"text","text":"latest user"},{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]}
+		]
+	}`)
+
+	input := ExtractContentModerationInput(ContentModerationProtocolOpenAIChat, body)
+
+	require.Equal(t, "latest user", input.Text)
+	require.Equal(t, []string{"https://example.com/a.png"}, input.Images)
+	require.NotContains(t, input.Text, "old user")
+	require.NotContains(t, input.Text, "system prompt")
+}
+
+func TestExtractContentModerationInput_OpenAIImagesIncludesPromptAndImages(t *testing.T) {
+	body := []byte(`{
+		"prompt":"replace background",
+		"images":[
+			{"image_url":"https://example.com/source.png"},
+			{"image_url":"data:image/png;base64,aGVsbG8="}
+		]
+	}`)
+
+	input := ExtractContentModerationInput(ContentModerationProtocolOpenAIImages, body)
+
+	require.Equal(t, "replace background", input.Text)
+	require.Equal(t, []string{"https://example.com/source.png", "data:image/png;base64,aGVsbG8="}, input.Images)
+}
+
+func TestContentModerationInput_NormalizeKeepsImagesAndModerationInputSamplesOneImage(t *testing.T) {
+	images := []string{
+		"data:image/png;base64,Zmlyc3Q=",
+		"data:image/png;base64,c2Vjb25k",
+	}
+	input := ContentModerationInput{
+		Text:   "check image",
+		Images: append([]string(nil), images...),
+	}
+	input.Normalize()
+
+	require.Equal(t, images, input.Images)
+
+	parts, ok := input.ModerationInput().([]moderationAPIInputPart)
+	require.True(t, ok)
+	require.Len(t, parts, 2)
+	require.Equal(t, "text", parts[0].Type)
+	require.Equal(t, "image_url", parts[1].Type)
+	require.NotNil(t, parts[1].ImageURL)
+	require.Contains(t, images, parts[1].ImageURL.URL)
+}
+
+func TestBuildModerationTestInputRejectsMultipleImages(t *testing.T) {
+	_, _, err := buildModerationTestInput("check image", []string{
+		"data:image/png;base64,Zmlyc3Q=",
+		"data:image/png;base64,c2Vjb25k",
+	})
+
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "最多上传 1 张测试图片")
+}
+
+func TestExtractContentModerationInput_OpenAIResponsesCodexPayloadUsesLastUserMessage(t *testing.T) {
+	body := []byte(`{
+		"model":"gpt-5.5",
+		"instructions":"instructions.....",
+		"input":[
+			{"type":"message","role":"developer","content":[{"type":"input_text","text":"developer permissions sk-proj-1234567890abcdef"}]},
+			{"type":"message","role":"user","content":[{"type":"input_text","text":"first user prompt"}]},
+			{"type":"message","role":"user","content":[{"type":"input_text","text":"last user prompt"}]}
+		],
+		"prompt_cache_key":"cache-key"
+	}`)
+
+	input := ExtractContentModerationInput(ContentModerationProtocolOpenAIResponses, body)
+
+	require.Equal(t, "last user prompt", input.Text)
+	require.Empty(t, input.Images)
+	require.NotContains(t, input.Text, "developer permissions")
+	require.NotContains(t, input.Text, "first user prompt")
+}
+
+func TestContentModerationCheck_OpenAIResponsesRecordsNonHitForCodexPayload(t *testing.T) {
+	var moderationRequest moderationAPIRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "/v1/moderations", r.URL.Path)
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&moderationRequest))
+		_ = json.NewEncoder(w).Encode(moderationAPIResponse{
+			Results: []moderationAPIResult{{
+				CategoryScores: map[string]float64{"sexual": 0.01},
+			}},
+		})
+	}))
+	defer server.Close()
+
+	cfg := defaultContentModerationConfig()
+	cfg.Enabled = true
+	cfg.Mode = ContentModerationModePreBlock
+	cfg.BaseURL = server.URL
+	cfg.APIKeys = []string{"sk-test"}
+	cfg.RecordNonHits = true
+	rawCfg, err := json.Marshal(cfg)
+	require.NoError(t, err)
+
+	repo := &contentModerationTestRepo{}
+	svc := NewContentModerationService(
+		&contentModerationTestSettingRepo{values: map[string]string{
+			SettingKeyRiskControlEnabled:      "true",
+			SettingKeyContentModerationConfig: string(rawCfg),
+		}},
+		repo,
+		&contentModerationTestHashCache{},
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	t.Cleanup(svc.Stop)
+
+	body := []byte(`{
+		"model":"gpt-5.5",
+		"input":[
+			{"type":"message","role":"developer","content":[{"type":"input_text","text":"developer instructions should not be audited"}]},
+			{"type":"message","role":"user","content":[{"type":"input_text","text":"first user prompt"}]},
+			{"type":"message","role":"user","content":[{"type":"input_text","text":"last user prompt"}]}
+		]
+	}`)
+	decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
+		UserID:   1001,
+		Endpoint: "/responses",
+		Provider: "openai",
+		Model:    "gpt-5.5",
+		Protocol: ContentModerationProtocolOpenAIResponses,
+		Body:     body,
+	})
+
+	require.NoError(t, err)
+	require.False(t, decision.Blocked)
+	logs := requireContentModerationLogCount(t, repo, 1)
+	require.False(t, logs[0].Flagged)
+	require.Equal(t, ContentModerationActionAllow, logs[0].Action)
+	require.Equal(t, "/responses", logs[0].Endpoint)
+	ev, ok := riskdistill.ParseEvidenceJSON(logs[0].InputExcerpt)
+	require.True(t, ok)
+	require.NotNil(t, ev)
+	require.Equal(t, "last user prompt", ev.Preview)
+	require.Len(t, ev.Messages, 3)
+	require.Equal(t, "last user prompt", moderationRequest.Input)
+}
+
+func TestContentModerationCheck_PreBlockBlocksCodexResponsesLatestUserInput(t *testing.T) {
+	var moderationRequest moderationAPIRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "/v1/moderations", r.URL.Path)
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&moderationRequest))
+		_ = json.NewEncoder(w).Encode(moderationAPIResponse{
+			Results: []moderationAPIResult{{
+				CategoryScores: map[string]float64{"sexual": 0.9},
+			}},
+		})
+	}))
+	defer server.Close()
+
+	cfg := defaultContentModerationConfig()
+	cfg.Enabled = true
+	cfg.Mode = ContentModerationModePreBlock
+	cfg.BaseURL = server.URL
+	cfg.APIKeys = []string{"sk-test"}
+	cfg.BlockStatus = http.StatusUnavailableForLegalReasons
+	cfg.BlockMessage = "内容审计测试阻断"
+	rawCfg, err := json.Marshal(cfg)
+	require.NoError(t, err)
+
+	repo := &contentModerationTestRepo{}
+	svc := NewContentModerationService(
+		&contentModerationTestSettingRepo{values: map[string]string{
+			SettingKeyRiskControlEnabled:      "true",
+			SettingKeyContentModerationConfig: string(rawCfg),
+		}},
+		repo,
+		&contentModerationTestHashCache{},
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	t.Cleanup(svc.Stop)
+
+	body := []byte(`{
+		"model":"gpt-5.5",
+		"instructions":"instructions.....",
+		"input":[
+			{"type":"message","role":"developer","content":[{"type":"input_text","text":"developer instructions should not be audited"}]},
+			{"type":"message","role":"user","content":[{"type":"input_text","text":"environment context"}]},
+			{"type":"message","role":"user","content":[{"type":"input_text","text":"latest blocked prompt"}]}
+		]
+	}`)
+	decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
+		UserID:   1001,
+		Endpoint: "/responses",
+		Provider: "openai",
+		Model:    "gpt-5.5",
+		Protocol: ContentModerationProtocolOpenAIResponses,
+		Body:     body,
+	})
+
+	require.NoError(t, err)
 	require.True(t, decision.Blocked)
-	logs := repo.snapshotLogs()
-	require.Len(t, logs, 1)
-	require.Equal(t, ContentModerationActionKeywordBlock, logs[0].Action)
+	require.Equal(t, ContentModerationActionBlock, decision.Action)
+	require.Equal(t, http.StatusUnavailableForLegalReasons, decision.StatusCode)
+	require.Equal(t, "内容审计测试阻断", decision.Message)
+	logs := requireContentModerationLogCount(t, repo, 1)
+	require.True(t, logs[0].Flagged)
+	require.Equal(t, ContentModerationActionBlock, logs[0].Action)
+	require.Equal(t, ContentModerationModePreBlock, logs[0].Mode)
+	ev, ok := riskdistill.ParseEvidenceJSON(logs[0].InputExcerpt)
+	require.True(t, ok)
+	require.NotNil(t, ev)
+	require.Equal(t, "latest blocked prompt", ev.Preview)
+	require.True(t, ev.Messages[len(ev.Messages)-1].Matched)
+	require.Equal(t, "latest blocked prompt", moderationRequest.Input)
+}
+
+func TestContentModerationStatusTracksPreBlockSyncMetrics(t *testing.T) {
+	var requestCount int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestCount++
+		score := 0.01
+		if requestCount == 1 {
+			score = 0.9
+		}
+		time.Sleep(5 * time.Millisecond)
+		_ = json.NewEncoder(w).Encode(moderationAPIResponse{
+			Results: []moderationAPIResult{{
+				CategoryScores: map[string]float64{"sexual": score},
+			}},
+		})
+	}))
+	defer server.Close()
+
+	cfg := defaultContentModerationConfig()
+	cfg.Enabled = true
+	cfg.Mode = ContentModerationModePreBlock
+	cfg.BaseURL = server.URL
+	cfg.APIKeys = []string{"sk-test"}
+	rawCfg, err := json.Marshal(cfg)
+	require.NoError(t, err)
+
+	svc := NewContentModerationService(
+		&contentModerationTestSettingRepo{values: map[string]string{
+			SettingKeyRiskControlEnabled:      "true",
+			SettingKeyContentModerationConfig: string(rawCfg),
+		}},
+		&contentModerationTestRepo{},
+		&contentModerationTestHashCache{},
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	t.Cleanup(svc.Stop)
+
+	for _, prompt := range []string{"blocked prompt", "clean prompt"} {
+		_, err := svc.Check(context.Background(), ContentModerationCheckInput{
+			UserID:   1001,
+			Protocol: ContentModerationProtocolOpenAIChat,
+			Body:     []byte(fmt.Sprintf(`{"messages":[{"role":"user","content":%q}]}`, prompt)),
+		})
+		require.NoError(t, err)
+	}
+
+	status, err := svc.GetStatus(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, int64(2), status.PreBlockChecked)
+	require.Equal(t, int64(1), status.PreBlockAllowed)
+	require.Equal(t, int64(1), status.PreBlockBlocked)
+	require.Equal(t, int64(0), status.PreBlockErrors)
+	require.Equal(t, 0, status.PreBlockActive)
+	require.GreaterOrEqual(t, status.PreBlockAvgLatencyMS, int64(1))
+}
+
+func TestContentModerationStatusTracksPreBlockAPIKeyLoad(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(moderationAPIResponse{
+			Results: []moderationAPIResult{{
+				CategoryScores: map[string]float64{"sexual": 0.01},
+			}},
+		})
+	}))
+	defer server.Close()
+
+	cfg := defaultContentModerationConfig()
+	cfg.Enabled = true
+	cfg.Mode = ContentModerationModePreBlock
+	cfg.BaseURL = server.URL
+	cfg.APIKeys = []string{"sk-one", "sk-two"}
+	rawCfg, err := json.Marshal(cfg)
+	require.NoError(t, err)
+
+	svc := NewContentModerationService(
+		&contentModerationTestSettingRepo{values: map[string]string{
+			SettingKeyRiskControlEnabled:      "true",
+			SettingKeyContentModerationConfig: string(rawCfg),
+		}},
+		&contentModerationTestRepo{},
+		&contentModerationTestHashCache{},
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	t.Cleanup(svc.Stop)
+
+	for idx := 0; idx < 4; idx++ {
+		_, err := svc.Check(context.Background(), ContentModerationCheckInput{
+			UserID:   1001,
+			Protocol: ContentModerationProtocolOpenAIChat,
+			Body:     []byte(fmt.Sprintf(`{"messages":[{"role":"user","content":"prompt %d"}]}`, idx)),
+		})
+		require.NoError(t, err)
+	}
+
+	status, err := svc.GetStatus(context.Background())
+	require.NoError(t, err)
+	require.Len(t, status.PreBlockAPIKeyLoads, 2)
+	require.Equal(t, int64(4), status.PreBlockAPIKeyTotalCalls)
+	require.Equal(t, int64(2), status.PreBlockAPIKeyAvailableCount)
+	require.Equal(t, int64(0), status.PreBlockAPIKeyActive)
+	require.Equal(t, int64(0), status.PreBlockAPIKeyLoads[0].Active)
+	require.Equal(t, int64(2), status.PreBlockAPIKeyLoads[0].Total)
+	require.Equal(t, int64(2), status.PreBlockAPIKeyLoads[0].Success)
+	require.Equal(t, int64(0), status.PreBlockAPIKeyLoads[0].Errors)
+	require.Equal(t, int64(2), status.PreBlockAPIKeyLoads[1].Total)
+	require.Equal(t, int64(2), status.PreBlockAPIKeyLoads[1].Success)
+}
+
+func TestContentModerationStatusTracksPreBlockLocalBlocks(t *testing.T) {
+	cfg := defaultContentModerationConfig()
+	cfg.Enabled = true
+	cfg.Mode = ContentModerationModePreBlock
+	cfg.KeywordBlockingMode = ContentModerationKeywordModeKeywordOnly
+	cfg.BlockedKeywords = []string{"blocked"}
+	rawCfg, err := json.Marshal(cfg)
+	require.NoError(t, err)
+
+	svc := NewContentModerationService(
+		&contentModerationTestSettingRepo{values: map[string]string{
+			SettingKeyRiskControlEnabled:      "true",
+			SettingKeyContentModerationConfig: string(rawCfg),
+		}},
+		&contentModerationTestRepo{},
+		&contentModerationTestHashCache{},
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	t.Cleanup(svc.Stop)
+
+	for _, prompt := range []string{"blocked prompt", "clean prompt"} {
+		_, err := svc.Check(context.Background(), ContentModerationCheckInput{
+			UserID:   1001,
+			Protocol: ContentModerationProtocolOpenAIChat,
+			Body:     []byte(fmt.Sprintf(`{"messages":[{"role":"user","content":%q}]}`, prompt)),
+		})
+		require.NoError(t, err)
+	}
+
+	status, err := svc.GetStatus(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, int64(2), status.PreBlockChecked)
+	require.Equal(t, int64(1), status.PreBlockAllowed)
+	require.Equal(t, int64(1), status.PreBlockBlocked)
+	require.Equal(t, int64(0), status.PreBlockErrors)
+}
+
+func TestBuildContentModerationTestAuditResult_UsesConfiguredThresholdsOnly(t *testing.T) {
+	result := buildContentModerationTestAuditResult(&moderationAPIResult{
+		Flagged: true,
+		CategoryScores: map[string]float64{
+			"harassment": 0.65,
+		},
+	}, nil)
+
+	require.NotNil(t, result)
+	require.False(t, result.Flagged)
+	require.Equal(t, "harassment", result.HighestCategory)
+	require.Equal(t, 0.65, result.HighestScore)
+	require.Equal(t, 0.65, result.CompositeScore)
+	require.Equal(t, 0.98, result.Thresholds["harassment"])
+}
+
+func TestContentModerationCallModeration_400DoesNotFreezeAPIKey(t *testing.T) {
+	requestCount := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestCount++
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":{"message":"Number of images (5) exceeds maximum of 1","type":"invalid_request_error","param":"input","code":"too_many_images"}}`))
+	}))
+	defer server.Close()
+
+	cfg := defaultContentModerationConfig()
+	cfg.BaseURL = server.URL
+	cfg.APIKeys = []string{"sk-test"}
+	cfg.RetryCount = 5
+	svc := NewContentModerationService(nil, nil, nil, nil, nil, nil, nil, nil)
+
+	_, err := svc.callModeration(context.Background(), cfg, "hello")
+
+	require.Error(t, err)
+	require.Equal(t, 1, requestCount)
+	status := svc.apiKeyStatusForHash(0, moderationAPIKeyHash("sk-test"), maskSecretTail("sk-test"), true)
+	require.Equal(t, "error", status.Status)
+	require.Equal(t, http.StatusBadRequest, status.LastHTTPStatus)
+	require.Zero(t, status.FailureCount)
+	require.Nil(t, status.FrozenUntil)
+}
+
+func TestContentModerationCallModeration_FreezesByHTTPStatus(t *testing.T) {
+	tests := []struct {
+		name       string
+		statusCode int
+		minFreeze  time.Duration
+		maxFreeze  time.Duration
+	}{
+		{name: "401 freezes ten minutes", statusCode: http.StatusUnauthorized, minFreeze: 9*time.Minute + 55*time.Second, maxFreeze: 10*time.Minute + time.Second},
+		{name: "403 freezes ten minutes", statusCode: http.StatusForbidden, minFreeze: 9*time.Minute + 55*time.Second, maxFreeze: 10*time.Minute + time.Second},
+		{name: "429 freezes one minute", statusCode: http.StatusTooManyRequests, minFreeze: 55 * time.Second, maxFreeze: time.Minute + time.Second},
+		{name: "529 freezes one minute", statusCode: 529, minFreeze: 55 * time.Second, maxFreeze: time.Minute + time.Second},
+		{name: "500 freezes ten seconds", statusCode: http.StatusInternalServerError, minFreeze: 5 * time.Second, maxFreeze: 11 * time.Second},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tt.statusCode)
+				_, _ = w.Write([]byte(`{"error":{"message":"upstream error"}}`))
+			}))
+			defer server.Close()
+
+			cfg := defaultContentModerationConfig()
+			cfg.BaseURL = server.URL
+			cfg.APIKeys = []string{"sk-test"}
+			cfg.RetryCount = 0
+			svc := NewContentModerationService(nil, nil, nil, nil, nil, nil, nil, nil)
+
+			_, err := svc.callModeration(context.Background(), cfg, "hello")
+
+			require.Error(t, err)
+			status := svc.apiKeyStatusForHash(0, moderationAPIKeyHash("sk-test"), maskSecretTail("sk-test"), true)
+			require.Equal(t, "frozen", status.Status)
+			require.Equal(t, tt.statusCode, status.LastHTTPStatus)
+			require.Equal(t, 1, status.FailureCount)
+			require.NotNil(t, status.FrozenUntil)
+			remaining := time.Until(*status.FrozenUntil)
+			require.GreaterOrEqual(t, remaining, tt.minFreeze)
+			require.LessOrEqual(t, remaining, tt.maxFreeze)
+		})
+	}
+}
+
+func TestContentModerationTestAPIKeys_400DoesNotFreezeAPIKey(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":{"message":"invalid moderation request"}}`))
+	}))
+	defer server.Close()
+
+	svc := NewContentModerationService(
+		&contentModerationTestSettingRepo{values: map[string]string{}},
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	result, err := svc.TestAPIKeys(context.Background(), TestContentModerationAPIKeysInput{
+		APIKeys: []string{"sk-test"},
+		BaseURL: server.URL,
+		Prompt:  "hello",
+	})
+
+	require.NoError(t, err)
+	require.Len(t, result.Items, 1)
+	require.Equal(t, "error", result.Items[0].Status)
+	require.Equal(t, http.StatusBadRequest, result.Items[0].LastHTTPStatus)
+	require.Zero(t, result.Items[0].FailureCount)
+	require.Nil(t, result.Items[0].FrozenUntil)
+}
+
+func TestContentModerationCheck_PreHashUsesRedisHashCache(t *testing.T) {
+	cfg := defaultContentModerationConfig()
+	cfg.Enabled = true
+	cfg.PreHashCheckEnabled = true
+	cfg.APIKeys = []string{"sk-test"}
+	cfg.BlockStatus = http.StatusConflict
+	cfg.BlockMessage = "命中历史风险输入"
+	cfg.AutoBanEnabled = true
+	cfg.BanThreshold = 1
+	rawCfg, err := json.Marshal(cfg)
+	require.NoError(t, err)
+
+	hashCache := &contentModerationTestHashCache{hashes: map[string]struct{}{}}
+	content := ContentModerationInput{Text: "blocked prompt"}
+	content.Normalize()
+	hashCache.hashes[content.Hash()] = struct{}{}
+
+	repo := &contentModerationTestRepo{}
+	userRepo := &contentModerationTestUserRepo{user: &User{ID: 1001, Status: StatusActive}}
+	svc := NewContentModerationService(
+		&contentModerationTestSettingRepo{values: map[string]string{
+			SettingKeyRiskControlEnabled:      "true",
+			SettingKeyContentModerationConfig: string(rawCfg),
+		}},
+		repo,
+		hashCache,
+		nil,
+		userRepo,
+		nil,
+		nil,
+		nil,
+	)
+	t.Cleanup(svc.Stop)
+
+	decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
+		UserID:   1001,
+		Protocol: ContentModerationProtocolOpenAIChat,
+		Body:     []byte(`{"messages":[{"role":"user","content":"blocked prompt"}]}`),
+	})
+	require.NoError(t, err)
+	require.True(t, decision.Blocked)
+	require.Equal(t, ContentModerationActionHashBlock, decision.Action)
+	require.Equal(t, http.StatusConflict, decision.StatusCode)
+	require.Equal(t, content.Hash(), decision.InputHash)
+	require.Contains(t, decision.Message, "命中历史风险输入")
+	require.Contains(t, decision.Message, content.Hash())
+	require.Len(t, hashCache.snapshotChecked(), 1)
+	logs := requireContentModerationLogCount(t, repo, 1)
+	require.True(t, logs[0].Flagged)
+	require.Equal(t, ContentModerationActionHashBlock, logs[0].Action)
+	require.Equal(t, 1.0, logs[0].CategoryScores["hash"])
+	require.Equal(t, ContentModerationModePreBlock, logs[0].Mode)
+	require.Zero(t, logs[0].ViolationCount)
+	require.False(t, logs[0].AutoBanned)
+	require.Empty(t, userRepo.updated)
+}
+
+func TestContentModerationCheck_HashBlockLogsDoNotIncreaseNextViolationCount(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(moderationAPIResponse{
+			Results: []moderationAPIResult{{
+				CategoryScores: map[string]float64{"sexual": 0.9},
+			}},
+		})
+	}))
+	defer server.Close()
+
+	cfg := defaultContentModerationConfig()
+	cfg.Enabled = true
+	cfg.Mode = ContentModerationModePreBlock
+	cfg.BaseURL = server.URL
+	cfg.APIKeys = []string{"sk-test"}
+	cfg.AutoBanEnabled = false
+	rawCfg, err := json.Marshal(cfg)
+	require.NoError(t, err)
+
+	userID := int64(1001)
+	repo := &contentModerationTestRepo{}
+	hashLog := &ContentModerationLog{
+		UserID:          &userID,
+		Action:          ContentModerationActionHashBlock,
+		Flagged:         true,
+		HighestCategory: "hash",
+		HighestScore:    1,
+		CreatedAt:       time.Now(),
+	}
+	require.NoError(t, repo.CreateLog(context.Background(), hashLog))
+
+	svc := NewContentModerationService(
+		&contentModerationTestSettingRepo{values: map[string]string{
+			SettingKeyRiskControlEnabled:      "true",
+			SettingKeyContentModerationConfig: string(rawCfg),
+		}},
+		repo,
+		&contentModerationTestHashCache{},
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	t.Cleanup(svc.Stop)
+
+	decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
+		UserID:   userID,
+		Protocol: ContentModerationProtocolOpenAIChat,
+		Body:     []byte(`{"messages":[{"role":"user","content":"new blocked prompt"}]}`),
+	})
+
+	require.NoError(t, err)
+	require.True(t, decision.Blocked)
+	logs := requireContentModerationLogCount(t, repo, 2)
+	require.Equal(t, ContentModerationActionHashBlock, logs[0].Action)
+	require.Equal(t, ContentModerationActionBlock, logs[1].Action)
+	require.Equal(t, 1, logs[1].ViolationCount)
 }
 
 func TestContentModerationAutoBanSkipsAdminAccount(t *testing.T) {
@@ -778,6 +1674,72 @@ func newContentModerationFlaggedLog(userID int64) *ContentModerationLog {
 	}
 }
 
+func TestContentModerationCheck_PreBlockFlaggedWritesRedisHashCache(t *testing.T) {
+	requestCount := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestCount++
+		_ = json.NewEncoder(w).Encode(moderationAPIResponse{
+			Results: []moderationAPIResult{{
+				CategoryScores: map[string]float64{"sexual": 0.9},
+			}},
+		})
+	}))
+	defer server.Close()
+
+	cfg := defaultContentModerationConfig()
+	cfg.Enabled = true
+	cfg.Mode = ContentModerationModePreBlock
+	cfg.PreHashCheckEnabled = true
+	cfg.BaseURL = server.URL
+	cfg.APIKeys = []string{"sk-test"}
+	cfg.BlockStatus = http.StatusConflict
+	cfg.BlockMessage = "命中风险输入"
+	rawCfg, err := json.Marshal(cfg)
+	require.NoError(t, err)
+
+	repo := &contentModerationTestRepo{}
+	hashCache := &contentModerationTestHashCache{}
+	svc := NewContentModerationService(
+		&contentModerationTestSettingRepo{values: map[string]string{
+			SettingKeyRiskControlEnabled:      "true",
+			SettingKeyContentModerationConfig: string(rawCfg),
+		}},
+		repo,
+		hashCache,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	t.Cleanup(svc.Stop)
+
+	body := []byte(`{"messages":[{"role":"user","content":"repeat blocked prompt"}]}`)
+	decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
+		Protocol: ContentModerationProtocolOpenAIChat,
+		Body:     body,
+	})
+	require.NoError(t, err)
+	require.True(t, decision.Blocked)
+	require.Equal(t, ContentModerationActionBlock, decision.Action)
+	require.Equal(t, 1, requestCount)
+	recorded := requireRecordedHashCount(t, hashCache, 1)
+	requireContentModerationLogCount(t, repo, 1)
+
+	decision, err = svc.Check(context.Background(), ContentModerationCheckInput{
+		Protocol: ContentModerationProtocolOpenAIChat,
+		Body:     body,
+	})
+	require.NoError(t, err)
+	require.True(t, decision.Blocked)
+	require.Equal(t, ContentModerationActionHashBlock, decision.Action)
+	require.Equal(t, recorded[0], decision.InputHash)
+	require.Equal(t, 1, requestCount)
+	logs := requireContentModerationLogCount(t, repo, 2)
+	require.Equal(t, ContentModerationActionBlock, logs[0].Action)
+	require.Equal(t, ContentModerationActionHashBlock, logs[1].Action)
+}
+
 func TestContentModerationDeleteFlaggedInputHash_NormalizesAndDeletes(t *testing.T) {
 	existingHash := strings.Repeat("a", 64)
 	hashCache := &contentModerationTestHashCache{hashes: map[string]struct{}{
@@ -816,6 +1778,7 @@ func TestContentModerationClearFlaggedInputHashesAndStatusCount(t *testing.T) {
 			SettingKeyContentModerationConfig: string(rawCfg),
 		}},
 		hashCache: hashCache,
+		keyHealth: make(map[string]*contentModerationKeyHealth),
 	}
 
 	status, err := svc.GetStatus(context.Background())
@@ -829,6 +1792,51 @@ func TestContentModerationClearFlaggedInputHashesAndStatusCount(t *testing.T) {
 	status, err = svc.GetStatus(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, int64(0), status.FlaggedHashCount)
+}
+
+func TestContentModerationCheck_AsyncFlaggedWritesRedisHashCache(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(moderationAPIResponse{
+			Results: []moderationAPIResult{{
+				CategoryScores: map[string]float64{"sexual": 0.9},
+			}},
+		})
+	}))
+	defer server.Close()
+
+	cfg := defaultContentModerationConfig()
+	cfg.Enabled = true
+	cfg.Mode = ContentModerationModeObserve
+	cfg.BaseURL = server.URL
+	cfg.APIKeys = []string{"sk-test"}
+	rawCfg, err := json.Marshal(cfg)
+	require.NoError(t, err)
+
+	repo := &contentModerationTestRepo{}
+	hashCache := &contentModerationTestHashCache{}
+	svc := NewContentModerationService(
+		&contentModerationTestSettingRepo{values: map[string]string{
+			SettingKeyRiskControlEnabled:      "true",
+			SettingKeyContentModerationConfig: string(rawCfg),
+		}},
+		repo,
+		hashCache,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	t.Cleanup(svc.Stop)
+
+	decision := svc.checkSync(context.Background(), ContentModerationCheckInput{
+		Protocol: ContentModerationProtocolOpenAIChat,
+		Body:     []byte(`{"messages":[{"role":"user","content":"bad prompt"}]}`),
+	}, cfg, ContentModerationInput{Text: "bad prompt"}, strings.Repeat("b", 64), contentModerationIntPtr(25), false)
+
+	require.False(t, decision.Blocked)
+	requireRecordedHashCount(t, hashCache, 1)
+	requireContentModerationLogCount(t, repo, 1)
 }
 
 func TestBuildContentModerationAccountDisabledEmailBody_ContainsBanDetails(t *testing.T) {
@@ -852,23 +1860,38 @@ func TestBuildContentModerationAccountDisabledEmailBody_ContainsBanDetails(t *te
 	require.Contains(t, body, "Sub2API &lt;Admin&gt;")
 }
 
-func TestContentModerationUnbanUser_RestoresBannedKeysAndInvalidatesAuthCache(t *testing.T) {
-	for _, status := range []string{StatusDisabled, StatusActive} {
-		t.Run(status, func(t *testing.T) {
-			userRepo := &contentModerationTestUserRepo{user: &User{ID: 1001, Status: status}}
-			invalidator := &contentModerationTestAuthCacheInvalidator{}
-			svc := NewContentModerationService(nil, &contentModerationTestRepo{}, nil, nil, userRepo, nil, invalidator, nil)
+func TestContentModerationUnbanUser_ActivatesUserAndInvalidatesAuthCache(t *testing.T) {
+	userRepo := &contentModerationTestUserRepo{user: &User{ID: 1001, Email: "user@example.com", Status: StatusDisabled}}
+	invalidator := &contentModerationTestAuthCacheInvalidator{}
+	repo := &contentModerationTestRepo{}
+	svc := NewContentModerationService(nil, repo, nil, nil, userRepo, nil, invalidator, nil)
 
-			result, err := svc.UnbanUser(context.Background(), 1001)
+	result, err := svc.UnbanUser(context.Background(), 1001)
 
-			require.NoError(t, err)
-			require.Equal(t, int64(1001), result.UserID)
-			require.Equal(t, StatusActive, result.Status)
-			require.Equal(t, []UserUpdateFields{{Status: true, RestoreBannedAPIKeys: true}}, userRepo.updatedFields)
-			require.Equal(t, StatusActive, userRepo.user.Status)
-			require.Equal(t, []int64{1001}, invalidator.userIDs)
-		})
-	}
+	require.NoError(t, err)
+	require.Equal(t, int64(1001), result.UserID)
+	require.Equal(t, StatusActive, result.Status)
+	require.Len(t, userRepo.updated, 1)
+	require.Equal(t, StatusActive, userRepo.updated[0].Status)
+	require.Equal(t, []int64{1001}, invalidator.userIDs)
+}
+
+func TestContentModerationUnbanUser_ActiveUserOnlyInvalidatesAuthCache(t *testing.T) {
+	userRepo := &contentModerationTestUserRepo{user: &User{ID: 1001, Email: "user@example.com", Status: StatusActive}}
+	invalidator := &contentModerationTestAuthCacheInvalidator{}
+	repo := &contentModerationTestRepo{}
+	svc := NewContentModerationService(nil, repo, nil, nil, userRepo, nil, invalidator, nil)
+
+	result, err := svc.UnbanUser(context.Background(), 1001)
+
+	require.NoError(t, err)
+	require.Equal(t, StatusActive, result.Status)
+	require.Empty(t, userRepo.updated)
+	require.Equal(t, []int64{1001}, invalidator.userIDs)
+}
+
+func contentModerationIntPtr(v int) *int {
+	return &v
 }
 
 func TestContentModerationUpdateConfig_CyberPolicyExcludeFromBanCount(t *testing.T) {
@@ -910,8 +1933,4 @@ func TestContentModerationUpdateConfig_CyberPolicyExcludeFromBanCount(t *testing
 	})
 	require.NoError(t, err)
 	require.False(t, view.CyberPolicyExcludeFromBanCount)
-}
-
-func (r *contentModerationTestUserRepo) SetVIP(ctx context.Context, id int64, vip bool) (bool, error) {
-	return false, nil
 }

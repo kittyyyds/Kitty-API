@@ -1,57 +1,19 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
-
-const componentSource = readFileSync(
-  resolve(__dirname, '../HeyRouteAuthLayout.vue'),
-  'utf8',
-)
-const backdropSource = readFileSync(resolve(__dirname, '../HeyRouteAuthBackdrop.vue'), 'utf8')
-const fluidSource = readFileSync(resolve(__dirname, '../../../composables/useHeyRouteFluidCanvas.ts'), 'utf8')
-
-function mediaBlock(maxWidth: number): string {
-  const start = componentSource.indexOf(`@media (max-width: ${maxWidth}px)`)
-  expect(start).toBeGreaterThanOrEqual(0)
-
-  const nextMedia = componentSource.indexOf('@media ', start + 1)
-  return componentSource.slice(start, nextMedia === -1 ? undefined : nextMedia)
+import { describe, expect, it, vi } from 'vitest'
+import { shallowMount } from '@vue/test-utils'
+import { ref } from 'vue'
+import EditorialAuth from '../HeyRouteAuthLayout.vue'
+vi.mock('vue-i18n', async importOriginal => ({ ...(await importOriginal<typeof import('vue-i18n')>()), useI18n: () => ({ locale: ref('zh') }) }))
+const layoutSource=readFileSync(resolve(__dirname,'../../layout/AuthLayout.vue'),'utf8')
+function mount(mode: 'login'|'register') {
+  return shallowMount(EditorialAuth,{props:{mode}, slots:{default:'<input aria-label="Example" />',footer:'<span>Footer action</span>'},
+    global:{stubs:{AuthLayout:{template:'<main><slot/><footer><slot name="footer"/></footer></main>'},RouterLink:{template:'<a><slot/></a>'}}}})
 }
-
-describe('HeyRouteAuthLayout responsive grid', () => {
-  it('uses the canonical Chinese locale code when switching from English', () => {
-    expect(componentSource).toContain("setLocale(isChinese.value ? 'en' : 'zh')")
-    expect(componentSource).not.toContain("setLocale(isChinese.value ? 'en' : 'zh-CN')")
-  })
-
-  it('keeps the register layout single-column below the tablet breakpoint', () => {
-    const tabletStyles = mediaBlock(900)
-
-    expect(tabletStyles).toMatch(
-      /\.hr-auth-main,\s*\.is-register \.hr-auth-main\s*{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s,
-    )
-  })
-
-  it('keeps the register layout inside the mobile viewport', () => {
-    const mobileStyles = mediaBlock(640)
-
-    expect(mobileStyles).toMatch(
-      /\.hr-auth-main,\s*\.is-register \.hr-auth-main\s*{[^}]*width:\s*calc\(100% - 32px\)/s,
-    )
-  })
-
-  it('uses component animations without document view-transition snapshots', () => {
-    expect(componentSource).not.toContain('startViewTransition')
-    expect(componentSource).not.toContain('view-transition-name')
-    expect(componentSource).not.toContain('::view-transition')
-    expect(componentSource).toContain('hr-auth-card-in')
-  })
-
-  it('falls back immediately while WebGL is resizing or unavailable', () => {
-    expect(fluidSource).toContain('alpha: true')
-    expect(fluidSource).toContain('preserveDrawingBuffer: false')
-    expect(fluidSource).toContain("canvas.addEventListener('webglcontextlost', handleContextLost)")
-    expect(fluidSource).toContain('isReady.value = false')
-    expect(backdropSource).toContain('.hr-auth-backdrop__canvas:not(.ready)')
-    expect(backdropSource).toContain('transition-duration: 0s')
-  })
+describe('Editorial account layout',()=>{
+  it('renders the login title and retains the form slot',()=>{const w=mount('login');expect(w.get('h1').text()).toBe('欢迎回来');expect(w.find('input').exists()).toBe(true)})
+  it('renders registration in the same single-column frame',()=>{expect(mount('register').get('h1').text()).toBe('创建你的账户');expect(layoutSource).toContain('w-full max-w-[440px]')})
+  it('retains the named footer slot and account navigation',()=>{const w=mount('register');expect(w.get('footer').text()).toContain('Footer action');expect(w.find('nav[aria-label="账户导航"]').exists()).toBe(true)})
+  it('uses the shared brand, locale and theme components',()=>{expect(layoutSource).toContain('<BrandWordmark');expect(layoutSource).toContain('<LocaleSwitcher');expect(layoutSource).toContain('@click="toggleTheme"')})
+  it('keeps forms responsive without GPU-only backdrop dependencies',()=>{expect(layoutSource).toContain('p-4 sm:p-6');expect(layoutSource).not.toContain('canvas');expect(layoutSource).not.toContain('startViewTransition')})
 })

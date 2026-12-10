@@ -101,7 +101,16 @@ export default {
     "errorAccounts": "异常",
     "accountsHealthy": "没有异常账号",
     "activeKeys": "已启用",
-    "usageTrends": "用量趋势"
+    "usageTrends": "用量趋势",
+    "overviewTitle": "数据总览",
+    "overviewHint": "今日与累计指标同屏对照；颜色同时标注数据等级，阈值可按站点规模调整。",
+    "totalActualCost": "累计实际消费",
+    "costHint": "上游账号成本",
+    "lifetime": "累计",
+    "lifetimeHint": "历史累计",
+    "tokenLedger": "Token 明细",
+    "tokenLedgerHint": "今日与累计的精确用量，图表按比例，这里按数值。",
+    "tokenKind": "类型"
   },
   "backup": {
     "title": "数据库备份",
@@ -876,6 +885,23 @@ export default {
     "failedToToggleSvip": "更新 SVIP 失败"
   },
   "groups": {
+    "antiDistillation": {
+      "title": "防蒸馏保护（非流式零缓存规则）",
+      "enable": "启用本分组的非流式保护",
+      "rule": "同一客户跨 API Key，在本分组同一模型的最近 20 条完整成功且缓存统计明确的非流式文本请求中，至少 18 条缓存读取为 0 时，暂停该客户在本分组该模型的非流式新请求，并异步通知其账号邮箱。流式请求及未知缓存统计不计入。",
+      "signalHint": "零缓存仅是保护信号，不代表已认定蒸馏。正常的新会话和无缓存场景也可能触发。",
+      "pauseMinutes": "暂停请求时长（分钟）",
+      "minutesHint": "可设置 1–1440 分钟，默认 5 分钟；由触发保护的分组决定，已开始的暂停不会续期。",
+      "invalidMinutes": "请输入 1–1440 之间的整数。",
+      "scopeHint": "流式请求始终豁免（包括暂停期间）；其他客户、分组和模型不受影响。下游中转站按本站一个客户处理，不识别其中的终端用户。不会自动转入更高价格的分组。",
+      "saveHint": "本项单独保存，最多 10 秒生效；无需点击底部的分组保存按钮。关闭保护后，本分组按配置生效时间恢复放行。",
+      "createHint": "默认关闭。请先创建分组，再进入“编辑分组”单独配置并保存防蒸馏保护。",
+      "save": "保存防蒸馏设置",
+      "saved": "防蒸馏设置已保存，最多 10 秒生效",
+      "loadFailed": "防蒸馏设置加载失败；重新加载成功前不能保存，避免覆盖原配置。",
+      "saveFailed": "防蒸馏设置保存失败，请重试。",
+      "retry": "重新加载"
+    },
     "title": "分组管理",
     "description": "管理 API 密钥分组和费率配置",
     "searchGroups": "搜索分组...",

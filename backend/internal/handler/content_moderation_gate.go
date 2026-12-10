@@ -60,59 +60,83 @@ func (h *OpenAIGatewayHandler) checkContentModerationStage(c *gin.Context, reqLo
 	return runUnifiedContentModeration(c, reqLog, h.contentModerationService, apiKey, subject, protocol, model, body, stage)
 }
 
-func runUnifiedContentModeration(c *gin.Context, reqLog *zap.Logger, unified *service.ContentModerationService, apiKey *service.APIKey, subject middleware2.AuthSubject, protocol, model string, body []byte, stage string) *service.ContentModerationDecision {
+func runUnifiedContentModeration(c *gin.Context, reqLog *zap.Logger, svc *service.ContentModerationService, apiKey *service.APIKey, subject middleware2.AuthSubject, protocol, model string, body []byte, stage string) *service.ContentModerationDecision {
 	if c == nil || c.Request == nil {
 		return nil
 	}
-	if decision := checkGroupSecurityPolicy(c, currentSecurityPolicyService(), apiKey, protocol, model, body); decision != nil && !decision.Allowed {
+	// Preserve current request input on context so downstream cyber_policy evidence recording
+	// can capture structured conversation turns even if content moderation is skipped or deferred.
+	input := buildContentModerationInput(c, apiKey, subject, protocol, model, body)
+	if boundID := boundAccountIDFromGinContext(c); boundID > 0 {
+		input.AccountID = boundID
+	}
+	c.Set(contentModerationInputContextKey, input)
+
+	// Stage 0: Standalone anti-distillation & hard-policy engine (always runs first under
+	// its own independent risk_distill_config.enabled switch).
+	if decision := checkRiskDistill(c, reqLog, currentRiskDistillService(), apiKey, subject, protocol, model, body, stage); decision != nil && !decision.Allowed {
 		return decision
 	}
-	cacheCompletion := cachesContentModerationCompletion(stage)
-	if cacheCompletion {
-		if completed, exists := c.Get(contentModerationCompletedContextKey); exists && completed == true {
-			return nil
-		}
+
+	// Stage 0.5: 风控内容1（移植自 vm2api JEV 问答库 + Prescreen + 人性化硬规则引擎）。
+	if decision := checkJevModeration(c, reqLog, currentJevModerationService(), apiKey, subject, protocol, model, body, stage); decision != nil && !decision.Allowed {
+		return decision
 	}
-	stage = strings.TrimSpace(stage)
-	if stage == "" {
-		stage = "http"
-	}
-	if isContentModerationWebSocketStage(stage) {
-		if turnNo, ok := contentModerationWSTurn(c); ok {
-			bodyHash := sha256.Sum256(body)
-			if cached, exists := c.Get(contentModerationWSDedupeContextKey); exists {
-				if entry, ok := cached.(contentModerationWSDedupeEntry); ok &&
-					entry.stage == stage && entry.turn == turnNo && entry.bodyHash == bodyHash {
-					decision := entry.decision
-					logContentModerationCachedDecision(c, reqLog, stage, &decision)
-					return &decision
-				}
-			}
-			decision := runContentModerationStage(c, reqLog, unified, apiKey, subject, protocol, model, body, stage)
-			if decision == nil {
-				return nil
-			}
-			if decision.Allowed && !decision.Flagged {
-				c.Set(contentModerationWSDedupeContextKey, contentModerationWSDedupeEntry{
-					stage: stage, turn: turnNo, bodyHash: bodyHash, decision: *decision,
-				})
-			}
-			return decision
-		}
-	}
-	decision := runContentModerationStage(c, reqLog, unified, apiKey, subject, protocol, model, body, stage)
-	if decision == nil {
+
+	// Stage 1: Ported Wei-Shaw v0.2.27 Content Moderation (controlled by risk_control_enabled
+	// + content_moderation_config.enabled, with O(1) excluded-account deferral support).
+	if svc == nil {
 		return nil
 	}
-	if decision.Allowed && cacheCompletion {
+	if cachesContentModerationCompletion(stage) && c.GetBool(contentModerationCompletedContextKey) {
+		return nil
+	}
+
+	wsTurn, hasWSTurn := contentModerationWSTurn(c)
+	var wsBodyHash [sha256.Size]byte
+	useWSDedupe := isContentModerationWebSocketStage(stage) && hasWSTurn
+	if useWSDedupe {
+		wsBodyHash = sha256.Sum256(body)
+		if raw, exists := c.Get(contentModerationWSDedupeContextKey); exists {
+			if entry, ok := raw.(contentModerationWSDedupeEntry); ok &&
+				entry.stage == stage && entry.turn == wsTurn && entry.bodyHash == wsBodyHash {
+				dec := entry.decision
+				logContentModerationCachedDecision(c, reqLog, stage, &dec)
+				if !dec.Allowed {
+					return &dec
+				}
+				return nil
+			}
+		}
+	}
+
+	if deferAccountModerationIfNeeded(c, reqLog, svc, input) {
+		if cachesContentModerationCompletion(stage) {
+			c.Set(contentModerationCompletedContextKey, true)
+		}
+		return nil
+	}
+
+	decision := runContentModerationWithInput(c.Request.Context(), reqLog, svc, input)
+	if cachesContentModerationCompletion(stage) {
 		c.Set(contentModerationCompletedContextKey, true)
 	}
-	return decision
+	if useWSDedupe && decision != nil {
+		c.Set(contentModerationWSDedupeContextKey, contentModerationWSDedupeEntry{
+			stage:    stage,
+			turn:     wsTurn,
+			bodyHash: wsBodyHash,
+			decision: *decision,
+		})
+	}
+	if decision != nil && !decision.Allowed {
+		return decision
+	}
+	return nil
 }
 
 // logContentModerationCachedDecision restores audit visibility for websocket
-// turns served from the per-connection dedupe cache, which would otherwise
-// bypass the start/done logs emitted by runContentModerationStage.
+// turns served from the per-connection dedupe cache.
 func logContentModerationCachedDecision(c *gin.Context, reqLog *zap.Logger, stage string, decision *service.ContentModerationDecision) {
 	if reqLog == nil || decision == nil {
 		return

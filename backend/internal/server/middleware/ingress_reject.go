@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/iprisk"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
 	"github.com/gin-gonic/gin"
 )
 
@@ -40,6 +42,9 @@ type IngressRejectRecorder interface {
 }
 
 func invalidAuthClientKey(c *gin.Context) string {
+	if network := iprisk.AnonymousNetwork(ip.GetTrustedClientIP(c)); network != "" {
+		return network
+	}
 	return normalizeIngressRejectIP(SecurityClientIP(c))
 }
 

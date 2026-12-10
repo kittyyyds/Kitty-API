@@ -176,6 +176,73 @@ func TestKitty20ModelsBase1xAndGroupHalfRateBilling(t *testing.T) {
 	require.Equal(t, 600, usageMap["cache_read_input_tokens"])
 }
 
+func TestGeminiProOrchestratorPricingAndFallbackNeverZero(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "resources", "model-pricing", "model_prices_and_context_window.json"))
+	require.NoError(t, err)
+
+	pricingSvc := &PricingService{}
+	pricingSvc.pricingData, err = pricingSvc.parsePricingData(data)
+	require.NoError(t, err)
+
+	billingWithCatalog := NewBillingService(&config.Config{}, pricingSvc)
+	billingFallbackOnly := NewBillingService(&config.Config{}, nil)
+
+	halfGroup := &Group{ID: 73, Name: "Gemini - 高缓稳定", Platform: PlatformGemini, RateMultiplier: 0.5}
+	gid := int64(73)
+	tokens := UsageTokens{
+		InputTokens:         1_000_000,
+		OutputTokens:        1_000_000,
+		CacheReadTokens:     1_000_000,
+		CacheCreationTokens: 1_000_000,
+	}
+
+	cases := []struct {
+		model string
+		in1M  float64
+		out1M float64
+		cr1M  float64
+		cw1M  float64
+	}{
+		{"gemini-pro-orchestrator", 3.00, 15.00, 0.15, 3.00},
+		{"gemini-pro-orchestrator-neon", 3.00, 15.00, 0.15, 3.00},
+		{"gemini-pro-orchestrator-neon-high", 3.00, 15.00, 0.15, 3.00},
+		{"models/gemini-pro-orchestrator-neon", 3.00, 15.00, 0.15, 3.00},
+		{"gemini-pro-orchestrator-argon", 4.00, 20.00, 0.20, 4.00},
+		{"gemini-pro-orchestrator-argon-tiered", 4.00, 20.00, 0.20, 4.00},
+		{"gemini-pro-orchestrator-carbon", 4.00, 20.00, 0.20, 4.00},
+		{"gemini-pro-orchestrator-hydrogen", 1.50, 7.50, 0.07, 1.50},
+		{"gemini-pro-orchestrator-g1-pro", 3.00, 15.00, 0.15, 3.00},
+	}
+
+	for _, mode := range []struct {
+		name string
+		svc  *BillingService
+	}{
+		{name: "catalog", svc: billingWithCatalog},
+		{name: "fallback_only", svc: billingFallbackOnly},
+	} {
+		resolver := NewModelPricingResolver(nil, mode.svc)
+		for _, tc := range cases {
+			t.Run(mode.name+"/"+tc.model, func(t *testing.T) {
+				bd, err := mode.svc.CalculateCostUnified(CostInput{
+					Ctx:            context.Background(),
+					Model:          tc.model,
+					GroupID:        &gid,
+					Group:          halfGroup,
+					Tokens:         tokens,
+					RateMultiplier: 0.5,
+					Resolver:       resolver,
+				})
+				require.NoError(t, err)
+				want1x := tc.in1M + tc.out1M + tc.cr1M + tc.cw1M
+				require.Greater(t, bd.TotalCost, 0.0)
+				require.InDelta(t, want1x, bd.TotalCost, 1e-9)
+				require.InDelta(t, want1x*0.5, bd.ActualCost, 1e-9)
+			})
+		}
+	}
+}
+
 
 type kittyPoolFuncUpstream struct {
 	fn func(req *http.Request) (*http.Response, error)

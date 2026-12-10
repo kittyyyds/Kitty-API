@@ -30,6 +30,8 @@ const (
 	SettingRechargeBonusNotice = "RECHARGE_BONUS_NOTICE"
 	// SettingRechargeBonusMode 阶梯模式：bonus / discount；空/非法按 bonus 解析（兼容早期配置）。
 	SettingRechargeBonusMode = "RECHARGE_BONUS_MODE"
+	// SettingRechargeQuickAmounts 存 JSON 数字数组（快捷充值金额列表）；空/缺失使用默认 8 档。
+	SettingRechargeQuickAmounts = "RECHARGE_QUICK_AMOUNTS"
 )
 
 const (
@@ -42,7 +44,95 @@ const (
 	maxRechargeBonusPercent     = 1000
 	maxRechargeBonusNoticeRunes = 10000
 	rechargeBonusAmountEpsilon  = 1e-9
+	maxRechargeQuickAmounts     = 20
+	maxRechargeQuickAmountValue = 1_000_000.0
 )
+
+// DefaultRechargeQuickAmounts 默认快捷充值金额列表，与历史前端写死列表保持一致。
+var DefaultRechargeQuickAmounts = []float64{10, 20, 50, 100, 200, 500, 1000, 2000}
+
+func defaultRechargeQuickAmountsCopy() []float64 {
+	out := make([]float64, len(DefaultRechargeQuickAmounts))
+	copy(out, DefaultRechargeQuickAmounts)
+	return out
+}
+
+func rechargeQuickAmountValid(v float64) bool {
+	if math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 || v > maxRechargeQuickAmountValue {
+		return false
+	}
+	d := decimal.NewFromFloat(v)
+	return d.Equal(d.Round(2))
+}
+
+// NormalizeRechargeQuickAmounts 严格归一化快捷充值金额（写路径）：
+// 空切片返回 []float64{}, nil（清空自定义配置并回退默认值）；
+// 任意非法项或重复值直接报错；成功时返回按升序排列的副本。
+func NormalizeRechargeQuickAmounts(raw []float64) ([]float64, error) {
+	if len(raw) == 0 {
+		return []float64{}, nil
+	}
+	if len(raw) > maxRechargeQuickAmounts {
+		return nil, fmt.Errorf("recharge quick amounts exceed limit of %d", maxRechargeQuickAmounts)
+	}
+	out := make([]float64, 0, len(raw))
+	seen := make(map[string]struct{}, len(raw))
+	for _, amount := range raw {
+		if !rechargeQuickAmountValid(amount) {
+			return nil, fmt.Errorf("recharge quick amount must be positive, at most %.0f, with at most 2 decimals", maxRechargeQuickAmountValue)
+		}
+		key := decimal.NewFromFloat(amount).Round(2).String()
+		if _, dup := seen[key]; dup {
+			return nil, fmt.Errorf("duplicate recharge quick amount: %s", key)
+		}
+		seen[key] = struct{}{}
+		out = append(out, decimal.NewFromFloat(amount).Round(2).InexactFloat64())
+	}
+	sort.Float64s(out)
+	return out, nil
+}
+
+func encodeRechargeQuickAmounts(amounts []float64) (string, error) {
+	if len(amounts) == 0 {
+		return "", nil
+	}
+	raw, err := json.Marshal(amounts)
+	if err != nil {
+		return "", fmt.Errorf("marshal recharge quick amounts: %w", err)
+	}
+	return string(raw), nil
+}
+
+// parseRechargeQuickAmounts 宽松解析（读路径）：空/非法或全部无效时返回默认 8 档副本。
+func parseRechargeQuickAmounts(raw string) []float64 {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return defaultRechargeQuickAmountsCopy()
+	}
+	var items []float64
+	if err := json.Unmarshal([]byte(raw), &items); err != nil {
+		slog.Warn("[Payment] parseRechargeQuickAmounts: unmarshal failed", "error", err)
+		return defaultRechargeQuickAmountsCopy()
+	}
+	out := make([]float64, 0, len(items))
+	seen := make(map[string]struct{}, len(items))
+	for _, amount := range items {
+		if !rechargeQuickAmountValid(amount) {
+			continue
+		}
+		key := decimal.NewFromFloat(amount).Round(2).String()
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, decimal.NewFromFloat(amount).Round(2).InexactFloat64())
+	}
+	if len(out) == 0 {
+		return defaultRechargeQuickAmountsCopy()
+	}
+	sort.Float64s(out)
+	return out
+}
 
 // RechargeBonusTier 一个优惠档位：支付金额 ≥ MinAmount 时按 BonusPercent% 赠送（bonus）或打折（discount）。
 type RechargeBonusTier struct {

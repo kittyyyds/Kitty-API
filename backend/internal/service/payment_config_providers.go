@@ -111,13 +111,14 @@ var pendingOrderStatuses = []string{
 // Key matching is case-insensitive. Non-listed keys (e.g. appId, notifyUrl,
 // stripe publishableKey) are returned in plaintext by the admin GET API.
 var providerSensitiveConfigFields = map[string]map[string]struct{}{
-	payment.TypeEasyPay:   {"pkey": {}},
-	payment.TypeAlipay:    {"privatekey": {}, "publickey": {}, "alipaypublickey": {}},
-	payment.TypeWxpay:     {"privatekey": {}, "apiv3key": {}, "publickey": {}},
-	payment.TypeStripe:    {"secretkey": {}, "webhooksecret": {}},
-	payment.TypeAirwallex: {"apikey": {}, "webhooksecret": {}},
-	payment.TypeDujiaoPay: {"apisecret": {}, "webhooksecret": {}},
-	payment.TypePayPal:    {"clientsecret": {}},
+	payment.TypeEasyPay:    {"pkey": {}},
+	payment.TypeAlipay:     {"privatekey": {}, "publickey": {}, "alipaypublickey": {}},
+	payment.TypeAlipayBill: {"privatekey": {}, "publickey": {}},
+	payment.TypeWxpay:      {"privatekey": {}, "apiv3key": {}, "publickey": {}},
+	payment.TypeStripe:     {"secretkey": {}, "webhooksecret": {}},
+	payment.TypeAirwallex:  {"apikey": {}, "webhooksecret": {}},
+	payment.TypeDujiaoPay:  {"apisecret": {}, "webhooksecret": {}},
+	payment.TypePayPal:     {"clientsecret": {}},
 }
 
 // providerPendingOrderProtectedConfigFields lists config keys that cannot be
@@ -125,9 +126,10 @@ var providerSensitiveConfigFields = map[string]map[string]struct{}{
 // all provider identity fields that are snapshotted into orders or used by
 // webhook/refund verification.
 var providerPendingOrderProtectedConfigFields = map[string]map[string]struct{}{
-	payment.TypeEasyPay:   {"pkey": {}, "pid": {}},
-	payment.TypeAlipay:    {"privatekey": {}, "publickey": {}, "alipaypublickey": {}, "appid": {}},
-	payment.TypeWxpay:     {"privatekey": {}, "apiv3key": {}, "publickey": {}, "appid": {}, "mpappid": {}, "mchid": {}, "publickeyid": {}, "certserial": {}},
+	payment.TypeEasyPay:    {"pkey": {}, "pid": {}},
+	payment.TypeAlipay:     {"privatekey": {}, "publickey": {}, "alipaypublickey": {}, "appid": {}},
+	payment.TypeAlipayBill: {"appid": {}, "privatekey": {}, "publickey": {}, "pid": {}, "qrcodeurl": {}, "qrcodeimage": {}, "qrmode": {}, "matchmode": {}},
+	payment.TypeWxpay:      {"privatekey": {}, "apiv3key": {}, "publickey": {}, "appid": {}, "mpappid": {}, "mchid": {}, "publickeyid": {}, "certserial": {}},
 	payment.TypeStripe:    {"secretkey": {}, "webhooksecret": {}, "currency": {}},
 	payment.TypeAirwallex: {"clientid": {}, "apikey": {}, "webhooksecret": {}, "apibase": {}, "accountid": {}, "currency": {}},
 	payment.TypeDujiaoPay: {"keyid": {}, "apisecret": {}, "webhooksecret": {}, "apibase": {}, "currency": {}},
@@ -182,7 +184,7 @@ func (s *PaymentConfigService) countPendingOrdersByPlan(ctx context.Context, pla
 }
 
 var validProviderKeys = map[string]bool{
-	payment.TypeEasyPay: true, payment.TypeAlipay: true, payment.TypeWxpay: true, payment.TypeStripe: true, payment.TypeAirwallex: true, payment.TypeDujiaoPay: true, payment.TypePayPal: true,
+	payment.TypeEasyPay: true, payment.TypeAlipay: true, payment.TypeAlipayBill: true, payment.TypeWxpay: true, payment.TypeStripe: true, payment.TypeAirwallex: true, payment.TypeDujiaoPay: true, payment.TypePayPal: true,
 }
 
 func (s *PaymentConfigService) CreateProviderInstance(ctx context.Context, req CreateProviderInstanceRequest) (*dbent.PaymentProviderInstance, error) {
@@ -546,4 +548,77 @@ func (s *PaymentConfigService) encryptConfig(cfg map[string]string) (string, err
 		return "", fmt.Errorf("marshal config: %w", err)
 	}
 	return string(data), nil
+}
+
+// TestProviderConfigRequest 表示管理端测试支付服务商连通性及账单接口的请求参数。
+type TestProviderConfigRequest struct {
+	ID          int64             `json:"id"`
+	ProviderKey string            `json:"provider_key"`
+	Config      map[string]string `json:"config"`
+}
+
+// TestProviderConfigResult 表示服务商配置测试返回结果。
+type TestProviderConfigResult struct {
+	OK                   bool   `json:"ok"`
+	Message              string `json:"message"`
+	RecentLogCount       int    `json:"recent_log_count,omitempty"`
+	CheckedWindowMinutes int    `json:"checked_window_minutes,omitempty"`
+}
+
+// TestProviderInstanceConfig 根据当前表单配置（留空敏感字段时回填已保存密文）实时验证支付服务商接口连通性。
+func (s *PaymentConfigService) TestProviderInstanceConfig(ctx context.Context, req TestProviderConfigRequest) (*TestProviderConfigResult, error) {
+	providerKey := strings.TrimSpace(req.ProviderKey)
+	var cfg map[string]string
+	var err error
+	if req.ID > 0 {
+		inst, getErr := s.entClient.PaymentProviderInstance.Get(ctx, req.ID)
+		if getErr != nil {
+			return nil, infraerrors.NotFound("NOT_FOUND", "provider instance not found")
+		}
+		if providerKey == "" {
+			providerKey = inst.ProviderKey
+		}
+		cfg, err = s.mergeConfig(ctx, req.ID, req.Config)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		cfg = make(map[string]string, len(req.Config))
+		for k, v := range req.Config {
+			cfg[k] = v
+		}
+	}
+	if !validProviderKeys[providerKey] {
+		return nil, infraerrors.BadRequest("VALIDATION_ERROR", fmt.Sprintf("invalid provider key: %s", providerKey))
+	}
+
+	prov, err := provider.CreateProvider(providerKey, "_test_", cfg)
+	if err != nil {
+		return &TestProviderConfigResult{
+			OK:      false,
+			Message: err.Error(),
+		}, nil
+	}
+
+	if ab, ok := prov.(*provider.AlipayBill); ok {
+		count, testErr := ab.TestConnection(ctx)
+		if testErr != nil {
+			return &TestProviderConfigResult{
+				OK:                   false,
+				Message:              testErr.Error(),
+				CheckedWindowMinutes: 15,
+			}, nil
+		}
+		return &TestProviderConfigResult{
+			OK:                   true,
+			Message:              fmt.Sprintf("Alipay bill API connected (found %d logs in last 15 minutes)", count),
+			RecentLogCount:       count,
+			CheckedWindowMinutes: 15,
+		}, nil
+	}
+
+	return &TestProviderConfigResult{
+		OK:      true,
+		Message: "provider configuration is valid",
+	}, nil
 }

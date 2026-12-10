@@ -15,6 +15,7 @@ func TestCheckoutInfoResponseIncludesRechargeBonusFields(t *testing.T) {
 		Methods:              map[string]service.MethodLimits{},
 		Plans:                []checkoutPlan{},
 		RechargeBonusTiers:   []service.RechargeBonusTier{},
+		RechargeQuickAmounts: []float64{10, 50, 200},
 		RechargeBonusRules:   []service.RechargeBonusRule{},
 		RechargeBonusSummary: service.RechargeBonusSummary{},
 	}
@@ -23,6 +24,9 @@ func TestCheckoutInfoResponseIncludesRechargeBonusFields(t *testing.T) {
 
 	var decoded map[string]any
 	require.NoError(t, json.Unmarshal(raw, &decoded))
+	quick, ok := decoded["recharge_quick_amounts"].([]any)
+	require.True(t, ok, "recharge_quick_amounts must marshal as JSON array")
+	require.Equal(t, []any{float64(10), float64(50), float64(200)}, quick)
 	rules, ok := decoded["recharge_bonus_rules"].([]any)
 	require.True(t, ok, "recharge_bonus_rules must marshal as JSON array")
 	require.Empty(t, rules)

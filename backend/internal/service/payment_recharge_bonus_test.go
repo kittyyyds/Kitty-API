@@ -347,3 +347,66 @@ func TestUpdatePaymentConfigRechargeBonusMode(t *testing.T) {
 		require.NoError(t, svc.UpdatePaymentConfig(ctx, UpdatePaymentConfigRequest{RechargeBonusTiers: &tiers}))
 	})
 }
+
+func TestNormalizeAndParseRechargeQuickAmounts(t *testing.T) {
+	t.Run("normalizes, sorts, deduplicates and rejects invalid", func(t *testing.T) {
+		out, err := NormalizeRechargeQuickAmounts([]float64{500, 10, 100.5, 20})
+		require.NoError(t, err)
+		require.Equal(t, []float64{10, 20, 100.5, 500}, out)
+
+		empty, err := NormalizeRechargeQuickAmounts(nil)
+		require.NoError(t, err)
+		require.Empty(t, empty)
+
+		for _, bad := range [][]float64{
+			{0, 10},
+			{-5},
+			{10.123},
+			{10, 10},
+			{1_000_001},
+		} {
+			_, err := NormalizeRechargeQuickAmounts(bad)
+			require.Error(t, err, "input=%v", bad)
+		}
+
+		tooMany := make([]float64, 0, maxRechargeQuickAmounts+1)
+		for i := 1; i <= maxRechargeQuickAmounts+1; i++ {
+			tooMany = append(tooMany, float64(i))
+		}
+		_, err = NormalizeRechargeQuickAmounts(tooMany)
+		require.Error(t, err)
+	})
+
+	t.Run("parses defaults on empty or invalid, filters leniently otherwise", func(t *testing.T) {
+		require.Equal(t, DefaultRechargeQuickAmounts, parseRechargeQuickAmounts(""))
+		require.Equal(t, DefaultRechargeQuickAmounts, parseRechargeQuickAmounts("not-json"))
+		require.Equal(t, DefaultRechargeQuickAmounts, parseRechargeQuickAmounts("[0,-1]"))
+		require.Equal(t, []float64{10, 50, 200}, parseRechargeQuickAmounts("[200,10,-5,10,50]"))
+	})
+
+	t.Run("persists and loads quick amounts through PaymentConfigService", func(t *testing.T) {
+		ctx := context.Background()
+		repo := &paymentConfigSettingRepoStub{values: map[string]string{}}
+		svc := &PaymentConfigService{settingRepo: repo}
+
+		cfg, err := svc.GetPaymentConfig(ctx)
+		require.NoError(t, err)
+		require.Equal(t, DefaultRechargeQuickAmounts, cfg.RechargeQuickAmounts)
+
+		custom := []float64{100, 20, 500}
+		require.NoError(t, svc.UpdatePaymentConfig(ctx, UpdatePaymentConfigRequest{RechargeQuickAmounts: &custom}))
+		require.Equal(t, `[20,100,500]`, repo.updates[SettingRechargeQuickAmounts])
+
+		cfg, err = svc.GetPaymentConfig(ctx)
+		require.NoError(t, err)
+		require.Equal(t, []float64{20, 100, 500}, cfg.RechargeQuickAmounts)
+
+		// clearing custom quick amounts resets to default 8 tiers
+		empty := []float64{}
+		require.NoError(t, svc.UpdatePaymentConfig(ctx, UpdatePaymentConfigRequest{RechargeQuickAmounts: &empty}))
+		require.Equal(t, "", repo.updates[SettingRechargeQuickAmounts])
+		cfg, err = svc.GetPaymentConfig(ctx)
+		require.NoError(t, err)
+		require.Equal(t, DefaultRechargeQuickAmounts, cfg.RechargeQuickAmounts)
+	})
+}

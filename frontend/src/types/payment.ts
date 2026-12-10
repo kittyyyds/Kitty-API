@@ -19,7 +19,7 @@ export type OrderStatus =
   | 'REFUNDED'
   | 'REFUND_FAILED'
 
-export type PaymentType = 'alipay' | 'wxpay' | 'alipay_direct' | 'wxpay_direct' | 'stripe' | 'easypay' | 'airwallex' | 'dujiaopay' | 'paypal'
+export type PaymentType = 'alipay' | 'alipay_bill' | 'wxpay' | 'alipay_direct' | 'wxpay_direct' | 'stripe' | 'easypay' | 'airwallex' | 'dujiaopay' | 'paypal'
 
 export type OrderType = 'balance' | 'subscription'
 export type SubscriptionRenewalMode = 'restart' | 'extend'
@@ -84,6 +84,8 @@ export interface CheckoutInfoResponse {
   recharge_bonus_mode?: string
   /** 充值页金额区顶部的 Markdown 活动文案；空 = 不展示 */
   recharge_bonus_notice?: string
+  /** 快捷充值金额列表；缺省由前端使用默认 8 档 */
+  recharge_quick_amounts?: number[]
   help_text: string
   help_image_url: string
   stripe_publishable_key: string
@@ -252,6 +254,7 @@ export interface CreateOrderResult {
   expires_at: string
   result_type?: CreateOrderResultType
   payment_type?: string
+  provider_key?: string
   out_trade_no?: string
   payment_mode?: string
   resume_token?: string

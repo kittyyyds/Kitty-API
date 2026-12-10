@@ -26,7 +26,7 @@
 
       <label class="block">
         <span class="input-label">{{ t('admin.upstream.siteUrl') }}</span>
-        <input v-model.trim="form.base_url" class="input provider-input font-mono" type="url" required placeholder="https://api.zayuapi.com" />
+        <input v-model.trim="form.base_url" class="input provider-input font-mono" type="url" required placeholder="https://api.zayuapi.com" @blur="normalizeBaseUrl" />
         <span class="input-hint block">{{ t('admin.upstream.siteUrlHint') }}</span>
       </label>
 
@@ -42,9 +42,10 @@
         </div>
       </fieldset>
 
-      <div v-if="form.auth_mode === 'token' && form.site_type === 'sub2api'" class="rounded-2xl bg-primary-50 p-3.5 text-xs leading-relaxed text-gray-700 dark:border-primary-700 dark:bg-primary-900/20 dark:text-gray-200">
+      <div v-if="form.auth_mode === 'token' && form.site_type === 'sub2api'" class="rounded-2xl bg-primary-50 p-3.5 text-xs leading-relaxed text-gray-700 dark:border-primary-700 dark:bg-primary-900/20 dark:text-gray-200" data-testid="provider-sub2api-token-guide">
         <p class="font-semibold">{{ t('admin.upstream.sub2TokenGuideTitle') }}</p>
         <p class="mt-1">{{ t('admin.upstream.sub2TokenGuide') }}</p>
+        <p class="mt-1.5 flex flex-wrap gap-1.5"><code v-for="key in sub2StorageKeys" :key="key" class="rounded-md bg-white/70 px-1.5 py-0.5 font-mono text-[11px] dark:bg-black/20">{{ key }}</code></p>
         <a v-if="siteLink" :href="siteLink" target="_blank" rel="noopener noreferrer" class="mt-2 inline-flex items-center gap-1 font-semibold text-primary-700 underline-offset-2 hover:underline dark:text-primary-300">{{ t('admin.upstream.sub2TokenGuideLocation') }} <Icon name="externalLink" size="xs" /></a>
         <p v-else class="mt-2 font-semibold">{{ t('admin.upstream.sub2TokenGuideLocation') }}</p>
         <p class="mt-1 text-gray-500 dark:text-gray-400">{{ t('admin.upstream.sub2TokenGuideRefresh') }}</p>
@@ -96,7 +97,19 @@
         <button type="button" class="btn btn-secondary inline-flex items-center gap-2" :disabled="probing || saving" @click="testConnection"><Icon name="shield" size="sm" />{{ probing ? t('admin.upstream.probing') : t('admin.upstream.probe') }}</button>
         <span class="text-[11px] text-gray-500 dark:text-gray-400">{{ t('admin.upstream.probeHint') }}</span>
       </div>
-      <p v-if="probeMessage" role="status" class="rounded-xl px-3 py-2.5 text-xs leading-relaxed" :class="probeOk ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'">{{ probeMessage }}</p>
+      <div v-if="probeMessage" class="space-y-2 rounded-xl px-3 py-2.5 text-xs leading-relaxed" :class="probeOk ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200' : 'bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-200'">
+        <p role="status">{{ probeMessage }}</p>
+        <button
+          v-if="!probeOk && suggestTokenMode && form.auth_mode === 'password'"
+          type="button"
+          class="btn btn-secondary btn-xs inline-flex items-center gap-1.5"
+          data-testid="provider-switch-token-mode"
+          @click="switchToTokenMode"
+        >
+          <Icon name="key" size="xs" />
+          {{ t('admin.upstream.switchToTokenMode') }}
+        </button>
+      </div>
     </form>
     <template #footer><div class="flex w-full justify-end gap-2"><button type="button" class="btn btn-secondary" @click="emit('close')">{{ t('common.cancel') }}</button><button type="submit" form="provider-form" class="btn btn-primary" :disabled="saving || probing">{{ saving ? t('admin.upstream.savingProvider') : provider ? t('common.save') : t('admin.upstream.loginAndAdd') }}</button></div></template>
   </BaseDialog>
@@ -110,6 +123,7 @@ import { useAppStore } from '@/stores/app'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { createProvider, probeProvider, updateProvider, type Provider, type ProviderInput } from '@/api/admin/upstream'
+import { normalizeProviderOrigin, resolveProviderFailure } from './providerErrorMessage'
 
 const props = defineProps<{ show: boolean; provider?: Provider | null }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
@@ -135,7 +149,10 @@ const probing = ref(false)
 const saving = ref(false)
 const probeMessage = ref('')
 const probeOk = ref(false)
-const secretRequired = computed(() => !props.provider || props.provider.site_type !== form.site_type || props.provider.auth_mode !== form.auth_mode || props.provider.base_url.replace(/\/$/, '') !== form.base_url.replace(/\/$/, '') || (form.auth_mode === 'password' && props.provider.account !== form.account) || (form.site_type === 'newapi' && form.auth_mode === 'token' && (props.provider.user_id ?? '') !== form.user_id))
+const suggestTokenMode = ref(false)
+const secretRequired = computed(() => !props.provider || props.provider.site_type !== form.site_type || props.provider.auth_mode !== form.auth_mode || normalizeProviderOrigin(props.provider.base_url) !== normalizeProviderOrigin(form.base_url) || (form.auth_mode === 'password' && props.provider.account !== form.account) || (form.site_type === 'newapi' && form.auth_mode === 'token' && (props.provider.user_id ?? '') !== form.user_id))
+// Sub2API localStorage keys holding the browser login session tokens.
+const sub2StorageKeys = ['auth_token', 'refresh_token']
 // New API scopes needed to read the balance, usage and keys and to import a key.
 const newapiScopes = ['profile:read', 'usage:read', 'api_key:read', 'api_key:reveal']
 // A personal access token (nap_…) identifies its account; only a legacy system
@@ -151,10 +168,22 @@ watch(() => [props.show, props.provider] as const, ([show]) => {
   Object.assign(visible, { password: false, access: false, refresh: false, system: false })
   probeMessage.value = ''
   probeOk.value = false
+  suggestTokenMode.value = false
 }, { immediate: true })
+watch(() => form.auth_mode, () => {
+  suggestTokenMode.value = false
+})
+function normalizeBaseUrl() {
+  form.base_url = normalizeProviderOrigin(form.base_url)
+}
+function switchToTokenMode() {
+  form.auth_mode = 'token'
+  probeMessage.value = ''
+  suggestTokenMode.value = false
+}
 function payload(): ProviderInput {
   return { id: props.provider?.id,
-    revision: props.provider?.revision, name: form.name.trim(), site_type: form.site_type, base_url: form.base_url.trim(), auth_mode: form.auth_mode,
+    revision: props.provider?.revision, name: form.name.trim(), site_type: form.site_type, base_url: normalizeProviderOrigin(form.base_url), auth_mode: form.auth_mode,
     account: form.auth_mode === 'password' ? form.account?.trim() : undefined,
     password: form.auth_mode === 'password' ? form.password : undefined,
     access_token: form.site_type === 'sub2api' && form.auth_mode === 'token' ? form.access_token?.trim() : undefined,
@@ -164,38 +193,41 @@ function payload(): ProviderInput {
     system_access_token: form.site_type === 'newapi' && form.auth_mode === 'token' ? form.system_access_token?.trim() : undefined,
     exchange_rate: form.exchange_rate, notes: form.notes?.trim(), suppress_low_balance_alert: form.suppress_low_balance_alert }
 }
-function failureReason(error: unknown, fallback: string): string {
-  if (typeof error === 'object' && error !== null) {
-    const err = error as { message?: unknown; reason?: unknown; response?: { data?: { message?: unknown; reason?: unknown } } }
-    const reason = err.response?.data?.message ?? err.response?.data?.reason ?? err.message ?? err.reason
-    if (typeof reason === 'string' && reason.trim()) return reason.trim().slice(0, 350)
-  }
-  return fallback
-}
 async function testConnection() {
   probing.value = true
   probeMessage.value = ''
+  suggestTokenMode.value = false
   try {
     const result = await probeProvider(payload())
     probeOk.value = result.status === 'connected'
-    probeMessage.value = probeOk.value ? t('admin.upstream.probeSuccess') : result.last_error || t('admin.upstream.probeFailed')
-    if (probeOk.value) appStore.showSuccess(probeMessage.value)
-    else appStore.showError(probeMessage.value)
+    if (probeOk.value) {
+      probeMessage.value = t('admin.upstream.probeSuccess')
+      appStore.showSuccess(probeMessage.value)
+    } else {
+      const diagnosis = resolveProviderFailure(result.last_error, t, t('admin.upstream.probeFailed'))
+      probeMessage.value = diagnosis.message
+      suggestTokenMode.value = diagnosis.suggestTokenMode && form.auth_mode === 'password'
+      appStore.showError(probeMessage.value)
+    }
   } catch (error) {
     probeOk.value = false
-    probeMessage.value = failureReason(error, t('admin.upstream.probeFailed'))
+    const diagnosis = resolveProviderFailure(error, t, t('admin.upstream.probeFailed'))
+    probeMessage.value = diagnosis.message
+    suggestTokenMode.value = diagnosis.suggestTokenMode && form.auth_mode === 'password'
     appStore.showError(probeMessage.value)
   } finally { probing.value = false }
 }
 async function save() {
   saving.value = true
   probeMessage.value = ''
+  suggestTokenMode.value = false
   try {
     const result = props.provider
       ? await updateProvider(props.provider.id, payload())
       : await createProvider(payload())
     if (result.status === 'disconnected') {
-      appStore.showWarning(`${t('admin.upstream.providerSavedDisconnected')}: ${result.last_error || t('admin.upstream.probeFailed')}`)
+      const diagnosis = resolveProviderFailure(result.last_error, t, t('admin.upstream.probeFailed'))
+      appStore.showWarning(`${t('admin.upstream.providerSavedDisconnected')}: ${diagnosis.message}`)
     } else {
       appStore.showSuccess(t('admin.upstream.providerSaved'))
     }
@@ -203,7 +235,9 @@ async function save() {
     emit('close')
   } catch (error) {
     probeOk.value = false
-    probeMessage.value = failureReason(error, t('admin.upstream.providerSaveFailed'))
+    const diagnosis = resolveProviderFailure(error, t, t('admin.upstream.providerSaveFailed'))
+    probeMessage.value = diagnosis.message
+    suggestTokenMode.value = diagnosis.suggestTokenMode && form.auth_mode === 'password'
     appStore.showError(probeMessage.value)
   } finally { saving.value = false }
 }

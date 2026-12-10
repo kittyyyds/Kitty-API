@@ -17,20 +17,20 @@ const header = src('../../../components/layout/AppHeader.vue')
 const theme = src('../../../styles/console-theme.css')
 const tokenTrend = src('../../../components/charts/TokenUsageTrend.vue')
 
-const requiredDashboardSections = [
-  'UserDashboardStats',
-  'UserDashboardCharts',
-  'UserDashboardRecentUsage',
-  'UserDashboardQuickActions',
-]
+const overview = src('../../../components/user/dashboard/DashboardOverview.vue')
 
 describe('native customer dashboard skin contract', () => {
-  it('keeps every complete dashboard feature in the native view', () => {
-    for (const section of requiredDashboardSections) {
-      expect(dashboardView).toContain(section)
+  it('shows statistics followed by announcements and the API guide, without usage analysis', () => {
+    expect(dashboardView).toContain('DashboardWelcomeCard')
+    expect(dashboardView).toContain('DashboardOverview')
+    expect(overview).toMatch(/<\/section>\s*<div class="dashboard-resources">\s*<DashboardAnnouncementFeed \/>\s*<DashboardApiGuide \/>/)
+    for (const retired of ['home-tab-analysis', 'home-mode-tabs', 'UserDashboardCharts', 'UserDashboardRecentUsage', 'TokenUsageTrend', '#analytics']) {
+      expect(dashboardView).not.toContain(retired)
     }
-    expect(dashboardView).toContain('dashboard-view-content')
-    expect(dashboardView).toContain('dashboard-recent-grid')
+    expect(overview).not.toContain('dashboard-connect')
+    expect(overview).not.toContain('dashboard-recent')
+    expect(dashboardView).not.toContain('getDashboardTrend')
+    expect(dashboardView).not.toContain('getByDateRange')
   })
 
   it('exposes screenshot-matched layout hooks on native dashboard components', () => {

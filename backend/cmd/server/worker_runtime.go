@@ -49,6 +49,10 @@ func provideWorkerRuntime(
 	if err != nil {
 		return nil, err
 	}
+	alipayBillReconcileWorker, err := service.NewAlipayBillReconcileWorker(paymentOrderExpiry)
+	if err != nil {
+		return nil, err
+	}
 	tokenRefreshWorker, err := service.NewTokenRefreshWorker(tokenRefresh)
 	if err != nil {
 		return nil, err
@@ -95,6 +99,7 @@ func provideWorkerRuntime(
 		idempotencyCleanupWorker,
 		subscriptionExpiryWorker,
 		paymentOrderExpiryWorker,
+		alipayBillReconcileWorker,
 		claudeOAuthSessionCleanupWorker,
 		openAIOAuthSessionCleanupWorker,
 		service.NewUsageRecordWorkerPoolWorker(usagePool),

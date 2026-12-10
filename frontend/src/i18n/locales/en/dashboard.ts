@@ -1,5 +1,14 @@
 export default {
   "dashboard": {
+    "home": {
+      "overviewTab": "Overview",
+      "analysisTab": "Analytics",
+      "updatedAt": "Updated {time}",
+      "refreshStats": "Refresh",
+      "statsError": "Failed to load dashboard stats",
+      "chartsError": "Failed to load usage analytics. Please retry.",
+      "recentError": "Failed to load recent usage. Please retry."
+    },
     "title": "Dashboard",
     "welcomeMessage": "Welcome back! Here's an overview of your account.",
     "balance": "Balance",
@@ -64,6 +73,15 @@ export default {
     "subscription": "Sub"
   },
   "keys": {
+    "ledger": {
+      "countUnit": "key | keys",
+      "endpointLabel": "Endpoint (international route)",
+      "billingLabel": "Billing",
+      "billingNote": "Multiplier and subscription rules follow the group used by the request.",
+      "viewUsage": "View usage",
+      "scrollHint": "Scroll horizontally to see all columns and actions",
+      "legacyKey": "Only a digest is stored for this older key. It still works, but its original value cannot be displayed."
+    },
     "regenerate": "Regenerate",
     "regenerateConfirm": "Regenerate “{name}”? The old key will stop working immediately. Update your clients with the new key. Settings, usage and history will be preserved.",
     "secretTitle": "Save your API key",
@@ -172,6 +190,7 @@ export default {
       "grok": "Grok",
       "video": "Video models"
     },
+    "editorOtherHint": "Gemini, Grok, Antigravity, OpenCode and mixed groups",
     "providerHints": {
       "anthropic": "Choose an available Anthropic / Claude group",
       "openai": "Choose an available OpenAI / GPT group",
@@ -440,6 +459,24 @@ export default {
     "concurrencyInvalid": "Concurrency must be a non-negative integer."
   },
   "usage": {
+    "editorial": {
+      "range": "Reporting period",
+      "trend": "Trend",
+      "activity": "Activity",
+      "activityTitle": "Token activity",
+      "detail": "Request details",
+      "records": "Request log",
+      "activeDays": "Active days",
+      "total": "Period tokens",
+      "requests": "Requests",
+      "peak": "Peak day",
+      "daily": "Daily",
+      "weekly": "Weekly",
+      "cumulative": "Cumulative",
+      "outside": "Outside period",
+      "less": "Less",
+      "more": "More"
+    },
     "title": "Usage Records",
     "description": "View and analyze your API usage history",
     "costDetails": "Cost Breakdown",
@@ -517,6 +554,7 @@ export default {
     "latencyFirstToken": "TTFT",
     "latencyDuration": "Total",
     "outputTps": "Output TPS",
+    "latencyTpsShort": "TPS",
     "outputTpsHint": "Output tokens divided by total request duration, including first-token wait.",
     "time": "Time",
     "ws": "WS",
@@ -532,6 +570,7 @@ export default {
     "in": "In",
     "out": "Out",
     "cacheHit": "Cache hit",
+    "cacheShort": "Cache",
     "cacheCreate": "Cache create",
     "cacheHitRate": "Cache hit rate",
     "inputTokenPrice": "Input price",
@@ -599,7 +638,8 @@ export default {
       "usage": "Usage",
       "errors": "Error Requests",
       "ranking": "User Ranking",
-      "audit": "Authenticity Audit"
+      "audit": "Authenticity Audit",
+      "api": "Usage API"
     },
     "errors": {
       "pageTitle": "Call Errors",
@@ -1015,7 +1055,7 @@ export default {
     }
   },
   "affiliate": {
-    "title": "Affiliate Rebates",
+    "title": "Invite Friends",
     "description": "Invite new users and convert your rebate quota into account balance",
     "yourCode": "Your Affiliate Code",
     "inviteLink": "Invite Link",

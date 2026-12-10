@@ -109,6 +109,7 @@ type Group struct {
 	Platform                   string  `json:"platform"`
 	RateMultiplier             float64 `json:"rate_multiplier"`
 	IsExclusive                bool    `json:"is_exclusive"`
+	StudioOnly                 bool    `json:"studio_only"`
 	SecurityPolicyEnabled      bool    `json:"security_policy_enabled"`
 	SecurityPolicyMode         string  `json:"security_policy_mode"`
 	SecurityPolicyEmailEnabled bool    `json:"security_policy_email_enabled"`
@@ -138,8 +139,9 @@ type Group struct {
 	PeakRateMultiplier float64  `json:"peak_rate_multiplier"`
 	ImagePrice1K       *float64 `json:"image_price_1k"`
 	ImagePrice2K       *float64 `json:"image_price_2k"`
-	ImagePrice4K       *float64 `json:"image_price_4k"`
-	VideoPrice480P     *float64 `json:"video_price_480p"`
+	ImagePrice4K       *float64                      `json:"image_price_4k"`
+	ImageModelPrices   map[string]map[string]float64 `json:"image_model_prices,omitempty"`
+	VideoPrice480P     *float64                      `json:"video_price_480p"`
 	VideoPrice720P     *float64 `json:"video_price_720p"`
 	VideoPrice1080P    *float64 `json:"video_price_1080p"`
 	// VideoModelPrices 可选按模型族×分辨率覆盖视频每秒单价 (USD/s)。
@@ -599,6 +601,9 @@ type UsageLog struct {
 	AccountID int64  `json:"account_id"`
 	RequestID string `json:"request_id"`
 	Model     string `json:"model"`
+	// UpstreamResponseModel is the raw model declared by the upstream response.
+	// Omitted for regular users unless usage_show_upstream_response_model_to_users is enabled.
+	UpstreamResponseModel *string `json:"upstream_response_model,omitempty"`
 	// ServiceTier records the OpenAI service tier used for billing, e.g. "priority" / "flex".
 	ServiceTier *string `json:"service_tier,omitempty"`
 	// ReasoningEffort is the client-requested effort (mapping-hidden, like Model).
@@ -690,8 +695,6 @@ type AdminUsageLog struct {
 	// UpstreamReasoningEffort is the effort actually forwarded after group policy /
 	// model-family remapping. Omitted when it matches the client-requested value.
 	UpstreamReasoningEffort *string `json:"upstream_reasoning_effort,omitempty"`
-	// UpstreamResponseModel is the raw model declared by the upstream response.
-	UpstreamResponseModel *string `json:"upstream_response_model,omitempty"`
 	// UpstreamModelMismatch is nil when the upstream did not declare a model.
 	UpstreamModelMismatch *bool `json:"upstream_model_mismatch,omitempty"`
 	// RouteDegraded is nil (omitted) when Tibo route selection did not apply;

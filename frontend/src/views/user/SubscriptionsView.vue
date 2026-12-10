@@ -28,12 +28,11 @@
         <div
           v-for="subscription in subscriptions"
           :key="subscription.id"
-          class="overflow-hidden rounded-2xl border bg-white dark:bg-dark-800"
-          :class="platformBorderClass(subscription.group?.platform || '')"
+          class="studio-pass-card overflow-hidden rounded-[20px] border border-[var(--studio-line)] bg-[var(--studio-surface)]"
         >
           <!-- Header -->
           <div
-            class="flex items-center justify-between border-b border-gray-100 p-4 dark:border-dark-700"
+            class="studio-pass-card__head flex items-center justify-between border-b border-dashed border-[var(--studio-line-strong)] px-5 py-4"
           >
             <div class="flex items-center gap-3">
               <div :class="['h-1.5 w-1.5 shrink-0 rounded-full', platformAccentDotClass(subscription.group?.platform || '')]" />
@@ -72,7 +71,7 @@
               </span>
               <button
                 v-if="subscription.status === 'active'"
-                :class="['rounded-lg px-3 py-1.5 text-xs font-semibold text-white transition-colors', platformButtonClass(subscription.group?.platform || '')]"
+                class="btn btn-primary btn-sm"
                 @click="renewSubscription(subscription.group_id)"
               >
                 {{ t('payment.renewNow') }}
@@ -81,7 +80,7 @@
           </div>
 
           <!-- Usage Progress -->
-          <div class="space-y-4 p-4">
+          <div class="space-y-4 px-5 py-4">
             <!-- Expiration Info -->
             <div v-if="subscription.expires_at" class="flex items-center justify-between text-sm">
               <span class="text-gray-500 dark:text-dark-400">{{
@@ -226,7 +225,7 @@
                 !subscription.group?.weekly_limit_usd &&
                 !subscription.group?.monthly_limit_usd
               "
-              class="flex items-center justify-center rounded-xl bg-gradient-to-r from-emerald-50 to-teal-50 py-6 dark:from-emerald-900/20 dark:to-teal-900/20"
+              class="studio-pass-unlimited flex items-center justify-center rounded-xl py-6"
             >
               <div class="flex items-center gap-3">
                 <span class="text-4xl text-emerald-600 dark:text-emerald-400">∞</span>
@@ -258,7 +257,7 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { formatDateTimeToMinute } from '@/utils/format'
 import { hasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
-import { platformBorderClass, platformBadgeClass, platformButtonClass, platformLabel } from '@/utils/platformColors'
+import { platformBadgeClass,  platformLabel } from '@/utils/platformColors'
 import {
   getExpirationDateRelation,
   getRemainingDurationParts,
@@ -401,3 +400,9 @@ onMounted(() => {
   loadSubscriptions()
 })
 </script>
+
+<style scoped>
+.studio-pass-unlimited { background:var(--studio-soft); border:1px dashed var(--studio-line-strong); }
+.studio-pass-unlimited :deep(p) { color:var(--studio-ink-secondary); }
+.studio-pass-unlimited :deep(span) { color:var(--studio-sage); }
+</style>

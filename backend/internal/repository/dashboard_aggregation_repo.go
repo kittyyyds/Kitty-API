@@ -365,6 +365,8 @@ func (r *dashboardAggregationRepository) upsertHourlyAggregates(ctx context.Cont
 				COALESCE(SUM(output_tokens), 0) AS output_tokens,
 				COALESCE(SUM(cache_creation_tokens), 0) AS cache_creation_tokens,
 				COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,
+				` + usageLogCacheNumeratorSQL + ` AS cache_eligible_read_tokens,
+				` + usageLogCacheDenominatorSQL + ` AS cache_eligible_prompt_tokens,
 				COALESCE(SUM(total_cost), 0) AS total_cost,
 				COALESCE(SUM(actual_cost), 0) AS actual_cost,
 				COALESCE(SUM(COALESCE(account_stats_cost, total_cost) * COALESCE(account_rate_multiplier, 1)), 0) AS account_cost,
@@ -386,6 +388,8 @@ func (r *dashboardAggregationRepository) upsertHourlyAggregates(ctx context.Cont
 			output_tokens,
 			cache_creation_tokens,
 			cache_read_tokens,
+			cache_eligible_read_tokens,
+			cache_eligible_prompt_tokens,
 			total_cost,
 			actual_cost,
 			account_cost,
@@ -400,6 +404,8 @@ func (r *dashboardAggregationRepository) upsertHourlyAggregates(ctx context.Cont
 			hourly.output_tokens,
 			hourly.cache_creation_tokens,
 			hourly.cache_read_tokens,
+			hourly.cache_eligible_read_tokens,
+			hourly.cache_eligible_prompt_tokens,
 			hourly.total_cost,
 			hourly.actual_cost,
 			hourly.account_cost,
@@ -415,6 +421,8 @@ func (r *dashboardAggregationRepository) upsertHourlyAggregates(ctx context.Cont
 			output_tokens = EXCLUDED.output_tokens,
 			cache_creation_tokens = EXCLUDED.cache_creation_tokens,
 			cache_read_tokens = EXCLUDED.cache_read_tokens,
+			cache_eligible_read_tokens = EXCLUDED.cache_eligible_read_tokens,
+			cache_eligible_prompt_tokens = EXCLUDED.cache_eligible_prompt_tokens,
 			total_cost = EXCLUDED.total_cost,
 			actual_cost = EXCLUDED.actual_cost,
 			account_cost = EXCLUDED.account_cost,
@@ -437,6 +445,12 @@ func (r *dashboardAggregationRepository) upsertDailyAggregates(ctx context.Conte
 				COALESCE(SUM(output_tokens), 0) AS output_tokens,
 				COALESCE(SUM(cache_creation_tokens), 0) AS cache_creation_tokens,
 				COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,
+				CASE WHEN BOOL_AND(cache_eligible_prompt_tokens IS NOT NULL)
+					THEN COALESCE(SUM(cache_eligible_read_tokens), 0)
+					ELSE NULL END AS cache_eligible_read_tokens,
+				CASE WHEN BOOL_AND(cache_eligible_prompt_tokens IS NOT NULL)
+					THEN COALESCE(SUM(cache_eligible_prompt_tokens), 0)
+					ELSE NULL END AS cache_eligible_prompt_tokens,
 				COALESCE(SUM(total_cost), 0) AS total_cost,
 				COALESCE(SUM(actual_cost), 0) AS actual_cost,
 				COALESCE(SUM(account_cost), 0) AS account_cost,
@@ -458,6 +472,8 @@ func (r *dashboardAggregationRepository) upsertDailyAggregates(ctx context.Conte
 			output_tokens,
 			cache_creation_tokens,
 			cache_read_tokens,
+			cache_eligible_read_tokens,
+			cache_eligible_prompt_tokens,
 			total_cost,
 			actual_cost,
 			account_cost,
@@ -472,6 +488,8 @@ func (r *dashboardAggregationRepository) upsertDailyAggregates(ctx context.Conte
 			daily.output_tokens,
 			daily.cache_creation_tokens,
 			daily.cache_read_tokens,
+			daily.cache_eligible_read_tokens,
+			daily.cache_eligible_prompt_tokens,
 			daily.total_cost,
 			daily.actual_cost,
 			daily.account_cost,
@@ -487,6 +505,8 @@ func (r *dashboardAggregationRepository) upsertDailyAggregates(ctx context.Conte
 			output_tokens = EXCLUDED.output_tokens,
 			cache_creation_tokens = EXCLUDED.cache_creation_tokens,
 			cache_read_tokens = EXCLUDED.cache_read_tokens,
+			cache_eligible_read_tokens = EXCLUDED.cache_eligible_read_tokens,
+			cache_eligible_prompt_tokens = EXCLUDED.cache_eligible_prompt_tokens,
 			total_cost = EXCLUDED.total_cost,
 			actual_cost = EXCLUDED.actual_cost,
 			account_cost = EXCLUDED.account_cost,
@@ -496,6 +516,168 @@ func (r *dashboardAggregationRepository) upsertDailyAggregates(ctx context.Conte
 	`
 	_, err := r.sql.ExecContext(ctx, query, start, end, start, end, tzName)
 	return err
+}
+
+// BackfillMissingCacheRateMetrics fills cache_eligible_read_tokens / cache_eligible_prompt_tokens
+// for pre-migration rows in usage_dashboard_hourly and usage_dashboard_daily (newest days first).
+func (r *dashboardAggregationRepository) BackfillMissingCacheRateMetrics(ctx context.Context) error {
+	if r == nil || r.sql == nil {
+		return nil
+	}
+
+	var (
+		minMissing sql.NullTime
+		maxMissing sql.NullTime
+	)
+	if err := scanSingleRow(
+		ctx,
+		r.sql,
+		`SELECT MIN(bucket_start), MAX(bucket_start) FROM usage_dashboard_hourly WHERE cache_eligible_prompt_tokens IS NULL`,
+		nil,
+		&minMissing,
+		&maxMissing,
+	); err != nil {
+		return err
+	}
+
+	var dailyHasMissing bool
+	if err := scanSingleRow(
+		ctx,
+		r.sql,
+		`SELECT EXISTS(SELECT 1 FROM usage_dashboard_daily WHERE cache_eligible_prompt_tokens IS NULL)`,
+		nil,
+		&dailyHasMissing,
+	); err != nil {
+		return err
+	}
+
+	if !minMissing.Valid && !dailyHasMissing {
+		return nil
+	}
+
+	var minLogTime sql.NullTime
+	if err := scanSingleRow(ctx, r.sql, `SELECT MIN(created_at) FROM usage_logs`, nil, &minLogTime); err != nil {
+		return err
+	}
+	if !minLogTime.Valid {
+		if _, err := r.sql.ExecContext(ctx, `UPDATE usage_dashboard_hourly SET cache_eligible_read_tokens = 0, cache_eligible_prompt_tokens = 0 WHERE cache_eligible_prompt_tokens IS NULL`); err != nil {
+			return err
+		}
+		if _, err := r.sql.ExecContext(ctx, `UPDATE usage_dashboard_daily SET cache_eligible_read_tokens = 0, cache_eligible_prompt_tokens = 0 WHERE cache_eligible_prompt_tokens IS NULL`); err != nil {
+			return err
+		}
+		return nil
+	}
+
+	loc := timezone.Location()
+	tzName := timezone.Name()
+	minLogHour := minLogTime.Time.In(loc).Truncate(time.Hour)
+
+	if _, err := r.sql.ExecContext(
+		ctx,
+		`UPDATE usage_dashboard_hourly SET cache_eligible_read_tokens = 0, cache_eligible_prompt_tokens = 0 WHERE bucket_start < $1 AND cache_eligible_prompt_tokens IS NULL`,
+		minLogHour,
+	); err != nil {
+		return err
+	}
+
+	if minMissing.Valid && maxMissing.Valid {
+		rangeStart := minMissing.Time.In(loc)
+		if rangeStart.Before(minLogHour) {
+			rangeStart = minLogHour
+		}
+		dayFloor := truncateToDay(rangeStart)
+		dayEnd := truncateToDay(maxMissing.Time.In(loc)).Add(24 * time.Hour)
+
+		hourlyUpdateSQL := `
+			WITH agg AS (
+				SELECT
+					date_trunc('hour', created_at AT TIME ZONE $3) AT TIME ZONE $3 AS bucket_start,
+					` + usageLogCacheNumeratorSQL + ` AS cache_eligible_read_tokens,
+					` + usageLogCacheDenominatorSQL + ` AS cache_eligible_prompt_tokens
+				FROM usage_logs
+				WHERE created_at >= $1 AND created_at < $2
+				GROUP BY 1
+			)
+			UPDATE usage_dashboard_hourly h
+			SET
+				cache_eligible_read_tokens = COALESCE(a.cache_eligible_read_tokens, 0),
+				cache_eligible_prompt_tokens = COALESCE(a.cache_eligible_prompt_tokens, 0)
+			FROM (
+				SELECT h2.bucket_start, agg.cache_eligible_read_tokens, agg.cache_eligible_prompt_tokens
+				FROM usage_dashboard_hourly h2
+				LEFT JOIN agg ON agg.bucket_start = h2.bucket_start
+				WHERE h2.bucket_start >= $1 AND h2.bucket_start < $2
+				  AND h2.cache_eligible_prompt_tokens IS NULL
+			) a
+			WHERE h.bucket_start = a.bucket_start
+		`
+		dailyWindowUpdateSQL := `
+			WITH daily AS (
+				SELECT
+					(bucket_start AT TIME ZONE $3)::date AS bucket_date,
+					COALESCE(SUM(cache_eligible_read_tokens), 0) AS cache_eligible_read_tokens,
+					COALESCE(SUM(cache_eligible_prompt_tokens), 0) AS cache_eligible_prompt_tokens
+				FROM usage_dashboard_hourly
+				WHERE bucket_start >= $1 AND bucket_start < $2
+				GROUP BY 1
+				HAVING BOOL_AND(cache_eligible_prompt_tokens IS NOT NULL)
+			)
+			UPDATE usage_dashboard_daily d
+			SET
+				cache_eligible_read_tokens = daily.cache_eligible_read_tokens,
+				cache_eligible_prompt_tokens = daily.cache_eligible_prompt_tokens
+			FROM daily
+			WHERE d.bucket_date = daily.bucket_date
+			  AND d.cache_eligible_prompt_tokens IS NULL
+		`
+
+		for cursor := dayEnd; cursor.After(dayFloor); cursor = cursor.Add(-24 * time.Hour) {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			winStart := cursor.Add(-24 * time.Hour)
+			winEnd := cursor
+			if _, err := r.sql.ExecContext(ctx, hourlyUpdateSQL, winStart, winEnd, tzName); err != nil {
+				return err
+			}
+			if _, err := r.sql.ExecContext(ctx, dailyWindowUpdateSQL, winStart, winEnd, tzName); err != nil {
+				return err
+			}
+		}
+	}
+
+	if _, err := r.sql.ExecContext(ctx, `
+		WITH daily AS (
+			SELECT
+				(bucket_start AT TIME ZONE $1)::date AS bucket_date,
+				COALESCE(SUM(cache_eligible_read_tokens), 0) AS cache_eligible_read_tokens,
+				COALESCE(SUM(cache_eligible_prompt_tokens), 0) AS cache_eligible_prompt_tokens
+			FROM usage_dashboard_hourly
+			GROUP BY 1
+			HAVING BOOL_AND(cache_eligible_prompt_tokens IS NOT NULL)
+		)
+		UPDATE usage_dashboard_daily d
+		SET
+			cache_eligible_read_tokens = daily.cache_eligible_read_tokens,
+			cache_eligible_prompt_tokens = daily.cache_eligible_prompt_tokens
+		FROM daily
+		WHERE d.bucket_date = daily.bucket_date
+		  AND d.cache_eligible_prompt_tokens IS NULL
+	`, tzName); err != nil {
+		return err
+	}
+
+	if _, err := r.sql.ExecContext(
+		ctx,
+		`UPDATE usage_dashboard_daily SET cache_eligible_read_tokens = 0, cache_eligible_prompt_tokens = 0 WHERE bucket_date < ($1 AT TIME ZONE $2)::date AND cache_eligible_prompt_tokens IS NULL`,
+		minLogTime.Time,
+		tzName,
+	); err != nil {
+		return err
+	}
+
+	return nil
 }
 
 func (r *dashboardAggregationRepository) isUsageLogsPartitioned(ctx context.Context) (bool, error) {

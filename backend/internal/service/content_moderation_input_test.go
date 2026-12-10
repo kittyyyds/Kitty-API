@@ -109,6 +109,47 @@ func TestExtractContentModerationInput_OpenAIChatMultiTurnExtractsLatestUser(t *
 	require.Equal(t, "Q2", input.Text)
 }
 
+func TestExtractContentModerationInput_GeminiAgentToolLoopSkipsAudit(t *testing.T) {
+	body := []byte(`{
+		"contents": [
+			{"role":"user","parts":[{"text":"查询天气"}]},
+			{"role":"model","parts":[{"functionCall":{"name":"weather","args":{}}}]},
+			{"role":"user","parts":[{"functionResponse":{"name":"weather","response":{"temp":25}}}]}
+		]
+	}`)
+
+	input := ExtractContentModerationInput(ContentModerationProtocolGemini, body)
+
+	require.Empty(t, input.Text)
+	require.Empty(t, input.Images)
+}
+
+func TestExtractContentModerationInput_GeminiFirstTurnExtractsUser(t *testing.T) {
+	body := []byte(`{
+		"contents": [
+			{"role":"user","parts":[{"text":"你好"}]}
+		]
+	}`)
+
+	input := ExtractContentModerationInput(ContentModerationProtocolGemini, body)
+
+	require.Equal(t, "你好", input.Text)
+}
+
+func TestExtractContentModerationInput_GeminiMultiTurnExtractsLatestUser(t *testing.T) {
+	body := []byte(`{
+		"contents": [
+			{"role":"user","parts":[{"text":"Q1"}]},
+			{"role":"model","parts":[{"text":"A1"}]},
+			{"role":"user","parts":[{"text":"Q2"}]}
+		]
+	}`)
+
+	input := ExtractContentModerationInput(ContentModerationProtocolGemini, body)
+
+	require.Equal(t, "Q2", input.Text)
+}
+
 func TestExtractContentModerationInput_ResponsesAgentToolLoopSkipsAudit(t *testing.T) {
 	body := []byte(`{
 		"input":[
@@ -150,4 +191,29 @@ func TestExtractContentModerationInput_ResponsesLastIsAssistantSkipped(t *testin
 
 	require.Empty(t, input.Text)
 	require.Empty(t, input.Images)
+}
+
+// Anthropic URL image sources are forwarded upstream unchanged (including to the
+// OpenAI Responses bridge), so moderation must collect them like base64 images.
+func TestExtractContentModerationInput_AnthropicURLImageSources(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		url   string
+		image string
+	}{
+		{name: "https", url: "https://example.com/a.png", image: "https://example.com/a.png"},
+		{name: "data_uri", url: "data:image/png;base64,QUJDRA==", image: "data:image/png;base64,QUJDRA=="},
+		{name: "unsupported_scheme", url: "file:///etc/passwd"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := []byte(`{"messages":[{"role":"user","content":[{"type":"text","text":"describe"},{"type":"image","source":{"type":"url","url":"` + tc.url + `"}}]}]}`)
+			input := ExtractContentModerationInput(ContentModerationProtocolAnthropicMessages, body)
+			require.Equal(t, "describe", input.Text)
+			if tc.image == "" {
+				require.Empty(t, input.Images)
+				return
+			}
+			require.Equal(t, []string{tc.image}, input.Images)
+		})
+	}
 }

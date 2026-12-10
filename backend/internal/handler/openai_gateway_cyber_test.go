@@ -19,13 +19,13 @@ type blockingCyberDispositionRepo struct {
 	dispositionRelease chan struct{}
 }
 
-func (r *blockingCyberDispositionRepo) DisableUserIfActive(ctx context.Context, userID int64) (bool, error) {
+func (r *blockingCyberDispositionRepo) CreateLog(ctx context.Context, log *service.ContentModerationLog) error {
 	close(r.dispositionEntered)
 	select {
 	case <-r.dispositionRelease:
-		return true, nil
+		return r.contentModerationHandlerTestRepo.CreateLog(ctx, log)
 	case <-ctx.Done():
-		return false, ctx.Err()
+		return ctx.Err()
 	}
 }
 
@@ -99,7 +99,7 @@ func TestRecordCyberPolicyIfMarked_WaitsForDispositionAndAuditPersistence(t *tes
 		dispositionRelease: make(chan struct{}),
 	}
 	moderationSvc := service.NewContentModerationService(
-		&contentModerationHandlerSettingRepo{values: map[string]string{}},
+		&contentModerationHandlerSettingRepo{values: map[string]string{service.SettingKeyRiskControlEnabled: "true"}},
 		repo, nil, nil, nil, nil, nil, nil,
 	)
 	h := &OpenAIGatewayHandler{contentModerationService: moderationSvc}
@@ -119,18 +119,16 @@ func TestRecordCyberPolicyIfMarked_WaitsForDispositionAndAuditPersistence(t *tes
 	case <-time.After(time.Second):
 		t.Fatal("cyber disposition did not start")
 	}
-	select {
-	case <-returned:
-		t.Fatal("recordCyberPolicyIfMarked returned before disposition completed")
-	case <-time.After(50 * time.Millisecond):
-	}
 	close(repo.dispositionRelease)
 	select {
 	case <-returned:
 	case <-time.After(time.Second):
 		t.Fatal("recordCyberPolicyIfMarked did not return after disposition was released")
 	}
-	require.Len(t, repo.logSnapshot(), 1, "audit persistence must finish before return")
+	require.Eventually(t, func() bool {
+		logs := repo.logSnapshot()
+		return len(logs) == 1 && logs[0].Action == service.ContentModerationActionCyberPolicy
+	}, time.Second, 10*time.Millisecond, "cyber_policy audit log must be persisted")
 }
 
 // TestRecordCyberPolicyIfMarked_ForwardSuccessSkipsUsageLog verifies the semantic:

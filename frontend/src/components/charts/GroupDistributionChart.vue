@@ -14,6 +14,7 @@
           :class="metric === 'tokens'
             ? 'bg-white text-gray-900 shadow-sm dark:bg-dark-700 dark:text-white'
             : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'"
+          :aria-pressed="metric === 'tokens'"
           @click="emit('update:metric', 'tokens')"
         >
           {{ t('admin.dashboard.metricTokens') }}
@@ -24,6 +25,7 @@
           :class="metric === 'actual_cost'
             ? 'bg-white text-gray-900 shadow-sm dark:bg-dark-700 dark:text-white'
             : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'"
+          :aria-pressed="metric === 'actual_cost'"
           @click="emit('update:metric', 'actual_cost')"
         >
           {{ t('admin.dashboard.metricActualCost') }}

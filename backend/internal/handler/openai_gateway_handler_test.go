@@ -21,6 +21,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/userfacing"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/xai"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/riskdistill"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	coderws "github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
@@ -1356,6 +1357,30 @@ func (r *contentModerationHandlerTestRepo) logSnapshot() []service.ContentModera
 	return append([]service.ContentModerationLog(nil), r.logs...)
 }
 
+func (r *contentModerationHandlerTestRepo) GetLog(ctx context.Context, id int64) (*service.ContentModerationLog, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, item := range r.logs {
+		if item.ID == id {
+			cp := item
+			return &cp, nil
+		}
+	}
+	return nil, nil
+}
+
+func (r *contentModerationHandlerTestRepo) UpdateLogEmailSent(ctx context.Context, id int64, sent bool) error {
+	return nil
+}
+
+func (r *contentModerationHandlerTestRepo) ListModerationAccountsByIDs(ctx context.Context, ids []int64) ([]service.ContentModerationExcludedAccount, error) {
+	return nil, nil
+}
+
+func (r *contentModerationHandlerTestRepo) SearchModerationAccounts(ctx context.Context, filter service.ContentModerationAccountSearchFilter) ([]service.ContentModerationExcludedAccount, error) {
+	return nil, nil
+}
+
 func (r *contentModerationHandlerTestRepo) ListLogs(ctx context.Context, filter service.ContentModerationLogFilter) ([]service.ContentModerationLog, *pagination.PaginationResult, error) {
 	return nil, nil, nil
 }
@@ -1375,10 +1400,8 @@ func TestOpenAIResponsesWebSocket_ContentModerationBlocksFirstFrame(t *testing.T
 		Enabled:             true,
 		Mode:                service.ContentModerationModePreBlock,
 		AllGroups:           true,
-		HardBlockPatterns:   []string{"bad prompt"},
+		BlockedKeywords:     []string{"bad prompt"},
 		KeywordBlockingMode: service.ContentModerationKeywordModeKeywordOnly,
-		FirstLayerStage:     service.ContentModerationFirstLayerStageEnforce,
-		SecondLayerEnabled:  false,
 		BlockMessage:        "内容审计测试阻断",
 	}
 	rawCfg, err := json.Marshal(cfg)
@@ -1399,7 +1422,6 @@ func TestOpenAIResponsesWebSocket_ContentModerationBlocksFirstFrame(t *testing.T
 		nil,
 		nil,
 	)
-	scope := service.NewContentModerationScopeSnapshot(nil, "GPT-test")
 	decision, err := moderationSvc.Check(context.Background(), service.ContentModerationCheckInput{
 		UserID:   1,
 		Endpoint: "/v1/responses",
@@ -1407,7 +1429,6 @@ func TestOpenAIResponsesWebSocket_ContentModerationBlocksFirstFrame(t *testing.T
 		Model:    "gpt-5.5",
 		Protocol: service.ContentModerationProtocolOpenAIResponses,
 		Body:     []byte(`{"model":"gpt-5.5","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"bad prompt"}]}]}`),
-		Scope:    &scope,
 	})
 	require.NoError(t, err)
 	require.True(t, decision.Blocked)
@@ -1461,7 +1482,9 @@ func TestOpenAIResponsesWebSocket_ContentModerationBlocksFirstFrame(t *testing.T
 	}, time.Second, 10*time.Millisecond)
 	require.True(t, logs[0].Flagged)
 	require.Equal(t, service.ContentModerationActionKeywordBlock, logs[0].Action)
-	require.Equal(t, "bad prompt", logs[0].InputExcerpt)
+	ev, ok := riskdistill.ParseEvidenceJSON(logs[0].InputExcerpt)
+	require.True(t, ok)
+	require.Equal(t, "bad prompt", ev.Preview)
 }
 
 func TestOpenAIResponsesWebSocket_PassthroughUsageLogPersistsUserAgentAndReasoningEffort(t *testing.T) {

@@ -709,7 +709,7 @@ export interface SyncUpstreamPreviewParams {
   platform: string
   type: string
   base_url?: string
-  api_key: string
+  api_key?: string
   proxy_id?: number
   model_mapping?: Record<string, string>
 }
@@ -1133,12 +1133,20 @@ export async function probeUpstreamBilling(id: number): Promise<UpstreamBillingP
   return data
 }
 
-export type UpstreamGroupSource = { account_id: number } | {
-  platform: string
-  base_url: string
-  api_key: string
-  proxy_id?: number | null
-}
+export type UpstreamGroupSource =
+  | { account_id: number }
+  | {
+      platform: string
+      base_url: string
+      api_key: string
+      proxy_id?: number | null
+    }
+  | {
+      platform: string
+      provider_id: string
+      provider_key_id: string
+      proxy_id?: number | null
+    }
 
 export async function previewUpstreamGroup(source: UpstreamGroupSource, signal?: AbortSignal) {
   const { data } = await apiClient.post<{ group_name?: string; group_description?: string }>(

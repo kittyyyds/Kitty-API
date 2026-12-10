@@ -137,6 +137,12 @@ function onDragEnd() {
 }
 
 function isEnabled(providerKey: string): boolean {
+  if (providerKey === 'alipay_bill') {
+    return (
+      props.enabledPaymentTypes.includes('alipay') ||
+      props.enabledPaymentTypes.includes('alipay_bill')
+    )
+  }
   return props.enabledPaymentTypes.includes(providerKey)
 }
 

@@ -37,6 +37,9 @@ type SystemSettings struct {
 	SMTPFrom               string
 	SMTPFromName           string
 	SMTPUseTLS             bool
+	EmailProvider          string
+	ResendAPIKeyConfigured bool
+	ResendAPIKeyEncrypted  string
 
 	TurnstileEnabled                       bool
 	TurnstileSiteKey                       string
@@ -225,6 +228,10 @@ type SystemSettings struct {
 	ModelPlazaDescription   string `json:"model_plaza_description"`
 	PluginManagementEnabled bool   `json:"plugin_management_enabled"`
 
+	// Support tickets (网站工单) switch + form config
+	SupportTicketEnabled bool                `json:"support_ticket_enabled"`
+	SupportTicketConfig  SupportTicketConfig `json:"support_ticket_config"`
+
 	// Claude Code version check
 	MinClaudeCodeVersion string
 	MaxClaudeCodeVersion string
@@ -321,6 +328,13 @@ type SystemSettings struct {
 
 	// 允许终端用户在用量页查看自己的失败请求
 	AllowUserViewErrorRequests bool
+
+	// API 端点展示说明与用量记录展示开关
+	APIBaseURLDescription                 string
+	UsageShowLongContextBadge             bool
+	UsageShowCacheRate                    bool
+	UsageShowCacheRateToUsers             bool
+	UsageShowUpstreamResponseModelToUsers bool
 }
 
 type DefaultSubscriptionSetting struct {
@@ -414,6 +428,9 @@ type PublicSettings struct {
 	ModelPlazaRequireAuth   bool `json:"model_plaza_require_auth"`
 	PluginManagementEnabled bool `json:"plugin_management_enabled"`
 
+	// Support tickets (网站工单) feature toggle
+	SupportTicketEnabled bool `json:"support_ticket_enabled"`
+
 	// Affiliate (邀请返利) feature toggle
 	AffiliateEnabled bool `json:"affiliate_enabled"`
 
@@ -422,6 +439,13 @@ type PublicSettings struct {
 
 	// 允许终端用户在用量页查看自己的失败请求
 	AllowUserViewErrorRequests bool `json:"allow_user_view_error_requests"`
+
+	// API 端点展示说明与用量记录展示开关
+	APIBaseURLDescription                 string `json:"api_base_url_description"`
+	UsageShowLongContextBadge             bool   `json:"usage_show_long_context_badge"`
+	UsageShowCacheRate                    bool   `json:"usage_show_cache_rate"`
+	UsageShowCacheRateToUsers             bool   `json:"usage_show_cache_rate_to_users"`
+	UsageShowUpstreamResponseModelToUsers bool   `json:"usage_show_upstream_response_model_to_users"`
 }
 
 type LoginAgreementDocument struct {

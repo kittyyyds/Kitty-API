@@ -206,6 +206,7 @@ func groupFromServiceBase(g *service.Group) Group {
 		Platform:                        g.Platform,
 		RateMultiplier:                  g.RateMultiplier,
 		IsExclusive:                     g.IsExclusive,
+		StudioOnly:                      g.StudioOnly,
 		SecurityPolicyEnabled:           g.SecurityPolicyEnabled,
 		SecurityPolicyMode:              g.SecurityPolicyMode,
 		SecurityPolicyEmailEnabled:      g.SecurityPolicyEmailEnabled,
@@ -228,6 +229,7 @@ func groupFromServiceBase(g *service.Group) Group {
 		ImagePrice1K:                    g.ImagePrice1K,
 		ImagePrice2K:                    g.ImagePrice2K,
 		ImagePrice4K:                    g.ImagePrice4K,
+		ImageModelPrices:                g.ImageModelPrices,
 		VideoPrice480P:                  g.VideoPrice480P,
 		VideoPrice720P:                  g.VideoPrice720P,
 		VideoPrice1080P:                 g.VideoPrice1080P,
@@ -790,12 +792,12 @@ func UsageLogFromServiceAdmin(l *service.UsageLog) *AdminUsageLog {
 	}
 	usageLog := usageLogFromServiceUser(l)
 	usageLog.UpstreamEndpoint = l.UpstreamEndpoint
+	usageLog.UpstreamResponseModel = l.UpstreamResponseModel
 	return &AdminUsageLog{
 		UsageLog:                usageLog,
 		UsageAudit:              l.UsageAudit,
 		UpstreamModel:           l.UpstreamModel,
 		UpstreamReasoningEffort: adminUpstreamReasoningEffort(l),
-		UpstreamResponseModel:   l.UpstreamResponseModel,
 		UpstreamModelMismatch:   l.UpstreamModelMismatch,
 		RouteDegraded:           l.RouteDegraded,
 		ChannelID:               l.ChannelID,

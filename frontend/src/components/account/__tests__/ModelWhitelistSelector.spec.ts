@@ -601,4 +601,55 @@ describe('ModelWhitelistSelector', () => {
     expect(showSuccess).not.toHaveBeenCalled()
     expect(showWarning).not.toHaveBeenCalled()
   })
+
+  it('syncs upstream models via provider import credentials without manual api_key', async () => {
+    syncUpstreamModelsPreview.mockResolvedValue({
+      models: ['gpt-5.4', 'gpt-5.4-mini']
+    })
+    const wrapper = mountSelector({
+      platform: 'openai',
+      syncCredentials: {
+        platform: 'openai',
+        type: 'apikey',
+        provider_id: 'prov-tosky-1',
+        provider_key_id: '42',
+        proxy_id: 5
+      }
+    })
+    await syncButton(wrapper).trigger('click')
+    await flushPromises()
+    expect(syncUpstreamModelsPreview).toHaveBeenCalledWith({
+      platform: 'openai',
+      type: 'apikey',
+      provider_id: 'prov-tosky-1',
+      provider_key_id: '42',
+      proxy_id: 5
+    })
+    expect(wrapper.emitted('upstream-synced')).toEqual([[]])
+    expect(wrapper.emitted('update:modelValue')).toEqual([[['gpt-5.4', 'gpt-5.4-mini']]])
+    wrapper.unmount()
+  })
+
+  it('surfaces localized provider import errors on preview sync failure', async () => {
+    syncUpstreamModelsPreview.mockRejectedValue({
+      status: 502,
+      reason: 'PROVIDER_TURNSTILE_REQUIRED',
+      message: 'provider requires Turnstile verification'
+    })
+    const wrapper = mountSelector({
+      platform: 'openai',
+      syncCredentials: {
+        platform: 'openai',
+        type: 'apikey',
+        provider_id: 'prov-o10',
+        provider_key_id: '7'
+      }
+    })
+    await syncButton(wrapper).trigger('click')
+    await flushPromises()
+    expect(showError).toHaveBeenCalledWith(
+      'admin.accounts.syncUpstreamModelsError: admin.providerImport.errors.PROVIDER_TURNSTILE_REQUIRED'
+    )
+    wrapper.unmount()
+  })
 })

@@ -122,7 +122,30 @@ export default {
     "total": "announcements",
     "emptyDescription": "There are no system announcements at this time",
     "readStatus": "You have read this announcement",
-    "markReadHint": "Click \"Mark as read\" to mark this announcement"
+    "markReadHint": "Click \"Mark as read\" to mark this announcement",
+    "categories": {
+      "all": "All",
+      "system": "System",
+      "pricing": "Pricing",
+      "model": "Models"
+    },
+    "globalPinned": "Global pin",
+    "categoryPinned": "Board pin",
+    "backToList": "Back to list",
+    "closeAnnouncement": "Close",
+    "detailEmptyTitle": "Pick an announcement",
+    "detailEmptyCopy": "Choose one from the list to read it here in full",
+    "emptyCategory": "Nothing in this category yet",
+    "emptyCategoryDescription": "Try another category",
+    "filterLabel": "Announcement categories",
+    "loading": "Loading announcements…",
+    "readFailed": "Failed to mark as read",
+    "showAll": "Show all",
+    "totalCount": "{count} announcement | {count} announcements",
+    "unreadCount": "{count} unread",
+    "stats": "Stats",
+    "togglePin": "Toggle global pin",
+    "toggleCategoryPin": "Toggle board pin"
   },
   "userSubscriptions": {
     "title": "My Subscriptions",
@@ -163,8 +186,8 @@ export default {
     },
     "admin": {
       "welcome": {
-        "title": "👋 Welcome to Sub2API",
-        "description": "<div style=\"line-height: 1.8;\"><p style=\"margin-bottom: 16px;\">Sub2API is a powerful AI service gateway platform that helps you easily manage and distribute AI services.</p><p style=\"margin-bottom: 12px;\"><b>🎯 Core Features:</b></p><ul style=\"margin-left: 20px; margin-bottom: 16px;\"><li>📦 <b>Group Management</b> - Create service tiers (VIP, Free Trial, etc.)</li><li>🔗 <b>Account Pool</b> - Connect multiple upstream AI service accounts</li><li>🔑 <b>Key Distribution</b> - Generate independent API Keys for users</li><li>💰 <b>Billing Control</b> - Flexible rate and quota management</li></ul><p style=\"color: #10b981; font-weight: 600;\">Let's complete the initial setup in 3 minutes →</p></div>",
+        "title": "👋 Welcome to Kitty Code",
+        "description": "<div style=\"line-height: 1.8;\"><p style=\"margin-bottom: 16px;\">Kitty Code is an enterprise AI service gateway platform that helps you easily manage and distribute AI services.</p><p style=\"margin-bottom: 12px;\"><b>🎯 Core Features:</b></p><ul style=\"margin-left: 20px; margin-bottom: 16px;\"><li>📦 <b>Group Management</b> - Create service tiers (VIP, Free Trial, etc.)</li><li>🔗 <b>Account Pool</b> - Connect multiple upstream AI service accounts</li><li>🔑 <b>Key Distribution</b> - Generate independent API Keys for users</li><li>💰 <b>Billing Control</b> - Flexible rate and quota management</li></ul><p style=\"color: #10b981; font-weight: 600;\">Let's complete the initial setup in 3 minutes →</p></div>",
         "nextBtn": "Start Setup 🚀",
         "prevBtn": "Skip"
       },
@@ -262,7 +285,7 @@ export default {
     },
     "user": {
       "welcome": {
-        "title": "👋 Welcome to Sub2API",
+        "title": "👋 Welcome to Kitty Code",
         "description": "<div style=\"line-height: 1.8;\"><p style=\"margin-bottom: 16px;\">Hello! Welcome to the Sub2API AI service platform.</p><p style=\"margin-bottom: 12px;\"><b>🎯 Quick Start:</b></p><ul style=\"margin-left: 20px; margin-bottom: 16px;\"><li>🔑 Create API Key</li><li>📋 Copy key to your application</li><li>🚀 Start using AI services</li></ul><p style=\"color: #10b981; font-weight: 600;\">Just 1 minute, let's get started →</p></div>",
         "nextBtn": "Start 🚀",
         "prevBtn": "Skip"
@@ -313,6 +336,7 @@ export default {
     "methods": {
       "easypay": "EasyPay",
       "alipay": "Alipay",
+      "alipay_bill": "Alipay Backup",
       "wxpay": "WeChat Pay",
       "stripe": "Stripe",
       "airwallex": "Airwallex",
@@ -362,7 +386,14 @@ export default {
       "reopenAlipay": "Open Alipay Again",
       "saveQRCode": "Save QR Code",
       "alipaySaveAndScanHint": "Save the QR code, open Alipay Scan, then select it from your photo album",
-      "openInCurrentWindow": "Popup blocked? Continue payment in this page"
+      "openInCurrentWindow": "Popup blocked? Continue payment in this page",
+      "alipayBillExactAmountTitle": "Pay Exact Amount (including decimals)",
+      "copyExactAmount": "Copy Amount",
+      "alipayBillFixedQrHint": "Scan with Alipay and enter the exact amount {amount} to complete payment. Do not alter the decimals.",
+      "alipayBillPidAmountHint": "Amount and order note will be pre-filled automatically. Please confirm without changing the amount or memo.",
+      "openAlipayApp": "Open Alipay App",
+      "verifyPaymentNow": "I've Paid, Verify Now",
+      "verifyPendingTip": "No incoming bill match found yet (Alipay bill sync usually takes 3-5 seconds). Auto-verification continues."
     },
     "orders": {
       "title": "My Orders",

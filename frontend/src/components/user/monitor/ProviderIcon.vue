@@ -1,6 +1,7 @@
 <template>
+  <BrandProviderIcon v-if="hasBrandProviderIcon(provider)" :provider="provider" :size="size" />
   <svg
-    v-if="iconInfo"
+    v-else-if="iconInfo"
     :width="size"
     :height="size"
     viewBox="0 0 24 24"
@@ -26,6 +27,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import BrandProviderIcon, { hasBrandProviderIcon } from '@/components/common/BrandProviderIcon.vue'
 import type { Provider } from '@/api/admin/channelMonitor'
 
 interface IconData {

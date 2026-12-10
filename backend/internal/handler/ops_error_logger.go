@@ -217,14 +217,8 @@ func persistUsagePolicyConversationFromContext(c *gin.Context, _ *service.OpsSer
 		return
 	}
 	cloned := input
-	cloned.RawRequest = input.RawRequest.CloneMetadata()
-	if len(input.RawRequest.Body) > 0 {
-		cloned.RawRequest.Body = append([]byte(nil), input.RawRequest.Body...)
-	}
 	if len(input.Body) > 0 {
 		cloned.Body = append([]byte(nil), input.Body...)
-	} else {
-		cloned.Body = cloned.RawRequest.Body
 	}
 	entry.ConversationInput = &cloned
 }
@@ -1296,6 +1290,9 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 			}
 		}
 		suppressOpsUpstreamAttributionForLocalModelConfiguration(c, entry)
+		if status := c.GetInt(service.OpsContextRejectionStatusKey); status > 0 {
+			entry.UpstreamStatusCode = &status
+		}
 
 		if apiKey != nil {
 			entry.APIKeyID = &apiKey.ID

@@ -38,6 +38,8 @@ import auditAPI from './audit'
 import pluginsAPI from './plugins'
 import testsAPI from './tests'
 import riskControlAPI from './riskControl'
+import { riskDistillAPI } from './riskDistill'
+import { jevModerationAPI } from './jevModeration'
 
 /**
  * Unified admin API object for convenient access
@@ -77,7 +79,9 @@ export const adminAPI = {
   audit: auditAPI,
   plugins: pluginsAPI,
   tests: testsAPI,
-  riskControl: riskControlAPI
+  riskControl: riskControlAPI,
+  riskDistill: riskDistillAPI,
+  jevModeration: jevModerationAPI
 }
 
 export {
@@ -114,7 +118,9 @@ export {
   auditAPI,
   pluginsAPI,
   testsAPI,
-  riskControlAPI
+  riskControlAPI,
+  riskDistillAPI,
+  jevModerationAPI
 }
 
 export default adminAPI

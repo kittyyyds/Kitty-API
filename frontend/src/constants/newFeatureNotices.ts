@@ -9,4 +9,8 @@ export const NEW_FEATURE_NOTICES = {
   moderationUpstreamAccountScope: 'moderation-upstream-account-scope',
   keyRisk: 'key-risk-notices-acknowledgement-initial-announcement',
   keyRiskSources: 'key-risk-per-key-source-restriction-initial-announcement',
+  resendEmailProvider: 'resend-transactional-email-provider-v1',
+  ipRiskManagedWhitelist: 'ip-risk-managed-whitelist-v1',
+  ipRiskAccessRecords: 'ip-risk-access-records-tab-v1',
+  groupNonStreamAntiDistillation: 'group-non-stream-anti-distillation-v1',
 } as const

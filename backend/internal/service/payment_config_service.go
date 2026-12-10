@@ -73,8 +73,10 @@ type PaymentConfig struct {
 	// RechargeBonusMode 阶梯模式：bonus（赠金）/ discount（折扣），已归一化。
 	RechargeBonusMode string `json:"recharge_bonus_mode"`
 	// RechargeBonusNotice 充值页展示的 Markdown 活动文案；空表示不展示。
-	RechargeBonusNotice  string `json:"recharge_bonus_notice"`
-	LoadBalanceStrategy  string `json:"load_balance_strategy"`
+	RechargeBonusNotice string `json:"recharge_bonus_notice"`
+	// RechargeQuickAmounts 充值页快捷金额档位；缺省返回 DefaultRechargeQuickAmounts。
+	RechargeQuickAmounts []float64 `json:"recharge_quick_amounts"`
+	LoadBalanceStrategy  string    `json:"load_balance_strategy"`
 	ProductNamePrefix    string `json:"product_name_prefix"`
 	ProductNameSuffix    string `json:"product_name_suffix"`
 	HelpImageURL         string `json:"help_image_url"`
@@ -118,10 +120,11 @@ type UpdatePaymentConfigRequest struct {
 	SubscriptionUSDToCNYRate  *float64 `json:"subscription_usd_to_cny_rate"`
 	RechargeFeeRate           *float64 `json:"recharge_fee_rate"`
 	// RechargeBonusTiers nil 表示不更新；空切片表示清空阶梯。
-	RechargeBonusTiers  *[]RechargeBonusTier `json:"recharge_bonus_tiers"`
-	RechargeBonusMode   *string              `json:"recharge_bonus_mode"`
-	RechargeBonusNotice *string              `json:"recharge_bonus_notice"`
-	LoadBalanceStrategy *string              `json:"load_balance_strategy"`
+	RechargeBonusTiers   *[]RechargeBonusTier `json:"recharge_bonus_tiers"`
+	RechargeBonusMode    *string              `json:"recharge_bonus_mode"`
+	RechargeBonusNotice  *string              `json:"recharge_bonus_notice"`
+	RechargeQuickAmounts *[]float64           `json:"recharge_quick_amounts"`
+	LoadBalanceStrategy  *string              `json:"load_balance_strategy"`
 	ProductNamePrefix   *string              `json:"product_name_prefix"`
 	ProductNameSuffix   *string              `json:"product_name_suffix"`
 	HelpImageURL        *string              `json:"help_image_url"`
@@ -246,7 +249,7 @@ func (s *PaymentConfigService) GetPaymentConfig(ctx context.Context) (*PaymentCo
 		SettingPaymentEnabled, SettingMinRechargeAmount, SettingMaxRechargeAmount,
 		SettingDailyRechargeLimit, SettingOrderTimeoutMinutes, SettingMaxPendingOrders,
 		SettingEnabledPaymentTypes, SettingBalancePayDisabled, SettingBalanceRechargeMult, SettingSubscriptionUSDToCNYRate, SettingRechargeFeeRate, SettingLoadBalanceStrategy,
-		SettingRechargeBonusTiers, SettingRechargeBonusMode, SettingRechargeBonusNotice,
+		SettingRechargeBonusTiers, SettingRechargeBonusMode, SettingRechargeBonusNotice, SettingRechargeQuickAmounts,
 		SettingProductNamePrefix, SettingProductNameSuffix,
 		SettingHelpImageURL, SettingHelpText,
 		SettingCancelRateLimitOn, SettingCancelRateLimitMax,
@@ -287,6 +290,7 @@ func (s *PaymentConfigService) parsePaymentConfig(vals map[string]string) *Payme
 		RechargeFeeRate:           pcParseFloat(vals[SettingRechargeFeeRate], 0),
 		RechargeBonusTiers:        parseRechargeBonusTiers(vals[SettingRechargeBonusTiers]),
 		RechargeBonusNotice:       vals[SettingRechargeBonusNotice],
+		RechargeQuickAmounts:      parseRechargeQuickAmounts(vals[SettingRechargeQuickAmounts]),
 		LoadBalanceStrategy:       vals[SettingLoadBalanceStrategy],
 		ProductNamePrefix:         vals[SettingProductNamePrefix],
 		ProductNameSuffix:         vals[SettingProductNameSuffix],
@@ -401,6 +405,17 @@ func (s *PaymentConfigService) UpdatePaymentConfig(ctx context.Context, req Upda
 			return infraerrors.BadRequest("INVALID_RECHARGE_BONUS_NOTICE", err.Error())
 		}
 	}
+	var rechargeQuickAmountsValue string
+	if req.RechargeQuickAmounts != nil {
+		quickAmounts, err := NormalizeRechargeQuickAmounts(*req.RechargeQuickAmounts)
+		if err != nil {
+			return infraerrors.BadRequest("INVALID_RECHARGE_QUICK_AMOUNTS", err.Error())
+		}
+		rechargeQuickAmountsValue, err = encodeRechargeQuickAmounts(quickAmounts)
+		if err != nil {
+			return err
+		}
+	}
 	if req.InvoiceMinAmount != nil && !validInvoiceMinAmount(*req.InvoiceMinAmount) {
 		return infraerrors.BadRequest("INVALID_INVOICE_MIN_AMOUNT", "minimum invoice amount must be positive, at most 1000000000, with at most 2 decimal places")
 	}
@@ -459,6 +474,9 @@ func (s *PaymentConfigService) UpdatePaymentConfig(ctx context.Context, req Upda
 	}
 	if req.RechargeBonusNotice != nil {
 		m[SettingRechargeBonusNotice] = strings.TrimSpace(*req.RechargeBonusNotice)
+	}
+	if req.RechargeQuickAmounts != nil {
+		m[SettingRechargeQuickAmounts] = rechargeQuickAmountsValue
 	}
 	if req.LoadBalanceStrategy != nil {
 		m[SettingLoadBalanceStrategy] = derefStr(req.LoadBalanceStrategy)

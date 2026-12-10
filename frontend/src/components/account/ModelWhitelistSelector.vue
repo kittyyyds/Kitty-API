@@ -157,6 +157,7 @@ import Icon from '@/components/icons/Icon.vue'
 import { allModels, getModelsByPlatform } from '@/composables/useModelWhitelist'
 import { supportsUpstreamModelSync } from '@/constants/platformCatalog'
 import { extractApiErrorMessage } from '@/utils/apiError'
+import { providerImportErrorMessage } from './providerImport'
 
 const { t } = useI18n()
 
@@ -166,12 +167,7 @@ const props = withDefaults(defineProps<{
   platform?: string
   platforms?: string[]
   accountId?: number
-  syncCredentials?: {
-    platform: string
-    type: string
-    base_url?: string
-    api_key: string
-  }
+  syncCredentials?: SyncUpstreamPreviewParams
   showSyncButton?: boolean
 }>(), { showSyncButton: true })
 
@@ -372,7 +368,9 @@ const syncUpstreamModels = async () => {
     }
   } catch (error) {
     if (!isCurrentSync()) return
-    const message = extractApiErrorMessage(error, t('admin.accounts.syncUpstreamModelsFailed'))
+    const message =
+      providerImportErrorMessage(error, t) ||
+      extractApiErrorMessage(error, t('admin.accounts.syncUpstreamModelsFailed'))
     appStore.showError(t('admin.accounts.syncUpstreamModelsError', { message }))
   } finally {
     if (isCurrentSync()) {

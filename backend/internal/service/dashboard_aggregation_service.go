@@ -28,6 +28,9 @@ const (
 	// 启动回填耗时可能远长于周期聚合，因此使用独立锁并让 TTL 严格大于回填超时。
 	dashboardAggregationGroupUsageBackfillLeaderLockKey = "dashboard:aggregation:group-usage-backfill:leader"
 	dashboardAggregationGroupUsageBackfillLeaderLockTTL = defaultDashboardAggregationBackfillTimeout + time.Minute
+
+	dashboardAggregationCacheRateBackfillLeaderLockKey = "dashboard:aggregation:cache-rate-backfill:leader"
+	dashboardAggregationCacheRateBackfillLeaderLockTTL = defaultDashboardAggregationBackfillTimeout + time.Minute
 )
 
 var (
@@ -50,6 +53,11 @@ type DashboardAggregationRepository interface {
 	CleanupUsageLogs(ctx context.Context, cutoff time.Time) error
 	CleanupUsageBillingDedup(ctx context.Context, cutoff time.Time) error
 	EnsureUsageLogsPartitions(ctx context.Context, now time.Time) error
+}
+
+// DashboardCacheRateBackfillRepository 可选仓储接口：一次性补齐历史聚合桶缺失的缓存命中率分子/分母列。
+type DashboardCacheRateBackfillRepository interface {
+	BackfillMissingCacheRateMetrics(ctx context.Context) error
 }
 
 // DashboardAggregationService 负责定时聚合与回填。
@@ -103,6 +111,7 @@ func (s *DashboardAggregationService) Start() {
 		return
 	}
 	go s.runStartupGroupUsageSync()
+	go s.runStartupCacheRateBackfill()
 
 	interval := time.Duration(s.cfg.IntervalSeconds) * time.Second
 	if interval <= 0 {
@@ -296,6 +305,23 @@ func (s *DashboardAggregationService) runStartupGroupUsageSync() {
 	defer release()
 	if err := s.syncGroupUsageRollups(ctx, time.Now().UTC()); err != nil {
 		logger.LegacyPrintf("service.dashboard_aggregation", "[DashboardAggregation] 启动分组用量回填失败: %v", err)
+	}
+}
+
+func (s *DashboardAggregationService) runStartupCacheRateBackfill() {
+	repo, ok := s.repo.(DashboardCacheRateBackfillRepository)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), defaultDashboardAggregationBackfillTimeout)
+	defer cancel()
+	release, ok := tryAcquireSingletonLeaderLock(ctx, s.lockCache, s.db, dashboardAggregationCacheRateBackfillLeaderLockKey, s.instanceID, dashboardAggregationCacheRateBackfillLeaderLockTTL)
+	if !ok {
+		return
+	}
+	defer release()
+	if err := repo.BackfillMissingCacheRateMetrics(ctx); err != nil {
+		logger.LegacyPrintf("service.dashboard_aggregation", "[DashboardAggregation] 启动缓存命中率历史回填失败: %v", err)
 	}
 }
 

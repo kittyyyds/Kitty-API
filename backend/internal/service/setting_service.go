@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/iprisk"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/userfacing"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/xai"
@@ -128,6 +129,7 @@ type SettingService struct {
 	cfg                                *config.Config
 	onUpdate                           func() // Callback when settings are updated (for cache invalidation)
 	version                            string // Application version
+	IPRisk                             *iprisk.Manager
 	webSearchManagerBuilder            WebSearchManagerBuilder
 	groupSmartWSMu                     sync.Mutex
 	groupSmartWSCache                  map[int64]groupSmartWSCacheEntry
@@ -322,6 +324,29 @@ func (s *SettingService) SetDefaultSubscriptionGroupReader(reader DefaultSubscri
 // SetProxyRepository injects a proxy repo for resolving websearch provider proxy URLs.
 func (s *SettingService) SetProxyRepository(repo ProxyRepository) {
 	s.proxyRepo = repo
+}
+
+// GetRawSetting reads a raw setting value by key; returns empty string when absent.
+func (s *SettingService) GetRawSetting(ctx context.Context, key string) (string, error) {
+	if s == nil || s.settingRepo == nil {
+		return "", nil
+	}
+	val, err := s.settingRepo.GetValue(ctx, key)
+	if err != nil {
+		if errors.Is(err, ErrSettingNotFound) {
+			return "", nil
+		}
+		return "", err
+	}
+	return val, nil
+}
+
+// SetRawSetting persists a raw setting value by key.
+func (s *SettingService) SetRawSetting(ctx context.Context, key, value string) error {
+	if s == nil || s.settingRepo == nil {
+		return nil
+	}
+	return s.settingRepo.Set(ctx, key, value)
 }
 
 func (s *SettingService) LoadForwardedClientIPSettings(ctx context.Context) error {

@@ -56,6 +56,8 @@ type SystemSettings struct {
 	SMTPFrom               string `json:"smtp_from_email"`
 	SMTPFromName           string `json:"smtp_from_name"`
 	SMTPUseTLS             bool   `json:"smtp_use_tls"`
+	EmailProvider          string `json:"email_provider"`
+	ResendAPIKeyConfigured bool   `json:"resend_api_key_configured"`
 
 	TurnstileEnabled                       bool     `json:"turnstile_enabled"`
 	TurnstileSiteKey                       string   `json:"turnstile_site_key"`
@@ -286,6 +288,7 @@ type SystemSettings struct {
 	PaymentRechargeBonusTiers  []RechargeBonusTier `json:"payment_recharge_bonus_tiers"`
 	PaymentRechargeBonusMode   string              `json:"payment_recharge_bonus_mode"`
 	PaymentRechargeBonusNotice string              `json:"payment_recharge_bonus_notice"`
+	PaymentRechargeQuickAmounts []float64          `json:"payment_recharge_quick_amounts"`
 	PaymentLoadBalanceStrat    string              `json:"payment_load_balance_strategy"`
 	PaymentProductNamePrefix   string              `json:"payment_product_name_prefix"`
 	PaymentProductNameSuffix   string              `json:"payment_product_name_suffix"`
@@ -338,6 +341,10 @@ type SystemSettings struct {
 	ModelPlazaDescription   string `json:"model_plaza_description"`
 	PluginManagementEnabled bool   `json:"plugin_management_enabled"`
 
+	// Support tickets (网站工单) switch + form config
+	SupportTicketEnabled bool                        `json:"support_ticket_enabled"`
+	SupportTicketConfig  service.SupportTicketConfig `json:"support_ticket_config"`
+
 	// 风控中心功能开关
 	RiskControlEnabled bool `json:"risk_control_enabled"`
 
@@ -360,6 +367,13 @@ type SystemSettings struct {
 
 	// 允许终端用户在用量页查看自己的失败请求
 	AllowUserViewErrorRequests bool `json:"allow_user_view_error_requests"`
+
+	// API 端点展示说明与用量记录展示开关
+	APIBaseURLDescription                 string `json:"api_base_url_description"`
+	UsageShowLongContextBadge             bool   `json:"usage_show_long_context_badge"`
+	UsageShowCacheRate                    bool   `json:"usage_show_cache_rate"`
+	UsageShowCacheRateToUsers             bool   `json:"usage_show_cache_rate_to_users"`
+	UsageShowUpstreamResponseModelToUsers bool   `json:"usage_show_upstream_response_model_to_users"`
 }
 
 type DefaultSubscriptionSetting struct {
@@ -447,12 +461,18 @@ type PublicSettings struct {
 	ModelPlazaEnabled       bool `json:"model_plaza_enabled"`
 	ModelPlazaRequireAuth   bool `json:"model_plaza_require_auth"`
 	PluginManagementEnabled bool `json:"plugin_management_enabled"`
+	SupportTicketEnabled    bool `json:"support_ticket_enabled"`
 
 	AffiliateEnabled bool `json:"affiliate_enabled"`
 
 	RiskControlEnabled bool `json:"risk_control_enabled"`
 
-	AllowUserViewErrorRequests bool `json:"allow_user_view_error_requests"`
+	AllowUserViewErrorRequests            bool   `json:"allow_user_view_error_requests"`
+	APIBaseURLDescription                 string `json:"api_base_url_description"`
+	UsageShowLongContextBadge             bool   `json:"usage_show_long_context_badge"`
+	UsageShowCacheRate                    bool   `json:"usage_show_cache_rate"`
+	UsageShowCacheRateToUsers             bool   `json:"usage_show_cache_rate_to_users"`
+	UsageShowUpstreamResponseModelToUsers bool   `json:"usage_show_upstream_response_model_to_users"`
 }
 
 type LoginAgreementDocument struct {

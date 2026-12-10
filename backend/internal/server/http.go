@@ -6,11 +6,15 @@ import (
 	"log"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/handler"
+	"github.com/Wei-Shaw/sub2api/internal/iprisk"
 	pkghttputil "github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/websearch"
 	middleware2 "github.com/Wei-Shaw/sub2api/internal/server/middleware"
@@ -48,9 +52,6 @@ func ProvideRouter(
 ) *gin.Engine {
 	if cfg.Server.Mode == "release" {
 		gin.SetMode(gin.ReleaseMode)
-	}
-	if handlers != nil && handlers.Admin != nil && handlers.Admin.ContentModeration != nil {
-		handlers.Admin.ContentModeration.StartHealthWorkers()
 	}
 
 	r := gin.New()
@@ -99,6 +100,27 @@ func ProvideRouter(
 		}); err != nil {
 			log.Printf("Traffic statistics unavailable: %v", err)
 		}
+	}
+	if settingService != nil && settingService.IPRisk == nil {
+		settingService.IPRisk = iprisk.New(
+			settingService.IPRiskStore(),
+			redisClient,
+			iprisk.NewGeoJSResolver(redisClient),
+			strings.EqualFold(os.Getenv("IP_RISK_DISABLED"), "true"),
+		)
+		settingService.IPRisk.Start()
+		registerServerShutdownHook(settingService.IPRisk.Stop)
+	}
+	if handlers != nil && handlers.Admin != nil && handlers.Admin.Setting != nil {
+		handlers.Admin.Setting.SetKeyRiskAPIKeys(apiKeyService)
+		if cfg != nil && cfg.Database.Host != "" {
+			if stop, err := handlers.Admin.Setting.StartKeyRisk(cfg.Database.DSN()); err != nil {
+				slog.Warn("key risk initialization failed", "error", err)
+			} else if stop != nil {
+				registerServerShutdownHook(stop)
+			}
+		}
+		handlers.Admin.Setting.ConfigureIPAudit(handlers.Admin.AuditLog)
 	}
 	return SetupRouter(r, handlers, jwtAuth, optionalJWTAuth, adminAuth, apiKeyAuth, auditLog, stepUpAuth, apiKeyService, subscriptionService, opsService, settingService, compositeResolver, cfg, redisClient)
 }
@@ -174,7 +196,32 @@ func ProvideHTTPServer(cfg *config.Config, router *gin.Engine) *http.Server {
 
 	httpHandler = pkghttputil.WithBodyReadTimeout(httpHandler, time.Duration(cfg.Gateway.RequestBodyReadTimeoutSeconds)*time.Second)
 	server.Handler = pkghttputil.WithWriteTimeout(httpHandler, time.Duration(cfg.Gateway.DownstreamWriteTimeoutSeconds)*time.Second)
+	server.RegisterOnShutdown(runServerShutdownHooks)
 	return server
+}
+
+var (
+	serverShutdownMu    sync.Mutex
+	serverShutdownHooks []func()
+)
+
+func registerServerShutdownHook(fn func()) {
+	if fn == nil {
+		return
+	}
+	serverShutdownMu.Lock()
+	serverShutdownHooks = append(serverShutdownHooks, fn)
+	serverShutdownMu.Unlock()
+}
+
+func runServerShutdownHooks() {
+	serverShutdownMu.Lock()
+	hooks := serverShutdownHooks
+	serverShutdownHooks = nil
+	serverShutdownMu.Unlock()
+	for i := len(hooks) - 1; i >= 0; i-- {
+		hooks[i]()
+	}
 }
 
 func derefInt64(p *int64) int64 {

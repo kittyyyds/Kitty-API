@@ -1,0 +1,156 @@
+/* /keys only. The toolbar, ruled ledger and folio use the same paper/ink in both themes. */
+.kitty-console-shell .key-ledger {
+  container-type: inline-size;
+  min-height: 0;
+  gap: 24px;
+  --ledger-rule: var(--studio-line-strong);
+  --ledger-alert: light-dark(#a13632, #f6aca3);
+  --ledger-warn: light-dark(#875619, #f4c483);
+  color-scheme: light;
+}
+.dark .kitty-console-shell .key-ledger { color-scheme: dark; }
+.key-ledger .layout-section-scrollable { flex: none; }
+.kitty-console-shell .key-ledger .keys-toolbar { padding: 10px 18px; gap: 8px 16px; }
+.key-ledger [data-test='keys-filter-row'], .key-ledger .keys-toolbar-actions { gap: 8px; }
+.key-ledger .studio-key-count { padding-right: 18px; margin-right: 5px; white-space: nowrap; }
+.key-ledger .key-search { width: clamp(150px, 15vw, 300px); }
+.key-ledger .key-filter { width: clamp(118px, 8vw, 150px); }
+.key-ledger .keys-toolbar :is(.input, .select-trigger) {
+  height: 38px; min-height: 38px; border: 1px solid transparent !important;
+  border-radius: 999px !important; background: var(--studio-soft) !important; font-size: 13px;
+}
+.key-ledger .keys-toolbar :is(.input, .select-trigger):focus-visible { border-color: var(--studio-ink) !important; }
+.key-ledger .keys-toolbar-actions .btn { min-height: 38px; height: 38px; font-size: 13px; }
+.key-ledger .keys-toolbar-actions .btn-secondary { border-color: transparent !important; background: transparent !important; box-shadow: none !important; }
+.key-ledger .keys-toolbar-actions .btn-secondary:hover { background: var(--studio-soft) !important; }
+.key-ledger .keys-toolbar-actions .btn-primary { box-shadow: none !important; }
+.key-ledger .keys-toolbar-actions .btn-primary svg { margin-right: 4px; }
+.kitty-console-shell .key-ledger .endpoint-panel { padding: 6px 20px; }
+.key-ledger .endpoint-title::before, .key-ledger .key-note-label::before {
+  content: ''; display: inline-block; flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--studio-ink); margin-inline-end: 4px;
+}
+.key-ledger .endpoint-name, .key-ledger .key-note-label { color: var(--studio-ink-muted); font-size: 11px; letter-spacing: .04em; }
+.key-ledger .endpoint-url { border: 0; padding: 0; color: var(--studio-ink); font: 500 12px/1.5 var(--studio-font-mono); }
+.key-ledger .key-rate-note, .key-ledger .key-bulk-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; padding: 7px 20px; border-top: 1px dashed var(--ledger-rule);
+  color: var(--studio-ink-secondary); font-size: 12px; line-height: 1.5;
+}
+.key-ledger .key-note-label { display: inline-flex; align-items: center; gap: 5px; }
+.key-ledger .key-rate-link { border: 1px solid var(--ledger-rule); border-radius: 999px; padding: 1px 9px; font-size: 11px; color: var(--studio-ink); }
+.key-ledger .key-rate-link:hover { border-color: var(--studio-ink); }
+
+/* One frame, not the shared table frame nested inside the layout card. */
+.kitty-console-shell .key-ledger .table-scroll-container { overflow: hidden; height: auto; border-radius: 16px !important; }
+.kitty-console-shell .key-ledger .table-wrapper {
+  overflow: auto; scrollbar-gutter: auto; overscroll-behavior-x: contain;
+  max-height: max(64vh, 360px); border: 0 !important; border-radius: 0 !important;
+}
+.key-ledger .table-wrapper:focus-visible { outline: 2px solid var(--studio-ink); outline-offset: -3px; }
+.kitty-console-shell .key-ledger .table-wrapper table { min-width: max-content; border-spacing: 0; }
+.kitty-console-shell .key-ledger table :is(thead, thead th, tbody) { background: var(--studio-surface) !important; }
+.kitty-console-shell .key-ledger table thead th {
+  padding: 9px clamp(8px, 1cqi, 20px) !important; border: 0 !important;
+  box-shadow: inset 0 -1.5px var(--studio-ink-secondary); color: var(--studio-ink-muted) !important; white-space: nowrap;
+  font-size: 11px !important; font-weight: 500 !important; letter-spacing: .055em !important;
+}
+.kitty-console-shell .key-ledger table tbody tr[data-row-id] td {
+  height: 68px; padding: 9px clamp(8px, 1cqi, 20px); border-bottom: 1px solid var(--studio-line) !important;
+}
+.kitty-console-shell .key-ledger table tbody tr:last-child td { border-bottom: 0 !important; }
+.kitty-console-shell .key-ledger table :is(td, th):first-child { width: 46px; min-width: 46px; text-align: center; padding-inline: 12px !important; }
+.kitty-console-shell .key-ledger table tbody tr:has(input:checked) td { background: var(--studio-sage-soft) !important; }
+.key-ledger .table-wrapper input[type='checkbox'] {
+  appearance: none; width: 17px; height: 17px; margin: 0; border: 1px solid var(--ledger-rule); border-radius: 50%;
+  vertical-align: middle; background: var(--studio-surface); cursor: pointer;
+}
+.key-ledger .table-wrapper input[type='checkbox']:is(:checked, :indeterminate) { background-color: var(--studio-ink); border-color: var(--studio-ink); }
+.key-ledger .table-wrapper input[type='checkbox']:checked { box-shadow: inset 0 0 0 3px var(--studio-surface); background-image: none; }
+.key-ledger .table-wrapper input[type='checkbox']:indeterminate { background: linear-gradient(var(--studio-surface) 0 0) center/8px 2px no-repeat var(--studio-ink); }
+.key-ledger :is(button, a, input):focus-visible { outline: 2px solid var(--studio-ink); outline-offset: 2px; }
+.key-ledger .key-name { max-width: 19ch; white-space: normal; overflow-wrap: anywhere; color: var(--studio-ink); font: 500 15px/1.45 var(--studio-font-serif); }
+.key-ledger .key-mask, .key-ledger .key-forever, .key-ledger .key-status {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap;
+  border: 1px dashed var(--ledger-rule); border-radius: 999px; background: transparent; color: var(--studio-ink-secondary);
+}
+.key-ledger .key-mask { min-height: 30px; padding: 3px 10px; }
+.key-ledger .key-mask code { background: none; padding: 0; color: var(--studio-ink); font: 500 12px/1.35 var(--studio-font-mono); }
+.key-ledger .key-mask:hover { border-color: var(--studio-ink); background: var(--studio-soft); }
+.key-ledger .key-forever { padding: 3px 9px; font-size: 12px; }
+.key-ledger .key-forever > span { font: 16px/1 Georgia, serif; }
+.key-ledger .key-status { padding: 3px 9px; gap: 6px; border-style: solid; color: var(--studio-ink-muted); background: var(--studio-soft); font-size: 12px; }
+.key-ledger .key-status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.key-ledger .key-status[data-status='active'] { color: var(--studio-sage); }
+.key-ledger .key-status[data-status='expired'] { color: var(--ledger-alert); }
+.key-ledger .key-status[data-status='quota_exhausted'] { color: var(--ledger-warn); }
+.key-ledger .key-status:not([data-status='inactive']):not([data-status='disabled']) { background: color-mix(in srgb, currentColor 8%, var(--studio-surface)); border-color: color-mix(in srgb, currentColor 45%, var(--studio-surface)); }
+.key-ledger .key-concurrency { display: inline-flex; align-items: center; gap: 7px; font: 12px/1.5 var(--studio-font-mono); }
+.key-ledger .key-concurrency svg { fill: none; stroke: var(--ledger-rule); stroke-width: 1.3; }
+.key-ledger .key-concurrency[data-load='busy'] svg { fill: var(--studio-sage); stroke: var(--studio-sage); }
+.key-ledger .key-concurrency[data-load='full'] svg { fill: var(--ledger-warn); stroke: var(--ledger-warn); }
+.key-ledger .key-usage { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; min-width: 126px; color: var(--studio-ink-muted); font: 12px/1.45 var(--studio-font-sans); }
+.key-ledger .key-usage b { text-align: end; color: var(--studio-ink); font: 500 12px/1.45 var(--studio-font-mono); }
+.key-ledger .key-quota { grid-column: 1/-1; width: 100%; height: 3px; border: 0; appearance: none; color: var(--studio-sage); background: var(--studio-soft-hover); border-radius: 2px; overflow: hidden; }
+.key-ledger .key-quota::-webkit-progress-bar { background: var(--studio-soft-hover); }
+.key-ledger .key-quota::-webkit-progress-value { background: currentColor; }
+.key-ledger .key-quota::-moz-progress-bar { background: currentColor; }
+.key-ledger .key-date { display: inline-flex; flex-direction: column; color: var(--studio-ink); font: 500 12px/1.5 var(--studio-font-mono); }
+.key-ledger .key-date small { color: var(--studio-ink-muted); font-size: 11px; }
+.key-ledger .key-usage .is-near { color: var(--ledger-warn); }
+.key-ledger :is(.key-usage .is-alert, .key-date.is-alert) { color: var(--ledger-alert); }
+.key-ledger .key-actions { display: flex; align-items: center; gap: 2px; }
+.key-ledger .key-action { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 5px; height: 30px; min-width: 26px; border-radius: 999px; color: var(--studio-ink-muted); }
+.key-ledger .key-action--primary { padding: 0 10px; margin-inline-end: 3px; border: 1px solid var(--studio-ink-secondary); color: var(--studio-ink); font-size: 12px; }
+.key-ledger .key-action:hover:enabled { background: var(--studio-soft-hover); color: var(--studio-ink); }
+.key-ledger .key-action.is-destructive:hover:enabled { color: var(--ledger-alert); }
+.key-ledger .key-action:disabled { opacity: .42; cursor: not-allowed; }
+
+.kitty-console-shell .key-ledger.table-page-layout .key-pager { background: transparent !important; border: 0; border-top: 1px dashed var(--ledger-rule); padding: 12px 4px; }
+.key-ledger .key-pager :is(p, span.text-sm) { font-size: 12px; color: var(--studio-ink-secondary); }
+.key-ledger .key-pager nav { box-shadow: none; gap: 4px; }
+.key-ledger .key-pager nav button { width: 29px; height: 29px; margin: 0; padding: 0; justify-content: center; border: 0; border-radius: 50%; background: transparent; color: var(--studio-ink-secondary); }
+.key-ledger .key-pager nav button:hover:enabled { background: var(--studio-soft-hover); }
+.key-ledger .key-pager nav button[aria-current='page'] { background: var(--studio-ink); color: var(--studio-on-ink); }
+.key-ledger .key-pager .page-size-select .select-trigger { min-height: 29px; height: 29px; font-size: 12px; }
+@container (min-width: 1550px) {
+  .key-ledger .key-usage { min-width: 175px; }
+  .key-ledger .key-name { max-width: 30ch; }
+}
+@container (max-width: 1250px) {
+  .kitty-console-shell .key-ledger table :is(thead th, tbody tr[data-row-id] td) { padding-inline: 8px !important; }
+  .key-ledger .key-group-trigger { max-width: 165px; justify-content: flex-start; flex-wrap: wrap; column-gap: 4px; row-gap: 1px; }
+  .key-ledger .key-action { min-width: 24px; }
+}
+/* At laptop widths use two short action lines rather than hiding the final columns. */
+@container (min-width: 900px) and (max-width: 1250px) {
+  .kitty-console-shell .key-ledger .table-wrapper table { min-width: 100%; }
+  .kitty-console-shell .key-ledger table :is(thead th, tbody tr[data-row-id] td) { padding-inline: 5px !important; }
+  .key-ledger .key-name { max-width: 13ch; }
+  .key-ledger .key-group-trigger { max-width: 142px; }
+  .key-ledger .key-mask { padding-inline: 7px; gap: 4px; }
+  .key-ledger .key-actions { display: grid; width: max-content; grid-auto-flow: column; gap: 0; }
+  .key-ledger .key-action { grid-row: 2; }
+  .key-ledger .key-action--primary { grid-row: 1; grid-column: 1 / span 6; justify-self: start; }
+  .key-ledger .key-usage { column-gap: 5px; }
+}
+.key-ledger .key-scroll-hint { position: sticky; left: 0; display: flex; justify-content: flex-end; align-items: center; gap: 6px; padding: 5px 12px; background: var(--studio-soft); border-bottom: 1px dashed var(--ledger-rule); color: var(--studio-ink-muted); font: 11px/1.4 var(--studio-font-sans); }
+@container (max-width: 899px) {
+  /* A phone scrolls the ledger; never compress names or group badges into vertical text. */
+  .key-ledger .key-name { min-width: 116px; max-width: 160px; }
+  .key-ledger .key-group-trigger { min-width: 175px; max-width: 195px; }
+  .key-ledger .key-group-trigger > :first-child { flex-wrap: nowrap; }
+}
+@container (max-width: 700px) {
+  .key-ledger [data-test='keys-filter-row'] { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
+  .key-ledger .key-search { grid-column: span 3; width: 100%; }
+  .key-ledger .key-filter { width: 100%; grid-column: span 2; }
+  .key-ledger .studio-key-count { padding-right: 8px; margin-right: 0; }
+  .key-ledger .keys-toolbar-actions { margin-left: auto; }
+  .kitty-console-shell .key-ledger .endpoint-panel, .key-ledger .key-rate-note { padding-inline: 14px; }
+  .key-ledger .key-rate-note { column-gap: 8px; }
+  .key-ledger .key-pager button { border-radius: 999px; }
+}
+@media (pointer: coarse) {
+  .key-ledger .key-action { min-height: 44px; min-width: 44px; padding-inline: 6px; }
+  .key-ledger .key-action:not(.key-action--primary) { flex-direction: column; gap: 2px; }
+  .key-ledger .key-action-caption { position: static; width: auto; height: auto; margin: 0; clip: auto; overflow: visible; font-size: 10px; }
+}

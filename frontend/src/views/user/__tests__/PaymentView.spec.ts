@@ -3,7 +3,7 @@ import { flushPromises, shallowMount } from '@vue/test-utils'
 import PaymentView from '../PaymentView.vue'
 import { PAYMENT_RECOVERY_STORAGE_KEY } from '@/components/payment/paymentFlow'
 import { formatPaymentAmount } from '@/components/payment/currency'
-import RechargePackages from '@/components/payment/RechargePackages.vue'
+import AmountInput from '@/components/payment/AmountInput.vue'
 import RechargeCouponPicker from '@/components/payment/RechargeCouponPicker.vue'
 import SubscriptionPlanCard from '@/components/payment/SubscriptionPlanCard.vue'
 import en from '@/i18n/locales/en'
@@ -460,7 +460,7 @@ describe('PaymentView recharge rate preview', () => {
       },
     })
     await flushPromises()
-    wrapper.getComponent(RechargePackages).vm.$emit('select', 10)
+    wrapper.getComponent(AmountInput).vm.$emit('update:modelValue', 10)
     await flushPromises()
 
     expect(translate).toHaveBeenCalledWith('payment.rechargeRatePreview', {
@@ -488,15 +488,44 @@ describe('PaymentView checkout credit breakdown', () => {
     }))
   })
 
-  async function mountRecharge() {
+  async function mountRecharge(initialAmount: number | null = 30) {
     const wrapper = shallowMount(PaymentView, {
       global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Teleport: true } },
     })
     await flushPromises()
-    wrapper.getComponent(RechargePackages).vm.$emit('select', 30)
-    await flushPromises()
+    if (initialAmount !== null) {
+      wrapper.getComponent(AmountInput).vm.$emit('update:modelValue', initialAmount)
+      await flushPromises()
+    }
     return wrapper
   }
+
+  it('starts with an empty receipt and updates it when a recharge amount is selected', async () => {
+    const wrapper = await mountRecharge(null)
+    expect(wrapper.getComponent(AmountInput).props('modelValue')).toBeNull()
+    expect(wrapper.get('[data-testid="receipt-amount"]').text()).toBe('—')
+    expect(wrapper.get('[data-testid="receipt-fee"]').text()).toBe('—')
+    expect(wrapper.get('[data-testid="receipt-total"]').text()).toBe('¥0.00')
+    expect(wrapper.get('.checkout-submit').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="total-credit"]').exists()).toBe(false)
+
+    wrapper.getComponent(AmountInput).vm.$emit('update:modelValue', 10)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="receipt-amount"]').text()).toBe('¥10.00')
+    expect(wrapper.get('[data-testid="receipt-fee"]').text()).not.toBe('—')
+    expect(wrapper.get('.checkout-submit').attributes('disabled')).toBeUndefined()
+    expect(createOrder).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('preserves a valid amount prefilled by a recharge link', async () => {
+    routeState.query = { amount: '50' }
+    const wrapper = await mountRecharge(null)
+    expect(wrapper.getComponent(AmountInput).props('modelValue')).toBe(50)
+    expect(wrapper.get('[data-testid="receipt-amount"]').text()).toBe('¥50.00')
+    expect(wrapper.get('.checkout-submit').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
 
   it('shows base credit, new bonus and projected balance without duplicating old bonuses or fees', async () => {
     const wrapper = await mountRecharge()
@@ -506,18 +535,18 @@ describe('PaymentView checkout credit breakdown', () => {
     expect(wrapper.get('[data-testid="current-balance"]').text()).toBe('$5.00')
     expect(wrapper.get('[data-testid="projected-balance"]').text()).toBe('$21.00')
     expect(wrapper.get('.checkout-summary__total').text()).toContain(formatPaymentAmount(31.5, 'CNY'))
-    expect(wrapper.getComponent(RechargePackages).props('bonusRules')).toHaveLength(1)
+    expect(wrapper.getComponent(AmountInput).props('bonusRules')).toHaveLength(1)
     expect(createOrder).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
-  it('rejects non-package amounts and shows the chosen package without a custom input', async () => {
+  it('accepts custom amounts inline without navigating or creating an order', async () => {
     const wrapper = await mountRecharge()
-    wrapper.getComponent(RechargePackages).vm.$emit('select', 31)
+    wrapper.getComponent(AmountInput).vm.$emit('update:modelValue', 31)
     await flushPromises()
-    expect(wrapper.get('[data-testid="total-credit"]').text()).toBe('$16.00')
-    expect(wrapper.find('#checkout-custom-amount').exists()).toBe(false)
-    expect(routerPush).toHaveBeenLastCalledWith({ path: '/purchase', query: { checkout: '1', amount: '30' } })
+    expect(wrapper.get('[data-testid="total-credit"]').text()).toBe('$15.50')
+    expect(wrapper.getComponent(AmountInput).props('modelValue')).toBe(31)
+    expect(wrapper.find('[data-testid="native-recharge-checkout"]').exists()).toBe(true)
     expect(createOrder).not.toHaveBeenCalled()
     wrapper.unmount()
   })
@@ -610,14 +639,15 @@ describe('PaymentView checkout credit breakdown', () => {
     wrapper.unmount()
   })
 
-  it('selects a fixed package before opening payment methods', async () => {
+  it('shows amount and payment method together and updates the receipt inline', async () => {
     const wrapper = await mountRecharge()
-    expect(wrapper.getComponent(RechargePackages).props('amounts')).toEqual([5, 10, 30, 50, 100, 500, 1000, 5000])
-    wrapper.getComponent(RechargePackages).vm.$emit('select', 50)
+    expect(wrapper.getComponent(AmountInput).props('amounts')).toEqual([10, 20, 50, 100, 200, 500, 1000, 2000])
+    wrapper.getComponent(AmountInput).vm.$emit('update:modelValue', 50)
     await flushPromises()
-    expect(wrapper.get('#checkout-amount-title').text()).toBe(formatPaymentAmount(50, 'CNY'))
+    expect(wrapper.getComponent(AmountInput).props('modelValue')).toBe(50)
+    expect(wrapper.find('#checkout-method-title').exists()).toBe(true)
     expect(createOrder).not.toHaveBeenCalled()
-    wrapper.getComponent(RechargePackages).vm.$emit('select', 10)
+    wrapper.getComponent(AmountInput).vm.$emit('update:modelValue', 10)
     await flushPromises()
     expect(wrapper.get('[data-testid="base-credit"]').text()).toBe('$5.00')
     expect(wrapper.get('.checkout-submit').attributes('disabled')).toBeUndefined()
@@ -628,7 +658,31 @@ describe('PaymentView checkout credit breakdown', () => {
   it('keeps the eight fixed packages when there are no active campaigns', async () => {
     getCheckoutInfo.mockResolvedValue(checkoutInfoFixture())
     const wrapper = await mountRecharge()
-    expect(wrapper.getComponent(RechargePackages).props('amounts')).toEqual([5, 10, 30, 50, 100, 500, 1000, 5000])
+    expect(wrapper.getComponent(AmountInput).props('amounts')).toEqual([10, 20, 50, 100, 200, 500, 1000, 2000])
+    wrapper.unmount()
+  })
+
+  it.each([
+    { amt: 100, credited: '$100.00' },
+    { amt: 200, credited: '$202.00' },
+    { amt: 500, credited: '$520.00' },
+    { amt: 1000, credited: '$1060.00' },
+    { amt: 2000, credited: '$2160.00' },
+  ])('calculates tiered bonus credit for ¥$amt -> $credited', async ({ amt, credited }) => {
+    getCheckoutInfo.mockResolvedValue(checkoutInfoFixture({
+      balance_recharge_multiplier: 1,
+      recharge_bonus_mode: 'bonus',
+      recharge_bonus_tiers: [
+        { min_amount: 200, bonus_percent: 1 },
+        { min_amount: 500, bonus_percent: 4 },
+        { min_amount: 1000, bonus_percent: 6 },
+        { min_amount: 2000, bonus_percent: 8 },
+      ],
+    }))
+    const wrapper = await mountRecharge()
+    wrapper.getComponent(AmountInput).vm.$emit('update:modelValue', amt)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="total-credit"]').text()).toBe(credited)
     wrapper.unmount()
   })
 
@@ -657,7 +711,7 @@ describe('PaymentView checkout credit breakdown', () => {
       },
     } as ReturnType<typeof checkoutInfoFixture>)
     const wrapper = await mountRecharge()
-    expect(wrapper.findComponent(RechargePackages).exists()).toBe(true)
+    expect(wrapper.findComponent(AmountInput).exists()).toBe(true)
     expect(wrapper.findComponent(RechargeCouponPicker).exists()).toBe(false)
     expect(wrapper.get('[data-testid="total-credit"]').text()).toBe('$30.00')
     expect(wrapper.get('.checkout-submit').attributes('disabled')).toBeUndefined()

@@ -73,7 +73,7 @@ describe('ProfileView', () => {
     })
   })
 
-  it('renders the simplified single-column profile shell without separate stat cards', async () => {
+  it('renders all security features in the membership settings shell', async () => {
     const wrapper = mount(ProfileView, {
       global: {
         stubs: {
@@ -81,7 +81,7 @@ describe('ProfileView', () => {
           ProfilePasskeyCard: { template: '<div data-testid="profile-passkey" />' },
           AppLayout: { template: '<div><slot /></div>' },
           StatCard: { template: '<div class="stat-card" />' },
-          ProfileInfoCard: { template: '<div data-testid="profile-info-card" />' },
+          ProfileInfoCard: { template: '<div data-testid="profile-info-card"><slot /></div>' },
           ProfileBalanceNotifyCard: { template: '<div data-testid="profile-balance-notify-card" />' },
           ProfilePasswordForm: { template: '<div data-testid="profile-password-form" />' },
           ProfileTotpCard: { template: '<div data-testid="profile-totp-card" />' },

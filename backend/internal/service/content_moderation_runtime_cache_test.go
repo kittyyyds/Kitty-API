@@ -133,8 +133,7 @@ func runtimeCacheTestConfig(t *testing.T, keywords ...string) string {
 	cfg.Enabled = true
 	cfg.Mode = ContentModerationModePreBlock
 	cfg.KeywordBlockingMode = ContentModerationKeywordModeKeywordOnly
-	cfg.FirstLayerStage = ContentModerationFirstLayerStageEnforce
-	cfg.HardBlockPatterns = keywords
+	cfg.BlockedKeywords = keywords
 	raw, err := json.Marshal(cfg)
 	require.NoError(t, err)
 	return string(raw)
@@ -149,12 +148,10 @@ func runtimeCacheTestService(repo *contentModerationRuntimeSettingRepo, ttl time
 }
 
 func runtimeCacheTestInput(text string) ContentModerationCheckInput {
-	scope := NewContentModerationScopeSnapshot(nil, "gpt-risk-cache-test")
 	return ContentModerationCheckInput{
 		Protocol: ContentModerationProtocolOpenAIChat,
 		Model:    "risk-cache-test",
 		Body:     []byte(`{"messages":[{"role":"user","content":"` + text + `"}]}`),
-		Scope:    &scope,
 	}
 }
 
@@ -176,38 +173,6 @@ func TestContentModerationRuntimeSnapshotCachesSettings(t *testing.T) {
 	require.Equal(t, 1, getMultiple)
 }
 
-func TestContentModerationRuntimeSnapshotColdStartBuildsBothKeywordLayers(t *testing.T) {
-	cfg := defaultContentModerationConfig()
-	cfg.Enabled = true
-	cfg.Mode = ContentModerationModePreBlock
-	cfg.KeywordBlockingMode = ContentModerationKeywordModeKeywordAndAPI
-	cfg.HardBlockPatterns = []string{"blocked"}
-	cfg.BlockedKeywords = nil
-	cfg.CandidateKeywords = nil
-	cfg.SecondLayerEnabled = true
-	cfg.FirstLayerStage = ContentModerationFirstLayerStageEnforce
-	raw, err := json.Marshal(cfg)
-	require.NoError(t, err)
-	repo := &contentModerationRuntimeSettingRepo{values: map[string]string{
-		SettingKeyRiskControlEnabled:      "true",
-		SettingKeyContentModerationConfig: string(raw),
-	}}
-	svc := runtimeCacheTestService(repo, time.Hour)
-
-	snapshot, err := svc.loadRuntimeSnapshot(context.Background())
-	require.NoError(t, err)
-	scope := NewContentModerationScopeSnapshot(nil, "gpt-risk-cache-test")
-	decision := svc.checkUnifiedFragments(context.Background(), ContentModerationCheckInput{
-		Protocol: ContentModerationProtocolOpenAIChat,
-		Body:     []byte(`{"messages":[{"role":"user","content":"blocked"}]}`),
-		Scope:    &scope,
-	}, snapshot)
-	require.True(t, decision.Blocked)
-	require.NotNil(t, snapshot)
-	require.NotNil(t, snapshot.keywordMatcher)
-	require.NotNil(t, snapshot.secondLayerPrefilterMatcher)
-}
-
 func TestContentModerationRuntimeSnapshotUpdateConfigIsImmediate(t *testing.T) {
 	repo := &contentModerationRuntimeSettingRepo{values: map[string]string{
 		SettingKeyRiskControlEnabled:      "true",
@@ -221,7 +186,7 @@ func TestContentModerationRuntimeSnapshotUpdateConfigIsImmediate(t *testing.T) {
 
 	keywords := []string{"new-keyword"}
 	_, err = svc.UpdateConfig(context.Background(), UpdateContentModerationConfigInput{
-		Layer1Keywords: &keywords,
+		BlockedKeywords: &keywords,
 	})
 	require.NoError(t, err)
 
@@ -271,7 +236,7 @@ func TestContentModerationRuntimeSnapshotUpdateWinsOverInitialLoad(t *testing.T)
 	go func() {
 		keywords := []string{"new-keyword"}
 		_, updateErr := svc.UpdateConfig(context.Background(), UpdateContentModerationConfigInput{
-			Layer1Keywords: &keywords,
+			BlockedKeywords: &keywords,
 		})
 		updateDone <- updateErr
 	}()
@@ -301,6 +266,7 @@ func TestContentModerationRuntimeSnapshotRefreshFailureKeepsStaleConfig(t *testi
 		SettingKeyContentModerationConfig: runtimeCacheTestConfig(t, "blocked"),
 	}}
 	svc := runtimeCacheTestService(repo, time.Nanosecond)
+	t.Cleanup(svc.Stop) // 等本用例触发的后台刷新结束
 	input := runtimeCacheTestInput("blocked")
 
 	decision, err := svc.Check(context.Background(), input)
@@ -328,6 +294,7 @@ func TestContentModerationRuntimeSnapshotRefreshFailureBacksOff(t *testing.T) {
 		SettingKeyContentModerationConfig: runtimeCacheTestConfig(t, "blocked"),
 	}}
 	svc := runtimeCacheTestService(repo, time.Minute)
+	t.Cleanup(svc.Stop) // 等本用例触发的后台刷新结束
 	input := runtimeCacheTestInput("blocked")
 
 	decision, err := svc.Check(context.Background(), input)
@@ -387,8 +354,6 @@ func TestContentModerationRuntimeSnapshotRefreshReusesUnchangedMatcher(t *testin
 	refreshed := svc.runtimeSnapshot.Load()
 	require.Same(t, current.config, refreshed.config)
 	require.Same(t, current.keywordMatcher, refreshed.keywordMatcher)
-	require.NotEmpty(t, refreshed.fragmentCacheNamespace)
-	require.Equal(t, current.fragmentCacheNamespace, refreshed.fragmentCacheNamespace)
 	_, calls := repo.calls()
 	require.Equal(t, 2, calls)
 }
@@ -429,7 +394,7 @@ func TestContentModerationRuntimeSnapshotUpdateWinsOverInFlightRefresh(t *testin
 	go func() {
 		keywords := []string{"new-keyword"}
 		_, updateErr := svc.UpdateConfig(context.Background(), UpdateContentModerationConfigInput{
-			Layer1Keywords: &keywords,
+			BlockedKeywords: &keywords,
 		})
 		updateDone <- updateErr
 	}()
@@ -481,7 +446,7 @@ func TestContentModerationRuntimeSnapshotConcurrentReadAndReplace(t *testing.T) 
 	for i := 1; i <= 20; i++ {
 		keywords := []string{"blocked-" + time.Duration(i).String()}
 		_, err := svc.UpdateConfig(context.Background(), UpdateContentModerationConfigInput{
-			Layer1Keywords: &keywords,
+			BlockedKeywords: &keywords,
 		})
 		require.NoError(t, err)
 	}

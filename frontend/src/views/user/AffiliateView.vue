@@ -1,109 +1,27 @@
 <template>
   <AppLayout>
-    <div class="space-y-6">
-      <div v-if="loading" class="flex justify-center py-12">
-        <div
-          class="h-8 w-8 animate-spin rounded-full border-2 border-primary-500 border-t-transparent"
-        ></div>
-      </div>
-
+    <div class="studio-affiliate space-y-7">
+      <div v-if="loading" class="flex justify-center py-12" role="status"><div class="h-8 w-8 animate-spin rounded-full border-2 border-current border-t-transparent" /></div>
       <template v-else-if="detail">
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div class="card p-5">
-            <p class="flex items-center gap-1.5 text-sm text-gray-500 dark:text-dark-400">
-              <Icon name="dollar" size="sm" class="text-primary-500" />
-              {{ t('affiliate.stats.rebateRate') }}
-            </p>
-            <p class="mt-2 text-2xl font-semibold text-primary-600 dark:text-primary-400">
-              {{ formattedRebateRate }}<span class="ml-0.5 text-base font-medium">%</span>
-            </p>
-            <p class="mt-1 text-xs text-gray-400 dark:text-dark-500">
-              {{ t('affiliate.stats.rebateRateHint') }}
-            </p>
+        <section class="studio-invitation-envelope" data-testid="invitation-envelope">
+          <div class="studio-invitation-envelope__letter">
+            <p class="studio-eyebrow">邀请函 · BETTER, TOGETHER</p><h2>分享邀请链接</h2><p>{{ t('affiliate.description') }}</p>
+            <h3>{{ t('affiliate.tips.title') }}</h3>
+            <ol><li>{{ t('affiliate.tips.line1') }}</li><li>{{ t('affiliate.tips.line2', { rate: `${formattedRebateRate}%` }) }}</li><li>{{ t('affiliate.tips.line3') }}</li><li v-if="detail.aff_frozen_quota > 0">{{ t('affiliate.tips.line4') }}</li></ol>
           </div>
-          <div class="card p-5">
-            <p class="text-sm text-gray-500 dark:text-dark-400">{{ t('affiliate.stats.invitedUsers') }}</p>
-            <p class="mt-2 text-2xl font-semibold text-gray-900 dark:text-white">
-              {{ formatCount(detail.aff_count) }}
-            </p>
+          <div class="studio-invitation-envelope__address">
+            <div class="studio-invitation-stamp"><span>{{ t('affiliate.stats.rebateRate') }}</span><strong>{{ formattedRebateRate }}<small>%</small></strong><em>Kitty奇妙屋</em></div>
+            <p class="studio-invitation-stamp-hint">{{ t('affiliate.stats.rebateRateHint') }}</p>
+            <div class="studio-invitation-copy"><label>{{ t('affiliate.yourCode') }}</label><div class="flex-col items-stretch sm:flex-row sm:items-center"><code class="min-w-0 break-all sm:flex-1 sm:truncate">{{ detail.aff_code }}</code><button class="studio-outline-pill w-full sm:w-auto sm:shrink-0" @click="copyCode"><Icon name="copy" size="xs" />{{ t('affiliate.copyCode') }}</button></div></div>
+            <div class="studio-invitation-copy"><label>{{ t('affiliate.inviteLink') }}</label><div class="flex-col items-stretch sm:flex-row sm:items-center"><code class="min-w-0 break-all sm:flex-1 sm:truncate">{{ inviteLink }}</code><button type="button" class="btn btn-primary w-full sm:w-auto sm:shrink-0" @click="copyInviteLink"><Icon name="copy" size="xs" />{{ t('affiliate.copyLink') }}</button></div></div>
           </div>
-          <div class="card p-5">
-            <p class="text-sm text-gray-500 dark:text-dark-400">{{ t('affiliate.stats.availableQuota') }}</p>
-            <p class="mt-2 text-2xl font-semibold text-emerald-600 dark:text-emerald-400">
-              {{ formatCurrency(detail.aff_quota) }}
-            </p>
-          </div>
-          <div class="card p-5">
-            <p class="text-sm text-gray-500 dark:text-dark-400">{{ t('affiliate.stats.totalQuota') }}</p>
-            <p class="mt-2 text-2xl font-semibold text-gray-900 dark:text-white">
-              {{ formatCurrency(detail.aff_history_quota) }}
-            </p>
-            <p v-if="detail.aff_frozen_quota > 0" class="mt-1 text-xs text-amber-600 dark:text-amber-400">
-              {{ t('affiliate.stats.frozenQuota') }}: {{ formatCurrency(detail.aff_frozen_quota) }}
-            </p>
-          </div>
-        </div>
-
-        <div class="card p-6">
-          <h3 class="text-base font-semibold text-gray-900 dark:text-white">{{ t('affiliate.title') }}</h3>
-          <p class="mt-1 text-sm text-gray-500 dark:text-dark-400">{{ t('affiliate.description') }}</p>
-
-          <div class="mt-5 grid gap-4 md:grid-cols-2">
-            <div class="space-y-2">
-              <p class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('affiliate.yourCode') }}</p>
-              <div class="flex flex-col items-stretch gap-2 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 dark:border-dark-700 dark:bg-dark-900 sm:flex-row sm:items-center">
-                <code class="min-w-0 break-all text-sm font-semibold text-gray-900 dark:text-white sm:flex-1 sm:truncate">{{ detail.aff_code }}</code>
-                <button class="btn btn-secondary btn-sm w-full sm:w-auto sm:shrink-0" @click="copyCode">
-                  <Icon name="copy" size="sm" />
-                  <span>{{ t('affiliate.copyCode') }}</span>
-                </button>
-              </div>
-            </div>
-
-            <div class="space-y-2">
-              <p class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('affiliate.inviteLink') }}</p>
-              <div class="flex flex-col items-stretch gap-2 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 dark:border-dark-700 dark:bg-dark-900 sm:flex-row sm:items-center">
-                <code class="min-w-0 break-all text-sm text-gray-700 dark:text-gray-300 sm:flex-1 sm:truncate">{{ inviteLink }}</code>
-                <button class="btn btn-secondary btn-sm w-full sm:w-auto sm:shrink-0" @click="copyInviteLink">
-                  <Icon name="copy" size="sm" />
-                  <span>{{ t('affiliate.copyLink') }}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="mt-5 rounded-xl border border-primary-200 bg-primary-50 p-4 dark:border-primary-900/40 dark:bg-primary-900/20">
-            <p class="text-sm font-medium text-primary-800 dark:text-primary-200">{{ t('affiliate.tips.title') }}</p>
-            <ul class="mt-2 space-y-1 text-sm text-primary-700 dark:text-primary-300">
-              <li>1. {{ t('affiliate.tips.line1') }}</li>
-              <li>2. {{ t('affiliate.tips.line2', { rate: `${formattedRebateRate}%` }) }}</li>
-              <li>3. {{ t('affiliate.tips.line3') }}</li>
-              <li v-if="detail.aff_frozen_quota > 0">4. {{ t('affiliate.tips.line4') }}</li>
-            </ul>
-          </div>
-        </div>
-
-        <div class="card p-6">
-          <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 class="text-base font-semibold text-gray-900 dark:text-white">{{ t('affiliate.transfer.title') }}</h3>
-              <p class="mt-1 text-sm text-gray-500 dark:text-dark-400">{{ t('affiliate.transfer.description') }}</p>
-            </div>
-            <button
-              class="btn btn-primary"
-              :disabled="transferring || detail.aff_quota <= 0"
-              @click="transferQuota"
-            >
-              <Icon v-if="transferring" name="refresh" size="sm" class="animate-spin" />
-              <Icon v-else name="dollar" size="sm" />
-              <span>{{ transferring ? t('affiliate.transfer.transferring') : t('affiliate.transfer.button') }}</span>
-            </button>
-          </div>
-          <p v-if="detail.aff_quota <= 0" class="mt-3 text-sm text-amber-600 dark:text-amber-400">
-            {{ t('affiliate.transfer.empty') }}
-          </p>
-        </div>
-
+        </section>
+        <section class="studio-invitation-stats" aria-label="邀请统计">
+          <div><span>{{ t('affiliate.stats.invitedUsers') }}</span><strong>{{ formatCount(detail.aff_count) }}</strong></div>
+          <div><span>{{ t('affiliate.stats.availableQuota') }}</span><strong class="studio-sage-text">{{ formatCurrency(detail.aff_quota) }}</strong></div>
+          <div><span>{{ t('affiliate.stats.totalQuota') }}</span><strong>{{ formatCurrency(detail.aff_history_quota) }}</strong><p v-if="detail.aff_frozen_quota > 0">{{ t('affiliate.stats.frozenQuota') }}: {{ formatCurrency(detail.aff_frozen_quota) }}</p></div>
+          <div class="studio-invitation-transfer"><h3>{{ t('affiliate.transfer.title') }}</h3><p>{{ t('affiliate.transfer.description') }}</p><button class="btn btn-primary" :disabled="transferring || detail.aff_quota <= 0" @click="transferQuota">{{ transferring ? t('affiliate.transfer.transferring') : t('affiliate.transfer.button') }}</button><p v-if="detail.aff_quota <= 0">{{ t('affiliate.transfer.empty') }}</p></div>
+        </section>
         <div class="card p-6">
           <h3 class="text-base font-semibold text-gray-900 dark:text-white">{{ t('affiliate.invitees.title') }}</h3>
           <div v-if="detail.invitees.length === 0" class="mt-4 rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500 dark:border-dark-700 dark:text-dark-400">

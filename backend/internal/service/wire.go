@@ -792,14 +792,64 @@ func ProvideOpsService(
 
 // ProvideOpsIngressRejectAggregator starts the bounded security aggregation
 // runtime and attaches it to OpsService, which is the middleware recorder.
-func ProvideUsagePolicyService(
-	repo UsagePolicyRepository,
+type redisRiskDistillStrikeStore struct {
+	client *redis.Client
+}
+
+func (s *redisRiskDistillStrikeStore) Increment(ctx context.Context, key string, ttl time.Duration) (int, error) {
+	count, err := s.client.Incr(ctx, key).Result()
+	if err != nil {
+		return 0, err
+	}
+	if count == 1 && ttl > 0 {
+		_ = s.client.Expire(ctx, key, ttl).Err()
+	}
+	return int(count), nil
+}
+
+func (s *redisRiskDistillStrikeStore) Delete(ctx context.Context, key string) error {
+	return s.client.Del(ctx, key).Err()
+}
+
+func ProvideRiskDistillService(
 	settingRepo SettingRepository,
+	redisClient *redis.Client,
+	repo RiskDistillRepository,
 	authCacheInvalidator APIKeyAuthCacheInvalidator,
-	opsService *OpsService,
-	moderation *ContentModerationService,
+) *RiskDistillService {
+	var store RiskDistillStrikeStore
+	if redisClient != nil {
+		store = &redisRiskDistillStrikeStore{client: redisClient}
+	}
+	svc := NewRiskDistillService(settingRepo, store, repo, authCacheInvalidator)
+	svc.Start()
+	return svc
+}
+
+// ProvideJevModerationService 装配风控内容1（JEV 问答库 + Prescreen + 人性化硬规则）服务。
+func ProvideJevModerationService(
+	settingRepo SettingRepository,
+	repo JevModerationRepository,
+	proxyRepo ProxyRepository,
+) *JevModerationService {
+	svc := NewJevModerationService(settingRepo, repo, proxyRepo)
+	svc.Start()
+	return svc
+}
+
+func ProvideUsagePolicyService(
+	_ UsagePolicyRepository,
+	_ SettingRepository,
+	_ APIKeyAuthCacheInvalidator,
+	_ *OpsService,
+	_ *ContentModerationService,
 ) *UsagePolicyService {
-	// Kitty 950/952: local usage policy runtime is retired.
+	// Kitty 957: built-in usage-policy auto-ban runtime is retired.
+	return nil
+}
+
+func ProvideSecurityPolicyService() *SecurityPolicyService {
+	// Kitty 957: built-in group security-policy runtime is retired.
 	return nil
 }
 
@@ -909,54 +959,19 @@ func ProvideContentModerationService(
 	proxyRepo ProxyRepository,
 	authCacheInvalidator APIKeyAuthCacheInvalidator,
 	emailService *EmailService,
-	apiKeyRepo APIKeyRepository,
-	cfg *config.Config,
+	_ APIKeyRepository,
+	_ *config.Config,
 ) (*ContentModerationService, error) {
-	// Kitty 952: local content moderation runtime is retired.
-	return nil, nil
-}
-
-func provideContentModerationServiceRetired(
-	settingRepo SettingRepository,
-	repo ContentModerationRepository,
-	hashCache ContentModerationHashCache,
-	groupRepo GroupRepository,
-	userRepo UserRepository,
-	proxyRepo ProxyRepository,
-	authCacheInvalidator APIKeyAuthCacheInvalidator,
-	emailService *EmailService,
-	apiKeyRepo APIKeyRepository,
-	cfg *config.Config,
-) (*ContentModerationService, error) {
-	svc := NewContentModerationService(
-		settingRepo, repo, hashCache, groupRepo, userRepo, proxyRepo,
-		authCacheInvalidator, emailService,
-	)
-	svc.apiKeyRepo = apiKeyRepo
-	if cfg != nil {
-		svc.ConfigureContentModerationCredentialKeyRing(cfg.ContentModerationArchive.KeyRingPath)
-	}
-	archiveRepo, ok := repo.(ContentModerationArchiveRepository)
-	if !ok || cfg == nil {
-		return svc, nil
-	}
-	archiveCfg := cfg.ContentModerationArchive
-	runtime, err := newContentModerationArchiveRuntime(archiveRepo, ContentModerationArchiveRuntimeOptions{
-		KeyRingPath:      archiveCfg.KeyRingPath,
-		RetryDir:         archiveCfg.RetryDir,
-		EmergencyDir:     archiveCfg.EmergencyDir,
-		ConversationDir:  archiveCfg.ConversationDir,
-		ChunkBytes:       archiveCfg.ChunkBytes,
-		DiskMinFreeBytes: archiveCfg.DiskMinFreeBytes,
-		RetryInitial:     time.Duration(archiveCfg.RetryInitialSeconds) * time.Second,
-		RetryMax:         time.Duration(archiveCfg.RetryMaxSeconds) * time.Second,
-	})
-	if err != nil {
-		return nil, err
-	}
-	svc.archiveRuntime = runtime
-	runtime.SetDispositionProcessor(svc.retryCyberPolicyDisposition)
-	return svc, nil
+	return NewContentModerationService(
+		settingRepo,
+		repo,
+		hashCache,
+		groupRepo,
+		userRepo,
+		proxyRepo,
+		authCacheInvalidator,
+		emailService,
+	), nil
 }
 
 // ProvideGeminiTokenProvider creates GeminiTokenProvider with OAuthRefreshAPI injection
@@ -1067,7 +1082,7 @@ var ProviderSet = wire.NewSet(
 	ProvideOpsAlertEvaluatorService,
 	ProvideOpsCleanupService,
 	ProvideOpsScheduledReportService,
-	NewEmailService,
+	ProvideEmailService,
 	NewNotificationEmailService,
 	ProvideEmailQueueService,
 	NewTurnstileService,
@@ -1118,10 +1133,12 @@ var ProviderSet = wire.NewSet(
 	NewModelPlazaService,
 	ProvideContentModerationService,
 	ProvideUsagePolicyService,
+	ProvideRiskDistillService,
+	ProvideJevModerationService,
+	NewGroupAntiDistillationService,
 	ProvideIntelligentTestService,
-	NewSecurityPolicyService,
+	ProvideSecurityPolicyService,
 	ProvideAccountHealthService,
-	wire.Bind(new(SecurityPolicyModelReviewer), new(*ContentModerationService)),
 	NewAffiliateService,
 	ProvidePaymentConfigService,
 	ProvidePaymentService,

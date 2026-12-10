@@ -1,15 +1,13 @@
 import { apiClient } from '../client'
+import type { RiskDistillConversationEvidence } from './riskDistill'
 
 export type ModerationMode = 'off' | 'observe' | 'pre_block'
 export type ModerationEngine = 'openai' | 'typesafe'
-export type ModerationCategorySettings = Record<string, { enabled: boolean }>
 export interface ModerationEngineMeta {
   engine: ModerationEngine
   model: string
   rules_version: string
   skipped_images: number
-  category_settings?: ModerationCategorySettings
-  matched_categories?: string[]
 }
 export type KeywordBlockingMode = 'keyword_only' | 'keyword_and_api' | 'api_only'
 export type ContentModerationModelFilterType = 'all' | 'include' | 'exclude'
@@ -19,9 +17,21 @@ export interface ContentModerationModelFilter {
   models: string[]
 }
 
+export interface ContentModerationExcludedAccount {
+  id: number
+  name: string
+  platform: string
+  type: string
+}
+
+export interface SearchContentModerationAccountsParams {
+  search?: string
+  all_groups?: boolean
+  group_ids?: number[]
+  limit?: number
+}
+
 export interface ContentModerationConfig {
-  upstream_account_scope?: 'all' | 'selected'
-  upstream_account_ids?: number[]
   engine?: ModerationEngine
   engine_configs?: Record<ModerationEngine, ContentModerationConfig>
   enabled: boolean
@@ -38,13 +48,15 @@ export interface ContentModerationConfig {
   sample_rate: number
   all_groups: boolean
   group_ids: number[]
+  excluded_account_ids: number[]
+  excluded_accounts: ContentModerationExcludedAccount[]
   record_non_hits: boolean
-  category_settings?: ModerationCategorySettings
   thresholds: Record<string, number>
   worker_count: number
   queue_size: number
   block_status: number
   block_message: string
+  expose_block_keyword?: boolean
   email_on_hit: boolean
   auto_ban_enabled: boolean
   ban_threshold: number
@@ -62,7 +74,6 @@ export interface ContentModerationConfig {
 export type ContentModerationAPIKeyStatusValue = 'unknown' | 'ok' | 'error' | 'frozen'
 
 export interface ContentModerationAPIKeyStatus {
-  base_url?: string
   index: number
   key_hash: string
   masked: string
@@ -80,7 +91,6 @@ export interface ContentModerationAPIKeyStatus {
 
 export interface TestContentModerationAPIKeysPayload {
   engine?: ModerationEngine
-  category_settings?: ModerationCategorySettings
   thresholds?: Record<string, number>
   api_keys?: string[]
   base_url?: string
@@ -99,20 +109,16 @@ export interface TestContentModerationAPIKeysResponse {
 }
 
 export interface ContentModerationTestAuditResult {
-  matched_categories?: string[]
   engine_meta?: ModerationEngineMeta
   flagged: boolean
   highest_category: string
   highest_score: number
   composite_score: number
   category_scores: Record<string, number>
-  category_settings?: ModerationCategorySettings
   thresholds: Record<string, number>
 }
 
 export interface UpdateContentModerationConfig {
-  upstream_account_scope?: 'all' | 'selected'
-  upstream_account_ids?: number[]
   engine?: ModerationEngine
   engine_configs?: Partial<Record<ModerationEngine, UpdateModerationEngineConfig>>
   enabled?: boolean
@@ -130,13 +136,14 @@ export interface UpdateContentModerationConfig {
   sample_rate?: number
   all_groups?: boolean
   group_ids?: number[]
+  excluded_account_ids?: number[]
   record_non_hits?: boolean
-  category_settings?: ModerationCategorySettings
   thresholds?: Record<string, number>
   worker_count?: number
   queue_size?: number
   block_status?: number
   block_message?: string
+  expose_block_keyword?: boolean
   email_on_hit?: boolean
   auto_ban_enabled?: boolean
   ban_threshold?: number
@@ -199,7 +206,6 @@ export interface ContentModerationAPIKeyLoad {
 }
 
 export interface ContentModerationLog {
-  evidence_status?: string
   engine_meta?: ModerationEngineMeta | null
   id: number
   request_id: string
@@ -221,6 +227,9 @@ export interface ContentModerationLog {
   category_scores: Record<string, number>
   threshold_snapshot: Record<string, number>
   input_excerpt: string
+  has_evidence?: boolean
+  evidence_preview?: string
+  evidence?: RiskDistillConversationEvidence | null
   upstream_latency_ms: number | null
   error: string
   violation_count: number
@@ -233,7 +242,7 @@ export interface ContentModerationLog {
 
 export type UpdateModerationEngineConfig = Pick<UpdateContentModerationConfig,
   'base_url' | 'model' | 'proxy_id' | 'api_keys' | 'api_keys_mode' | 'delete_api_key_hashes' |
-  'clear_api_key' | 'timeout_ms' | 'retry_count' | 'thresholds' | 'category_settings'> & { key_url_updates?: Array<{ key_hash: string; base_url: string; expected_base_url: string }> }
+  'clear_api_key' | 'timeout_ms' | 'retry_count' | 'thresholds'>
 
 export interface ListContentModerationLogsParams {
   page?: number
@@ -273,6 +282,23 @@ export async function getConfig(): Promise<ContentModerationConfig> {
   return data
 }
 
+export async function searchAccounts(
+  params: SearchContentModerationAccountsParams = {}
+): Promise<ContentModerationExcludedAccount[]> {
+  const query: Record<string, string | number | boolean> = {}
+  if (params.search) query.search = params.search
+  if (params.all_groups !== undefined) query.all_groups = params.all_groups
+  if (params.group_ids && params.group_ids.length > 0) {
+    query.group_ids = params.group_ids.join(',')
+  }
+  if (params.limit !== undefined) query.limit = params.limit
+  const { data } = await apiClient.get<ContentModerationExcludedAccount[]>(
+    '/admin/risk-control/accounts/search',
+    { params: query }
+  )
+  return data
+}
+
 export async function updateConfig(
   payload: UpdateContentModerationConfig
 ): Promise<ContentModerationConfig> {
@@ -301,50 +327,16 @@ export async function listLogs(
   return data
 }
 
-export interface ModerationUserState {
-  user_id: number
-  version: number
-  generation: number
-  auto_ban_exempt: boolean
-  keyword_exempt: boolean
-  api_audit_exempt: boolean
-  email_exempt: boolean
-  owned_disable: boolean
-  status: string
-  current_count: number
-  reason: string
-  actor_id: number | null
-  updated_at: string | null
-}
 
-export interface ModerationUserAction {
-  action: 'unban' | 'reset' | 'exemption'
-  version: number
-  reason: string
-  confirm: boolean
-  auto_ban_exempt?: boolean
-  keyword_exempt?: boolean
-  api_audit_exempt?: boolean
-  email_exempt?: boolean
-}
-
-export async function getModerationUser(userID: number): Promise<ModerationUserState> {
-  const { data } = await apiClient.get<ModerationUserState>(`/admin/risk-control/users/${userID}`)
+export async function getLog(id: number): Promise<ContentModerationLog> {
+  const { data } = await apiClient.get<ContentModerationLog>(`/admin/risk-control/logs/${id}`)
   return data
 }
 
-export async function manageModerationUser(userID: number, payload: ModerationUserAction): Promise<ModerationUserState> {
-  const { data } = await apiClient.post<ModerationUserState>(`/admin/risk-control/users/${userID}/actions`, payload)
-  return data
-}
-
-export async function listModerationUsers(params: { page: number; page_size: number; state: 'all' | 'exempt' | 'enforced' | 'auto_ban_exempt' | 'keyword_exempt' | 'api_audit_exempt' | 'email_exempt'; user_id?: number }): Promise<{ items: ModerationUserState[]; total: number }> {
-  const { data } = await apiClient.get<{ items: ModerationUserState[]; total: number }>('/admin/risk-control/users', { params })
-  return data
-}
-
-export async function unbanUser(userID: number, payload: Omit<ModerationUserAction, 'action'>): Promise<ModerationUserState> {
-  const { data } = await apiClient.post<ModerationUserState>(`/admin/risk-control/users/${userID}/unban`, payload)
+export async function unbanUser(userID: number): Promise<ContentModerationUnbanUserResponse> {
+  const { data } = await apiClient.post<ContentModerationUnbanUserResponse>(
+    `/admin/risk-control/users/${userID}/unban`
+  )
   return data
 }
 
@@ -363,13 +355,12 @@ export async function clearFlaggedHashes(): Promise<ClearFlaggedHashesResponse> 
 export const riskControlAPI = {
   getConfig,
   updateConfig,
+  searchAccounts,
   getStatus,
   testAPIKeys,
   listLogs,
+  getLog,
   unbanUser,
-  getModerationUser,
-  manageModerationUser,
-  listModerationUsers,
   deleteFlaggedHash,
   clearFlaggedHashes,
 }

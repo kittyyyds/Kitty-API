@@ -229,6 +229,7 @@ const (
 	SettingKeyRiskControlEnabled                  = "risk_control_enabled"             // 是否启用风控中心入口与审计链路
 	SettingKeyContentModerationConfig             = "content_moderation_config"        // 内容审计配置（JSON）
 	SettingKeyUsagePolicyConfig                   = "usage_policy_config"              // 上游 usage policy 违规统计与自动封禁（JSON）
+	SettingKeyRiskDistillConfig                   = "risk_distill_config"              // 防蒸馏与硬策略风控配置（JSON，独立于 risk_control_enabled）
 	SettingKeyCyberSessionBlockEnabled            = "cyber_session_block_enabled"      // cyber 命中后会话级自动屏蔽总开关(默认关)
 	SettingKeyCyberPolicyUserAllowlist            = "cyber_policy_user_allowlist"      // Platform user IDs with log-only cyber handling
 	SettingKeyCyberSessionBlockTTLSeconds         = "cyber_session_block_ttl_seconds"  // 会话屏蔽 TTL 秒数(默认 3600)
@@ -242,9 +243,11 @@ const (
 	SettingKeySMTPPort     = "smtp_port"      // SMTP端口
 	SettingKeySMTPUsername = "smtp_username"  // SMTP用户名
 	SettingKeySMTPPassword = "smtp_password"  // SMTP密码（加密存储）
-	SettingKeySMTPFrom     = "smtp_from"      // 发件人地址
-	SettingKeySMTPFromName = "smtp_from_name" // 发件人名称
-	SettingKeySMTPUseTLS   = "smtp_use_tls"   // 是否使用TLS
+	SettingKeySMTPFrom      = "smtp_from"      // 发件人地址
+	SettingKeySMTPFromName  = "smtp_from_name" // 发件人名称
+	SettingKeySMTPUseTLS    = "smtp_use_tls"   // 是否使用TLS
+	SettingKeyEmailProvider = "email_provider" // 邮件发送服务商（smtp/resend）
+	SettingKeyResendAPIKey  = "resend_api_key" // Resend API 密钥（AES-GCM 加密存储）
 
 	// Cloudflare Turnstile 设置
 	SettingKeyTurnstileEnabled   = "turnstile_enabled"    // 是否启用 Turnstile 验证
@@ -763,3 +766,12 @@ const AdminAPIKeyPrefix = "admin-"
 // SettingKeyAllowUserViewErrorRequests controls whether end users can view
 // their own failed requests on the usage page. Default false (opt-in).
 const SettingKeyAllowUserViewErrorRequests = "allow_user_view_error_requests"
+
+// Display settings for API base URL description and usage ledger visibility.
+const (
+	SettingKeyAPIBaseURLDescription                 = "api_base_url_description"
+	SettingKeyUsageShowLongContextBadge             = "usage_show_long_context_badge"
+	SettingKeyUsageShowCacheRate                    = "usage_show_cache_rate"
+	SettingKeyUsageShowCacheRateToUsers             = "usage_show_cache_rate_to_users"
+	SettingKeyUsageShowUpstreamResponseModelToUsers = "usage_show_upstream_response_model_to_users"
+)

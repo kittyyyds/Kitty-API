@@ -19,7 +19,7 @@ func accountIntelligenceObservation(ctx context.Context) bool {
 }
 
 var ErrAccountIntelligenceBusy = infraerrors.New(409, "ACCOUNT_INTELLIGENCE_BUSY", "此账号正在检测，或同时检测任务已满，请稍后重试。")
-var accountIntelligenceSlots = make(chan struct{}, 2)
+var accountIntelligenceSlots = make(chan struct{}, 4)
 
 const accountIntelligenceTimeout = 5 * time.Minute
 

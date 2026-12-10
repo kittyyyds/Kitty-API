@@ -236,6 +236,7 @@ func RegisterKittyRoutes(
 		}
 		if h.Admin.Account != nil {
 			admin.GET("/accounts/intelligence-tests/recent", h.Admin.Account.IntelligenceRecent)
+			admin.GET("/accounts/intelligence-schedules/batch", h.Admin.Account.IntelligenceSchedulesBatch)
 			admin.GET("/accounts/:id/intelligence-tests", h.Admin.Account.IntelligenceHistory)
 			admin.POST("/accounts/:id/intelligence-tests", h.Admin.Account.StartIntelligenceTest)
 			admin.GET("/accounts/:id/intelligence-schedule", h.Admin.Account.GetIntelligenceSchedule)
@@ -290,6 +291,22 @@ func RegisterKittyRoutes(
 	if h.Admin != nil && h.Admin.User != nil {
 		admin.POST("/users/batch-disable", h.Admin.User.BatchDisable)
 		admin.POST("/users/blacklist-matches", h.Admin.User.FindBlacklistedEmailUsers)
+	}
+
+	// Studio Temporary Media Retention & Paid Extension
+	if k.StudioMedia != nil {
+		studioMedia := authenticated.Group("/studio/media")
+		studioMedia.GET("", k.StudioMedia.List)
+		studioMedia.POST("/archive", k.StudioMedia.Archive)
+		studioMedia.POST("/:id/extend", k.StudioMedia.Extend)
+		studioMedia.DELETE("/:id", k.StudioMedia.Delete)
+
+		studioMediaContent := v1.Group("/studio/media")
+		if optionalJWTAuth != nil {
+			studioMediaContent.Use(gin.HandlerFunc(optionalJWTAuth))
+		}
+		studioMediaContent.GET("/:id/content", k.StudioMedia.Content)
+		studioMediaContent.HEAD("/:id/content", k.StudioMedia.Content)
 	}
 }
 

@@ -14,6 +14,7 @@ type GroupCategory = KeyGroupProvider
 interface Props {
   modelValue: number | null
   groups: Group[]
+  displayGroup?: Group | null
   userRates?: Record<number, number>
   inputId?: string
   accessibleLabel?: string
@@ -59,7 +60,9 @@ const getCategory = (platform: GroupPlatform): GroupCategory => {
   return getKeyGroupProvider(platform)
 }
 
-const selectedGroup = computed(() => props.groups.find((group) => group.id === props.modelValue) ?? null)
+// Historical groups can be displayed without becoming new selectable grants.
+const selectedGroup = computed(() => props.groups.find(group => group.id === props.modelValue)
+  ?? (props.displayGroup?.id === props.modelValue ? props.displayGroup : null))
 
 const visibleGroups = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
@@ -94,7 +97,7 @@ const updatePanelPosition = () => {
   const rect = triggerRef.value.getBoundingClientRect()
   const viewportWidth = window.innerWidth
   const viewportHeight = window.innerHeight
-  const width = Math.min(Math.max(320, rect.width), viewportWidth - margin * 2)
+  const width = Math.min(Math.max(props.showPlatformTabs ? 360 : 240, rect.width), viewportWidth - margin * 2)
   const left = Math.min(
     Math.max(margin, rect.left),
     Math.max(margin, viewportWidth - width - margin)

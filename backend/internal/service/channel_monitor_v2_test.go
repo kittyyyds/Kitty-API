@@ -804,3 +804,24 @@ func TestChannelMonitorV2HealthTTFTAtTargetIsHealthy(t *testing.T) {
 	require.NotNil(t, h.TTFTScore)
 	require.InDelta(t, 100.0, *h.TTFTScore, 0.01)
 }
+
+func TestClassifyChannelMonitorV2ErrorChineseModerationAndPool(t *testing.T) {
+	require.Equal(t, "content_policy", ClassifyChannelMonitorV2Error(ChannelMonitorV2ErrorInput{
+		ErrorType:  "permission_error",
+		ErrorOwner: "client",
+		StatusCode: 403,
+		Message:    "内容审计命中风险规则，请调整输入后重试（违规类型：sexual）",
+	}))
+	require.Equal(t, "content_policy", ClassifyChannelMonitorV2Error(ChannelMonitorV2ErrorInput{
+		ErrorType:  "permission_error",
+		ErrorOwner: "client",
+		StatusCode: 403,
+		Message:    "请求触发防蒸馏/安全策略规则，已拦截",
+	}))
+	require.Equal(t, "account_pool_unavailable", ClassifyChannelMonitorV2Error(ChannelMonitorV2ErrorInput{
+		ErrorType:  "api_error",
+		ErrorOwner: "platform",
+		StatusCode: 503,
+		Message:    "No available Gemini accounts: no available account",
+	}))
+}

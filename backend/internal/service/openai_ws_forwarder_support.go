@@ -498,6 +498,9 @@ func markOpenAIWSClientVisibleFailure(c *gin.Context, eventType string, payload 
 	if message == "" {
 		message = "upstream websocket request failed"
 	}
+	if IsUpstreamContextRejection(status, payload) {
+		status, errType, code = http.StatusBadRequest, "invalid_request_error", "context_length_exceeded"
+	}
 	MarkOpsStreamFailure(c, errType, code, message, status)
 }
 
@@ -514,6 +517,9 @@ func openAIWSPayloadTransientStatus(payload []byte) int {
 	}
 	if status == 0 {
 		status = int(gjson.GetBytes(payload, "error.status").Int())
+	}
+	if IsUpstreamContextRejection(status, payload) {
+		return 0
 	}
 	if shouldCooldownOpenAITransientUpstreamError(status, payload) {
 		return status
@@ -610,6 +616,9 @@ func (s *OpenAIGatewayService) handleOpenAIWSErrorEventTransientFailure(ctx cont
 func (s *OpenAIGatewayService) handleOpenAIWSFailureAccountSideEffects(ctx context.Context, account *Account, canonicalModel string, headers http.Header, payload []byte) bool {
 	message := extractOpenAISSEErrorMessage(payload)
 	status := openAIStreamFailureStatus(payload, message)
+	if IsUpstreamContextRejection(status, payload) {
+		return false
+	}
 	switch status {
 	case http.StatusUnauthorized, http.StatusTooManyRequests, 529:
 		s.handleOpenAIStreamTerminalAccountSideEffects(nil, account, payload, message, headers, canonicalModel)

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import Icon from '@/components/icons/Icon.vue'
+import StudioIcon from '@/components/icons/StudioIcon.vue'
 
 const { t } = useI18n()
 </script>
 
 <template>
   <RouterLink to="/community" class="community-header-link" :aria-label="t('qqbot.communityTitle')">
-    <Icon name="gift" size="sm" aria-hidden="true" />
+    <StudioIcon name="gift" size="sm" aria-hidden="true" />
     <span>{{ t('qqbot.communityTitle') }}</span>
   </RouterLink>
 </template>

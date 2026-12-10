@@ -85,7 +85,7 @@
             </div>
           </dl>
 
-          <p v-if="provider.status === 'disconnected' && provider.last_error" class="mx-5 mt-3 flex items-start gap-2 rounded-xl bg-red-50 px-3 py-2 text-xs leading-relaxed text-red-700" role="status"><Icon name="exclamationCircle" size="sm" class="mt-px shrink-0" /><span class="min-w-0 break-words">{{ provider.last_error }}</span></p>
+          <p v-if="provider.status === 'disconnected' && provider.last_error" class="mx-5 mt-3 flex items-start gap-2 rounded-xl bg-red-50 px-3 py-2 text-xs leading-relaxed text-red-700" role="status"><Icon name="exclamationCircle" size="sm" class="mt-px shrink-0" /><span class="min-w-0 break-words">{{ formatProviderError(provider.last_error) }}</span></p>
           <p v-if="provider.notes" class="mx-5 mt-3 line-clamp-2 text-xs text-gray-500 dark:text-gray-400" :title="provider.notes">{{ provider.notes }}</p>
 
           <footer class="mt-4 flex flex-wrap items-center justify-between gap-2 px-5 pb-4 pt-3 text-xs text-gray-500 dark:text-gray-400 provider-footer">
@@ -136,6 +136,7 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Select from '@/components/common/Select.vue'
 import ProviderDialog from '@/components/admin/provider/ProviderDialog.vue'
+import { resolveProviderFailure } from '@/components/admin/provider/providerErrorMessage'
 
 
 const { t } = useI18n()
@@ -211,6 +212,9 @@ function formattedTime(value?: string) {
   if (!value) return '—'
   const time = new Date(value)
   return Number.isNaN(time.getTime()) ? '—' : new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' }).format(time)
+}
+function formatProviderError(raw: string): string {
+  return resolveProviderFailure(raw, t, raw).message
 }
 function openCreate() { editing.value = null; showDialog.value = true }
 function openEdit(provider: Provider) { editing.value = provider; showDialog.value = true }

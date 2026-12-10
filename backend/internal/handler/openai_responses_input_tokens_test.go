@@ -35,7 +35,7 @@ func TestResponsesInputTokensContentModerationBlocksBeforeBillingAndForward(t *t
 				"enabled": true,
 				"mode": "pre_block",
 				"all_groups": true,
-				"hard_block_patterns": ["bad prompt"],
+				"blocked_keywords": ["bad prompt"],
 				"keyword_blocking_mode": "keyword_only",
 				"first_layer_stage": "enforce",
 				"second_layer_enabled": false,

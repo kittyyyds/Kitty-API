@@ -120,6 +120,13 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 			})
 		}
 
+		if isAnthropicRequestTooLarge(account, resp) {
+			return handleAnthropicRequestTooLarge(c, resp)
+		}
+		if s.interceptAnthropicContextRejection(c, account, resp) {
+			return nil, errGatewayContextRejection
+		}
+
 		// 透传分支禁止 400 请求体降级重试（该重试会改写请求体）
 		if resp.StatusCode >= 400 && resp.StatusCode != 400 && s.shouldRetryUpstreamResponse(account, resp) {
 			if attempt < maxRetryAttempts {
@@ -316,6 +323,7 @@ func (s *GatewayService) buildUpstreamRequestAnthropicAPIKeyPassthrough(
 	// Ollama Cloud DeepSeek 出站 max_tokens clamp：判定与上方 targetURL 的
 	// base 取值同源，详见 helper 注释。
 	body = clampOllamaCloudAnthropicMessagesMaxTokens(account, baseURL, body)
+	setAnthropicToolMarkupScope(c, account, gjson.GetBytes(body, "model").String(), body)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(body))
 	if err != nil {
@@ -490,6 +498,8 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 	}
 	inPartialEvent := false
 	clientModel := compositeClientModel(ctx, "")
+	sawUpstreamLine := false
+	toolMarkupGuard := newAnthropicTextToolMarkupGuard(c)
 	pendingEventLines := make([]string, 0, 4)
 	writeBlock := func(block string) bool {
 		if clientDisconnected {
@@ -506,8 +516,25 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 		resetKeepaliveTimer()
 		return true
 	}
-	processCompleteEvent := func(lines []string) {
+	sendToolMarkupErrorEvent := func() {
+		MarkOpsStreamFailure(c, anthropicToolMarkupErrorType, anthropicToolMarkupErrorType, anthropicToolMarkupErrorMessage, http.StatusBadGateway)
+		MarkResponseCommitted(c)
+		if clientDisconnected {
+			return
+		}
+		payload, _ := json.Marshal(map[string]any{
+			"type": "error",
+			"error": map[string]string{
+				"type":    anthropicToolMarkupErrorType,
+				"message": anthropicToolMarkupErrorMessage,
+			},
+		})
+		_ = writeBlock(fmt.Sprintf("event: error\ndata: %s\n\n", payload))
+	}
+	processCompleteEvent := func(lines []string) error {
 		event := parseAnthropicSSEEvent(lines)
+		block := event.rawBlock()
+		var decoded map[string]any
 		if event.hasData {
 			data := strings.TrimSpace(event.data)
 			observer.ObserveAnthropic([]byte(data))
@@ -521,12 +548,27 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 			parseSSEUsagePassthrough(event.data, usage)
 			if clientModel != "" && gjson.Get(data, "type").String() == "message_start" && gjson.Get(data, "message.model").Exists() {
 				if rewritten, err := sjson.Set(data, "message.model", clientModel); err == nil {
-					_ = writeBlock(event.blockWithData(rewritten))
-					return
+					block = event.blockWithData(rewritten)
+				}
+			}
+			if toolMarkupGuard != nil && data != "" && data != "[DONE]" {
+				eventType := gjson.Get(data, "type").String()
+				if toolMarkupGuard.needsInspection(eventType) {
+					if err := json.Unmarshal([]byte(data), &decoded); err == nil {
+						blocks, guardErr := toolMarkupGuard.filter(decoded, []string{block})
+						if guardErr != nil {
+							return guardErr
+						}
+						for _, out := range blocks {
+							_ = writeBlock(out)
+						}
+						return nil
+					}
 				}
 			}
 		}
-		_ = writeBlock(event.rawBlock())
+		_ = writeBlock(block)
+		return nil
 	}
 
 	for {
@@ -539,12 +581,38 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 				// Finish any event whose stream ended without a blank separator.
 				// A terminal message_stop requires a data field.
 				if len(pendingEventLines) > 0 {
-					processCompleteEvent(pendingEventLines)
+					if err := processCompleteEvent(pendingEventLines); err != nil {
+						if errors.Is(err, errAnthropicToolCallMarkupAsText) {
+							sendToolMarkupErrorEvent()
+						}
+						return &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: clientDisconnected}, err
+					}
+				}
+				if toolMarkupGuard != nil && toolMarkupGuard.holding() && !toolMarkupGuard.rejected {
+					for _, heldBlock := range toolMarkupGuard.release() {
+						_ = writeBlock(heldBlock)
+					}
 				}
 				if !clientDisconnected {
 					flusher.Flush()
 				}
 				if !sawTerminalEvent {
+					if toolMarkupGuard != nil && toolMarkupGuard.rejected {
+						sendToolMarkupErrorEvent()
+						return &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: clientDisconnected}, errAnthropicToolCallMarkupAsText
+					}
+					if !c.Writer.Written() && !sawUpstreamLine && !usage.hasObservedTokens() {
+						appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
+							ProxyID: opsUpstreamProxyID(account), ProxyName: opsUpstreamProxyName(account),
+							Platform: account.Platform, AccountID: account.ID, AccountName: account.Name,
+							UpstreamStatusCode: http.StatusBadGateway, UpstreamRequestID: resp.Header.Get("x-request-id"),
+							Kind: "failover", Message: "upstream stream ended without a terminal event",
+						})
+						return nil, &UpstreamFailoverError{
+							StatusCode:   http.StatusBadGateway,
+							ResponseBody: []byte(`{"type":"error","error":{"type":"stream_incomplete","message":"upstream stream ended without a terminal event"}}`),
+						}
+					}
 					if clientDisconnected && streamInterval > 0 {
 						lastRead := time.Unix(0, atomic.LoadInt64(&lastReadAt))
 						if time.Since(lastRead) >= streamInterval {
@@ -573,6 +641,7 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 			}
 
 			line := ev.line
+			sawUpstreamLine = true
 			if line == "" {
 				if len(pendingEventLines) == 0 {
 					// A bare blank line is still an SSE event boundary.
@@ -581,9 +650,15 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 					}
 					continue
 				}
-				processCompleteEvent(pendingEventLines)
+				guardErr := processCompleteEvent(pendingEventLines)
 				pendingEventLines = pendingEventLines[:0]
 				inPartialEvent = false
+				if guardErr != nil {
+					if errors.Is(guardErr, errAnthropicToolCallMarkupAsText) {
+						sendToolMarkupErrorEvent()
+					}
+					return &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: clientDisconnected}, guardErr
+				}
 				continue
 			}
 			pendingEventLines = append(pendingEventLines, line)

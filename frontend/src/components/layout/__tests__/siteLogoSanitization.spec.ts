@@ -8,9 +8,16 @@ const dir = dirname(fileURLToPath(import.meta.url))
 const sidebarSource = readFileSync(resolve(dir, '../AppSidebar.vue'), 'utf8')
 const keyUsageViewSource = readFileSync(resolve(dir, '../../../views/KeyUsageView.vue'), 'utf8')
 const heyRouteSource = readFileSync(resolve(dir, '../../../views/HomeLandingView.vue'), 'utf8')
-const authLayoutSource = readFileSync(resolve(dir, '../../auth/HeyRouteAuthLayout.vue'), 'utf8')
+const authWrapperSource = readFileSync(resolve(dir, '../../auth/HeyRouteAuthLayout.vue'), 'utf8')
+const authLayoutSource = readFileSync(resolve(dir, '../AuthLayout.vue'), 'utf8')
+const wordmarkSource = readFileSync(resolve(dir, '../../common/BrandWordmark.vue'), 'utf8')
 
 describe('site_logo centralization', () => {
+  it('delegates auth branding to the shared layout and sanitizes wordmark props', () => {
+    expect(authWrapperSource).toMatch(/<AuthLayout(?:\s|>)/)
+    expect(authLayoutSource).toContain(':logo="siteLogo"')
+    expect(wordmarkSource).toContain('resolveBrandLogoUrl(props.logo)')
+  })
   it('all branded surfaces use the sanitized store-level logo', () => {
     for (const source of [sidebarSource, keyUsageViewSource, heyRouteSource, authLayoutSource]) {
       expect(source).toContain('appStore.brandLogoUrl')

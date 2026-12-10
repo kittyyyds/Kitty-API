@@ -1,0 +1,18 @@
+{
+  "title": "KittyAPI 完整独立测试站 + Editorial UI",
+  "date": "2026-11-27",
+  "source": "codex",
+  "origin_commit": "7a996fc21f2cf96aa2a70be9697fffc46ff16d22",
+  "backend_version": "0.2.24.3-kitty.7",
+  "backend_image": "sha256:53a2d91b53ba1a2a751c3021678e805f18b12ed8212e7b439e846b7cb444e096",
+  "domain": "test.kittyapi.xyz",
+  "frontend_mock": false,
+  "backend_source": "Exact tracked backend at origin_commit; no operator acknowledgement fabricated",
+  "database": "Independent PostgreSQL; not a copy of production",
+  "cache": "Independent Redis",
+  "gateway_routes": "Application authentication; no preview-only gateway/payment/register blocks",
+  "upstream_and_merchant_credentials": "Not copied; administrator configures independently",
+  "existing_rows": "Synthetic initial data retained, not real financial transactions",
+  "legacy_admin_system_pages_build_opt_in": true,
+  "backend_roles_and_guards": "Unchanged"
+}

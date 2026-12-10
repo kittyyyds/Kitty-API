@@ -429,6 +429,22 @@ func (h *PaymentHandler) CreateProvider(c *gin.Context) {
 	response.Created(c, inst)
 }
 
+// TestProvider 验证支付服务商配置连通性（尤其是支付宝商家账单查询接口）。
+// POST /api/v1/admin/payment/providers/test
+func (h *PaymentHandler) TestProvider(c *gin.Context) {
+	var req service.TestProviderConfigRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	res, err := h.configService.TestProviderInstanceConfig(c.Request.Context(), req)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, res)
+}
+
 // UpdateProvider updates an existing payment provider instance.
 // PUT /api/v1/admin/payment/providers/:id
 func (h *PaymentHandler) UpdateProvider(c *gin.Context) {

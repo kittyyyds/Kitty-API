@@ -846,6 +846,9 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 		sessionHash = ensureOpenAIPoolModeSessionHash(sessionHash, account)
 		reqLog.Debug("openai.account_selected", zap.Int64("account_id", account.ID), zap.String("account_name", account.Name))
 		setOpsSelectedAccount(c, account.ID, account.Platform)
+		if rejectSelectedAccountIfModerated(c, account.ID, selectionReleaseFunc(selection), h.openAIContentModerationError) {
+			return
+		}
 
 		accountReleaseFunc, slotResult := h.acquireOpenAIAccountSlotWithQueueReselection(
 			c, apiKey.GroupID, &sessionHash, selection, reqStream, &streamStarted, reqLog, nil,
@@ -1142,6 +1145,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 			h.gatewayService.ReportOpenAIAccountScheduleResult(account, openAIAccountScheduleModel(c, account, forwardModel, requireCompact, result), openAIForwardSucceededForScheduling(result), nil)
 		}
 
+		h.gatewayService.ObserveGroupAntiDistillationUsage(c.Request.Context(), apiKey, account, result, time.Time{}, sessionHashBody)
 		// 使用量记录通过有界 worker 池提交，避免请求热路径创建无界 goroutine。
 		submitResponsesUsage(result)
 		reqLog.Debug("openai.request_completed",
@@ -1525,6 +1529,9 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 		sessionHash = ensureOpenAIPoolModeSessionHash(sessionHash, account)
 		reqLog.Debug("openai_messages.account_selected", zap.Int64("account_id", account.ID), zap.String("account_name", account.Name))
 		setOpsSelectedAccount(c, account.ID, account.Platform)
+		if rejectSelectedAccountIfModerated(c, account.ID, selectionReleaseFunc(selection), h.anthropicContentModerationError) {
+			return
+		}
 
 		accountReleaseFunc, slotResult := h.acquireOpenAIAccountSlotWithQueueReselection(
 			c, apiKey.GroupID, &sessionHash, selection, reqStream, &streamStarted, reqLog, nil,
@@ -1741,6 +1748,7 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 			h.gatewayService.ReportOpenAIAccountScheduleResult(account, openAIAccountScheduleModel(c, account, currentRoutingModel, false, result), true, nil)
 		}
 
+		h.gatewayService.ObserveGroupAntiDistillationUsage(c.Request.Context(), apiKey, account, result, time.Time{}, body)
 		submitMessagesUsage(result)
 		reqLog.Debug("openai_messages.request_completed",
 			zap.Int64("account_id", account.ID),
@@ -3257,6 +3265,14 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		// Account selection starts a fresh upstream attempt. Clear any model
 		// captured by the previous failover account before credential lookup.
 		setOpsSelectedAccount(c, account.ID, account.Platform)
+		if wsDecision := checkSelectedAccountModeration(c, account.ID); wsDecision != nil && !wsDecision.Allowed {
+			if accountReleaseFunc != nil {
+				accountReleaseFunc()
+			}
+			writeContentModerationGateWSError(ctx, wsConn, wsDecision)
+			closeOpenAIClientWS(wsConn, contentModerationWSCloseStatus(wsDecision), contentModerationWSCloseReason(wsDecision))
+			return
+		}
 		currentAccountRelease = wrapReleaseOnDone(ctx, accountReleaseFunc)
 		if err := h.gatewayService.BindStickySessionAfterProfitAdmission(ctx, apiKey.GroupID, sessionHash, account.ID); err != nil {
 			reqLog.Warn("openai.websocket_bind_sticky_session_after_profit_admission_failed", zap.Int64("account_id", account.ID), zap.Error(err))
@@ -3625,6 +3641,28 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				wsAttemptMessage = nextAttemptMessage
 				if retryCurrentTurn {
 					previousResponseID = ""
+					retryModPayload := retryPayload
+					if len(retryModPayload) == 0 {
+						retryModPayload = wsAttemptMessage
+					}
+					retryModModel := strings.TrimSpace(gjson.GetBytes(retryModPayload, "model").String())
+					if retryModModel == "" {
+						retryModModel = reqModel
+					}
+					if retryDecision := resetWSRetryAccountModeration(
+						c,
+						reqLog,
+						h.contentModerationService,
+						apiKey,
+						subject,
+						service.ContentModerationProtocolOpenAIResponses,
+						retryModModel,
+						retryModPayload,
+					); retryDecision != nil && !retryDecision.Allowed {
+						writeContentModerationGateWSError(ctx, wsConn, retryDecision)
+						closeOpenAIClientWS(wsConn, contentModerationWSCloseStatus(retryDecision), contentModerationWSCloseReason(retryDecision))
+						return
+					}
 					reqLog.Warn("openai.websocket_current_turn_failover_retry",
 						zap.Int64("account_id", account.ID),
 						zap.Int("upstream_status", failoverErr.StatusCode),
@@ -3650,6 +3688,12 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 						}
 						currentAccountRelease = wrapReleaseOnDone(ctx, accountRelease)
 					}
+					if sameAccDecision := checkSelectedAccountModeration(c, account.ID); sameAccDecision != nil && !sameAccDecision.Allowed {
+						writeContentModerationGateWSError(ctx, wsConn, sameAccDecision)
+						closeOpenAIClientWS(wsConn, contentModerationWSCloseStatus(sameAccDecision), contentModerationWSCloseReason(sameAccDecision))
+						return
+					}
+					setOpsSelectedAccount(c, account.ID, account.Platform)
 					wsFirstMessage = wsAttemptMessage
 					continue
 				}
@@ -4754,7 +4798,6 @@ func (h *OpenAIGatewayHandler) rejectIfCyberSessionBlocked(c *gin.Context, apiKe
 	if h == nil || h.gatewayService == nil || apiKey == nil {
 		return false
 	}
-	// 开关默认关：先走 ~ns 级缓存开关检查，再付出 key 派生(gjson+sha256)成本。
 	if enabled, _ := h.gatewayService.CyberSessionBlockRuntime(c.Request.Context()); !enabled {
 		return false
 	}
@@ -4762,9 +4805,6 @@ func (h *OpenAIGatewayHandler) rejectIfCyberSessionBlocked(c *gin.Context, apiKe
 	if key == "" {
 		return false
 	}
-	// body-signal compact 心跳可能已把响应头提交为 200（cyber 检查在用户槽位
-	// 长等待之后执行）：以 response.failed 终止事件回传；未提交时停拍后照常
-	// 写 JSON（#3887）。
 	if service.StopOpenAICompactSSEKeepaliveCommitted(c) {
 		service.MarkOpsStreamError(c, "permission_error", cyberSessionBlockedClientMsg, http.StatusForbidden)
 		if writeResponsesFailedSSE(c, "permission_error", "", cyberSessionBlockedClientMsg) {
@@ -4778,7 +4818,7 @@ func (h *OpenAIGatewayHandler) rejectIfCyberSessionBlocked(c *gin.Context, apiKe
 			"type":    "permission_error",
 			"message": cyberSessionBlockedClientMsg,
 		}})
-	default: // cyberBlockFormatResponses 与 cyberBlockFormatChat：同构的 OpenAI error envelope
+	default:
 		c.JSON(http.StatusForbidden, gin.H{"error": gin.H{
 			"type":    "permission_error",
 			"code":    "session_blocked_by_cyber_policy",
@@ -4874,16 +4914,6 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarked(c *gin.Context, apiKey 
 	if c.GetBool(cyberPolicyRecordedKey) {
 		return
 	}
-	moderationInput, hasModerationInput := currentContentModerationInput(c)
-	if apiKey != nil {
-		scope := contentModerationScopeSnapshot(c, apiKey)
-		if !scope.InScope {
-			return
-		}
-		if !hasModerationInput {
-			moderationInput.Scope = &scope
-		}
-	}
 	c.Set(cyberPolicyRecordedKey, true)
 	model = clientRequestedModel(c, model)
 
@@ -4903,6 +4933,18 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarked(c *gin.Context, apiKey 
 			groupName = apiKey.Group.Name
 		}
 	}
+	cmSvc := h.contentModerationService
+	var cyberReqProtocol string
+	var cyberReqBody []byte
+	if curIn, ok := currentContentModerationInput(c); ok {
+		cyberReqProtocol = curIn.Protocol
+		if len(curIn.Body) > 0 {
+			cyberReqBody = append([]byte(nil), curIn.Body...)
+		}
+	}
+	if len(cyberReqBody) == 0 && len(cyberBlockBody) > 0 {
+		cyberReqBody = append([]byte(nil), cyberBlockBody...)
+	}
 	inboundEndpoint := GetInboundEndpoint(c)
 	upstreamEndpoint := ""
 	var accountID int64
@@ -4916,7 +4958,6 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarked(c *gin.Context, apiKey 
 			stream = b
 		}
 	}
-	cmSvc := h.contentModerationService
 	gwSvc := h.gatewayService
 	opsSvc := h.opsService
 	apiKeySvc := h.apiKeyService
@@ -4935,7 +4976,6 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarked(c *gin.Context, apiKey 
 		userAgent = c.GetHeader("User-Agent")
 		clientIPStr = strings.TrimSpace(ip.GetClientIP(c))
 	}
-	// 提前拍成标量，避免在下方 goroutine 内访问 gin.Context。
 	sessionID := service.ExtractClientSessionID(c)
 	nativeCompactionV2 := service.IsOpenAINativeCompactionV2(c)
 	apiKeyPrefix := ""
@@ -4959,7 +4999,6 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarked(c *gin.Context, apiKey 
 		ClientIP:        clientIPStr,
 		CreatedAt:       time.Now(),
 	}
-	markSnapshot := *mark
 	cyberLogOnly := h.cyberPolicyLogOnly(c, apiKey)
 	if gwSvc != nil && apiKey != nil && !cyberLogOnly {
 		block := buildCyberSessionBlock(apiKey.ID, c, cyberBlockBody)
@@ -4969,34 +5008,31 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarked(c *gin.Context, apiKey 
 			cancel()
 		}
 	}
-	if cmSvc != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		cmSvc.RecordCyberPolicyEvent(ctx, service.CyberPolicyRecordInput{
-			LogOnly:         cyberLogOnly,
-			RequestID:       requestID,
-			UserID:          userID,
-			UserEmail:       userEmail,
-			APIKeyID:        apiKeyID,
-			APIKeyName:      apiKeyName,
-			GroupID:         groupID,
-			GroupName:       groupName,
-			Endpoint:        inboundEndpoint,
-			Model:           model,
-			UpstreamMessage: markSnapshot.Message,
-			UpstreamBody:    markSnapshot.Body,
-			UpstreamStatus:  markSnapshot.UpstreamStatus,
-			UpstreamInTok:   markSnapshot.UpstreamInTok,
-			UpstreamOutTok:  markSnapshot.UpstreamOutTok,
-			Protocol:        moderationInput.Protocol,
-			Scope:           moderationInput.Scope,
-			RawRequest:      moderationInput.RawRequest,
-			UserRole:        moderationInput.UserRole,
-		})
-		cancel()
-	}
+	markSnapshot := *mark
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
+		if cmSvc != nil {
+			cmSvc.RecordCyberPolicyEvent(ctx, service.CyberPolicyRecordInput{
+				LogOnly:         cyberLogOnly,
+				RequestID:       requestID,
+				UserID:          userID,
+				UserEmail:       userEmail,
+				APIKeyID:        apiKeyID,
+				APIKeyName:      apiKeyName,
+				GroupID:         groupID,
+				GroupName:       groupName,
+				Endpoint:        inboundEndpoint,
+				Model:           model,
+				UpstreamMessage: markSnapshot.Message,
+				UpstreamBody:    markSnapshot.Body,
+				UpstreamStatus:  markSnapshot.UpstreamStatus,
+				UpstreamInTok:   markSnapshot.UpstreamInTok,
+				UpstreamOutTok:  markSnapshot.UpstreamOutTok,
+				Protocol:        cyberReqProtocol,
+				RequestBody:     cyberReqBody,
+			})
+		}
 		if forwardErrored && gwSvc != nil {
 			gwSvc.RecordCyberPolicyUsageLog(ctx, service.CyberPolicyUsageInput{
 				APIKey:             apiKey,

@@ -31,6 +31,15 @@ describe('AI workbench routes', () => {
     expect(chat).toBeUndefined()
   })
 
+  it('registers authenticated native image/video pages without removing existing tools', async () => {
+    const { default: router } = await import('@/router')
+    for (const kind of ['image', 'video']) {
+      const page = router.getRoutes().find(route => route.path === `/${kind}`)
+      expect(page?.meta).toMatchObject({ requiresAuth: true, requiresAdmin: false, mediaKind: kind })
+    }
+    expect(router.getRoutes().some(route => route.path === '/creative-canvas')).toBe(true)
+  })
+
   it('keeps both legacy image-generator URLs as Studio redirects', async () => {
     const { default: router } = await import('@/router')
     const legacy = router.getRoutes().find((route) => route.path === '/image-generator')

@@ -34,6 +34,8 @@ type KittyModules struct {
 	UserCleanup            *admin.UserCleanupHandler
 	QQBotService           *qqbot.Service
 	QQBot                  *QQBotHandler
+	StudioMediaRetention   *service.StudioMediaRetentionService
+	StudioMedia            *StudioMediaHandler
 }
 
 func ProvideKittyModules(
@@ -150,6 +152,11 @@ func ProvideKittyModules(
 
 	userCleanupSvc := service.NewUserCleanupService(sqlDB, authCacheInvalidator)
 
+	studioMediaSvc := service.NewStudioMediaRetentionService(sqlDB, cfg, billingCache, authCacheInvalidator)
+	if runBG {
+		studioMediaSvc.Start()
+	}
+
 	qqbotSvc := service.ProvideQQBotService(
 		sqlDB,
 		secretEncryptor,
@@ -191,5 +198,7 @@ func ProvideKittyModules(
 		UserCleanup:            admin.NewUserCleanupHandler(userCleanupSvc),
 		QQBotService:           qqbotSvc,
 		QQBot:                  NewQQBotHandler(qqbotSvc),
+		StudioMediaRetention:   studioMediaSvc,
+		StudioMedia:            NewStudioMediaHandler(studioMediaSvc),
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/usagestats"
 )
 
@@ -240,7 +241,8 @@ func (r *usageLogRepository) GetUserUsageTrendByUserID(ctx context.Context, user
 			COALESCE(SUM(cache_read_tokens), 0) as cache_read_tokens,
 			COALESCE(SUM(input_tokens + output_tokens + cache_creation_tokens + cache_read_tokens), 0) as total_tokens,
 			COALESCE(SUM(total_cost), 0) as cost,
-			COALESCE(SUM(actual_cost), 0) as actual_cost
+			COALESCE(SUM(actual_cost), 0) as actual_cost,
+			`+usageLogCacheRateSQL+` as cache_hit_rate
 		FROM usage_logs
 		WHERE user_id = $1 AND created_at >= $2 AND created_at < $3
 		GROUP BY date
@@ -301,7 +303,8 @@ func (r *usageLogRepository) getUsageTrendWithFilters(ctx context.Context, start
 			COALESCE(SUM(cache_read_tokens), 0) as cache_read_tokens,
 			COALESCE(SUM(input_tokens + output_tokens + cache_creation_tokens + cache_read_tokens), 0) as total_tokens,
 			COALESCE(SUM(total_cost), 0) as cost,
-			COALESCE(SUM(actual_cost), 0) as actual_cost
+			COALESCE(SUM(actual_cost), 0) as actual_cost,
+			`+usageLogCacheRateSQL+` as cache_hit_rate
 		FROM usage_logs
 		WHERE created_at >= $1 AND created_at < $2
 	`, dateFormat)
@@ -390,7 +393,9 @@ func (r *usageLogRepository) getUsageTrendFromAggregates(ctx context.Context, st
 				cache_read_tokens,
 				(input_tokens + output_tokens + cache_creation_tokens + cache_read_tokens) as total_tokens,
 				total_cost as cost,
-				actual_cost
+				actual_cost,
+				cache_eligible_read_tokens::double precision / NULLIF(cache_eligible_prompt_tokens, 0) as cache_hit_rate,
+				(cache_eligible_prompt_tokens IS NULL) as cache_rate_missing
 			FROM usage_dashboard_hourly
 			WHERE bucket_start >= $1 AND bucket_start < $2
 			ORDER BY bucket_start ASC
@@ -406,7 +411,9 @@ func (r *usageLogRepository) getUsageTrendFromAggregates(ctx context.Context, st
 				cache_read_tokens,
 				(input_tokens + output_tokens + cache_creation_tokens + cache_read_tokens) as total_tokens,
 				total_cost as cost,
-				actual_cost
+				actual_cost,
+				cache_eligible_read_tokens::double precision / NULLIF(cache_eligible_prompt_tokens, 0) as cache_hit_rate,
+				(cache_eligible_prompt_tokens IS NULL) as cache_rate_missing
 			FROM usage_dashboard_daily
 			WHERE bucket_date >= $1::date AND bucket_date < $2::date
 			ORDER BY bucket_date ASC
@@ -426,11 +433,78 @@ func (r *usageLogRepository) getUsageTrendFromAggregates(ctx context.Context, st
 		}
 	}()
 
-	results, err = scanTrendRows(rows)
+	var missingDates map[string]int
+	results, missingDates, err = scanAggregatedTrendRows(rows)
 	if err != nil {
 		return nil, err
 	}
+	if len(missingDates) > 0 {
+		r.fillMissingTrendCacheHitRates(ctx, results, missingDates, startTime, endTime, granularity)
+	}
 	return results, nil
+}
+
+func (r *usageLogRepository) fillMissingTrendCacheHitRates(
+	ctx context.Context,
+	results []TrendDataPoint,
+	missingDates map[string]int,
+	startTime, endTime time.Time,
+	granularity string,
+) {
+	if len(missingDates) == 0 {
+		return
+	}
+	dateFormat := safeDateFormat(granularity)
+	var (
+		query string
+		args  []any
+	)
+	switch granularity {
+	case "hour":
+		query = fmt.Sprintf(`
+			SELECT
+				TO_CHAR(created_at, '%s') as date,
+				`+usageLogCacheRateSQL+` as cache_hit_rate
+			FROM usage_logs
+			WHERE created_at >= $1 AND created_at < $2
+			GROUP BY date
+		`, dateFormat)
+		args = []any{startTime, endTime}
+	case "day":
+		loc := timezone.Location()
+		dayStart := truncateToDay(startTime.In(loc)).Add(-24 * time.Hour)
+		dayEnd := truncateToDay(endTime.In(loc)).Add(48 * time.Hour)
+		query = fmt.Sprintf(`
+			SELECT
+				TO_CHAR((created_at AT TIME ZONE $3)::date::timestamp, '%s') as date,
+				`+usageLogCacheRateSQL+` as cache_hit_rate
+			FROM usage_logs
+			WHERE created_at >= $1 AND created_at < $2
+			GROUP BY 1
+		`, dateFormat)
+		args = []any{dayStart, dayEnd, timezone.Name()}
+	default:
+		return
+	}
+
+	rows, err := r.sql.QueryContext(ctx, query, args...)
+	if err != nil {
+		return
+	}
+	defer func() { _ = rows.Close() }()
+
+	for rows.Next() {
+		var (
+			date         string
+			cacheHitRate sql.NullFloat64
+		)
+		if err := rows.Scan(&date, &cacheHitRate); err != nil {
+			return
+		}
+		if idx, ok := missingDates[date]; ok {
+			results[idx].CacheHitRate = nullableCacheHitRate(cacheHitRate)
+		}
+	}
 }
 
 // GetModelStatsWithFilters returns model statistics with optional filters
@@ -752,7 +826,10 @@ func resolveModelDimensionExpressionWithAlias(modelType, alias string) string {
 func scanTrendRows(rows *sql.Rows) ([]TrendDataPoint, error) {
 	results := make([]TrendDataPoint, 0)
 	for rows.Next() {
-		var row TrendDataPoint
+		var (
+			row          TrendDataPoint
+			cacheHitRate sql.NullFloat64
+		)
 		if err := rows.Scan(
 			&row.Date,
 			&row.Requests,
@@ -763,15 +840,56 @@ func scanTrendRows(rows *sql.Rows) ([]TrendDataPoint, error) {
 			&row.TotalTokens,
 			&row.Cost,
 			&row.ActualCost,
+			&cacheHitRate,
 		); err != nil {
 			return nil, err
 		}
+		row.CacheHitRate = nullableCacheHitRate(cacheHitRate)
 		results = append(results, row)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	return results, nil
+}
+
+func scanAggregatedTrendRows(rows *sql.Rows) ([]TrendDataPoint, map[string]int, error) {
+	results := make([]TrendDataPoint, 0)
+	var missingDates map[string]int
+	for rows.Next() {
+		var (
+			row              TrendDataPoint
+			cacheHitRate     sql.NullFloat64
+			cacheRateMissing bool
+		)
+		if err := rows.Scan(
+			&row.Date,
+			&row.Requests,
+			&row.InputTokens,
+			&row.OutputTokens,
+			&row.CacheCreationTokens,
+			&row.CacheReadTokens,
+			&row.TotalTokens,
+			&row.Cost,
+			&row.ActualCost,
+			&cacheHitRate,
+			&cacheRateMissing,
+		); err != nil {
+			return nil, nil, err
+		}
+		row.CacheHitRate = nullableCacheHitRate(cacheHitRate)
+		if cacheRateMissing {
+			if missingDates == nil {
+				missingDates = make(map[string]int)
+			}
+			missingDates[row.Date] = len(results)
+		}
+		results = append(results, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	return results, missingDates, nil
 }
 
 func scanModelStatsRows(rows *sql.Rows) ([]ModelStat, error) {

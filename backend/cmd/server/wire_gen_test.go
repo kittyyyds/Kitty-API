@@ -93,6 +93,7 @@ func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 		nil, // contentModeration
 		nil, // pluginManager
 		nil, // usagePolicyService
+		nil, // riskDistillService
 		nil, // billingOutboxWorker
 		nil, // balanceNotify
 		nil, // digestSessions

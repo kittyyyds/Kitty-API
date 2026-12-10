@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BrandWordmark from '@/components/common/BrandWordmark.vue'
 import { computed, onBeforeUnmount, onMounted, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -88,8 +89,7 @@ onBeforeUnmount(() => {
 <template>
   <header class="hr-header" :class="{ 'is-over-hero': isHeroActive }">
     <button class="hr-brand" type="button" @click="navigate('hr-hero')">
-      <img :src="siteLogo || '/logo.svg'" :alt="siteName" />
-      <strong>{{ siteName }}</strong>
+      <BrandWordmark :name="siteName || 'Kitty API'" :logo="siteLogo" size="md" />
     </button>
 
     <nav class="hr-nav-capsule" :aria-label="copy.primary">

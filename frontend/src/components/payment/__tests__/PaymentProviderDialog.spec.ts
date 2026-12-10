@@ -320,4 +320,54 @@ describe('PaymentProviderDialog payment guide', () => {
 
     expect(wrapper.emitted('save')).toBeUndefined()
   })
+
+  it('renders native label file inputs for alipay_bill QR upload and QR parsing', async () => {
+    const provider = providerFactory({
+      provider_key: 'alipay_bill',
+      name: 'Alipay Merchant Bill',
+      config: {
+        qrCodeImage: '',
+        qrCodeUrl: 'https://qr.alipay.com/tsx15133vzbaki2gc9fjaa6',
+        appId: '2021005171619718',
+      },
+      supported_types: ['alipay'],
+      payment_mode: 'qrcode',
+    })
+    const wrapper = mountDialog({ editing: provider })
+
+    ;(wrapper.vm as unknown as { loadProvider: (provider: ProviderInstance) => void }).loadProvider(provider)
+    await nextTick()
+
+    const uploadLabel = wrapper.find('label[data-test="upload-alipay-bill-qr"]')
+    expect(uploadLabel.exists()).toBe(true)
+    const uploadInput = uploadLabel.find('input[type="file"]')
+    expect(uploadInput.exists()).toBe(true)
+    expect(uploadInput.attributes('accept')).toBe('image/*')
+
+    const parseLabel = wrapper.find('label[data-test="parse-alipay-bill-qr"]')
+    expect(parseLabel.exists()).toBe(true)
+    const parseInput = parseLabel.find('input[type="file"]')
+    expect(parseInput.exists()).toBe(true)
+    expect(parseInput.attributes('accept')).toBe('image/*')
+
+    expect(wrapper.find('[data-test="alipay-mode-official"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-test="alipay-mode-bill"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('switches between official Alipay and merchant bill mode inside Alipay provider dialog', async () => {
+    const wrapper = mountDialog()
+    ;(wrapper.vm as unknown as { reset: (key: string) => void }).reset('alipay')
+    await nextTick()
+
+    expect(wrapper.find('[data-test="alipay-channel-mode"]').exists()).toBe(true)
+    const billBtn = wrapper.find('button[data-test="alipay-mode-bill"]')
+    expect(billBtn.exists()).toBe(true)
+    expect(billBtn.attributes('disabled')).toBeUndefined()
+
+    await billBtn.trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('label[data-test="upload-alipay-bill-qr"]').exists()).toBe(true)
+    expect(wrapper.find('label[data-test="parse-alipay-bill-qr"]').exists()).toBe(true)
+  })
 })

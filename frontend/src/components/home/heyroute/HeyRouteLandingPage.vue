@@ -164,7 +164,7 @@ onBeforeUnmount(() => {
     />
 
     <main id="hr-main">
-      <HeyRouteHero :copy="copy.hero" :site-name="siteName" :site-logo="siteLogo" :is-dark="isDark" />
+      <HeyRouteHero :copy="copy.hero" :site-name="siteName" :site-logo="siteLogo" :is-dark="isDark" :dashboard-path="dashboardTarget" :action-label="copy.nav.dashboard" :catalog-label="copy.nav.models" :model-plaza-enabled="modelPlazaEnabled" />
       <HeyRouteModelWall :copy="copy.models" />
       <HeyRouteStats :copy="copy.stats" />
       <HeyRoutePricing
@@ -209,11 +209,11 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .heyroute-preview {
-  --hr-bg: #f2f1ec;
-  --hr-panel: #f7f7f3;
+  --hr-bg: #f1f2ee;
+  --hr-panel: #fffefa;
   --hr-panel-soft: rgba(247, 247, 243, 0.76);
   --hr-panel-translucent: rgba(244, 246, 242, 0.62);
-  --hr-ink: #171b1a;
+  --hr-ink: #20211d;
   --hr-muted: #606662;
   --hr-line: rgba(39, 46, 43, 0.11);
   --hr-line-strong: rgba(39, 46, 43, 0.24);
@@ -222,36 +222,36 @@ onBeforeUnmount(() => {
   --hr-nav-bg: rgba(241, 242, 235, 0.72);
   --hr-shadow: rgba(71, 58, 49, 0.2);
   --hr-shadow-soft: rgba(71, 58, 49, 0.11);
-  --hr-focus: #176f69;
-  --hr-hero-ink: #f5f7f3;
-  --hr-footer-bg: #e8e4da;
+  --hr-focus: #c45100;
+  --hr-hero-ink: #20211d;
+  --hr-footer-bg: #eeeee7;
   position: relative;
   min-height: 100dvh;
   overflow-x: clip;
   color: var(--hr-ink);
   background: var(--hr-bg);
-  font-family: 'Montserrat Variable', Montserrat, 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif;
+  font-family: var(--studio-font-sans, 'Plus Jakarta Sans', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif);
   font-size: 16px;
   -webkit-font-smoothing: antialiased;
 }
 
 .heyroute-preview[data-theme='dark'] {
-  --hr-bg: #111827;
-  --hr-panel: #202b3b;
-  --hr-panel-soft: rgba(32, 43, 59, 0.9);
-  --hr-panel-translucent: rgba(29, 40, 55, 0.76);
+  --hr-bg: #171815;
+  --hr-panel: #21221e;
+  --hr-panel-soft: #2a2d26;
+  --hr-panel-translucent: #22241f;
   --hr-ink: #f7faf8;
   --hr-muted: #bec9c4;
   --hr-line: rgba(235, 242, 238, 0.15);
   --hr-line-strong: rgba(235, 242, 238, 0.31);
   --hr-glass-border: rgba(228, 239, 234, 0.23);
   --hr-hover: rgba(241, 247, 244, 0.12);
-  --hr-nav-bg: rgba(31, 42, 57, 0.82);
+  --hr-nav-bg: #22241f;
   --hr-shadow: rgba(0, 6, 12, 0.3);
   --hr-shadow-soft: rgba(0, 6, 12, 0.18);
-  --hr-focus: #86e0d6;
+  --hr-focus: #e9a67b;
   --hr-hero-ink: #ffffff;
-  --hr-footer-bg: #0d1420;
+  --hr-footer-bg: #11120f;
 }
 
 .hr-skip-link {
@@ -279,6 +279,13 @@ onBeforeUnmount(() => {
     scrollbar-width: thin;
   }
 }
+
+/* Share the paper-and-ink material across the public site, not only its header. */
+.heyroute-preview :deep(h2) { font-family:var(--studio-font-serif); font-weight:500; }
+.heyroute-preview :deep(.hr-content-stage) { background:var(--hr-bg); }
+.heyroute-preview :deep(.hr-nav-capsule) { border:1px solid var(--hr-ink); background:var(--hr-panel); box-shadow:0 3px 0 var(--hr-ink); backdrop-filter:none; }
+.heyroute-preview :deep(.hr-final-cta) { border:1px solid var(--hr-ink); background:var(--hr-panel); color:var(--hr-ink); box-shadow:0 4px 0 var(--hr-line-strong); }
+.heyroute-preview :deep(.hr-cta-dots) { opacity:.25; }
 </style>
 
 <style>
@@ -368,4 +375,11 @@ onBeforeUnmount(() => {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Share the paper-and-ink material across the public site, not only its header. */
+.heyroute-preview :deep(h2) { font-family:var(--studio-font-serif); font-weight:500; }
+.heyroute-preview :deep(.hr-content-stage) { background:var(--hr-bg); }
+.heyroute-preview :deep(.hr-nav-capsule) { border:1px solid var(--hr-ink); background:var(--hr-panel); box-shadow:0 3px 0 var(--hr-ink); backdrop-filter:none; }
+.heyroute-preview :deep(.hr-final-cta) { border:1px solid var(--hr-ink); background:var(--hr-panel); color:var(--hr-ink); box-shadow:0 4px 0 var(--hr-line-strong); }
+.heyroute-preview :deep(.hr-cta-dots) { opacity:.25; }
 </style>

@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <div
-      class="pointer-events-none fixed right-4 top-4 z-[9999] space-y-3"
+      class="studio-toast-stack pointer-events-none fixed right-4 top-4 z-[9999] space-y-3"
       aria-live="polite"
       aria-atomic="true"
     >
@@ -16,8 +16,9 @@
         <div
           v-for="toast in toasts"
           :key="toast.id"
+          :data-tone="toast.type"
           :class="[
-            'pointer-events-auto min-w-[320px] max-w-md overflow-hidden rounded-lg shadow-lg',
+            'studio-toast pointer-events-auto overflow-hidden',
             'bg-white dark:bg-dark-800',
             'border-l-4',
             getBorderColor(toast.type)
@@ -55,8 +56,8 @@
               <!-- Close button -->
               <button
                 @click="removeToast(toast.id)"
-                class="-m-1 flex-shrink-0 rounded p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:text-gray-500 dark:hover:bg-dark-700 dark:hover:text-gray-300"
-                aria-label="Close notification"
+                class="modal-close-button studio-toast__close"
+                :aria-label="t('common.close')"
               >
                 <Icon name="x" size="sm" />
               </button>
@@ -64,7 +65,7 @@
           </div>
 
           <!-- Progress bar -->
-          <div v-if="toast.duration" class="h-1 bg-gray-100 dark:bg-dark-700">
+          <div v-if="toast.duration" class="studio-toast__track h-1">
             <div
               :class="['h-full toast-progress', getProgressBarColor(toast.type)]"
               :style="{ animationDuration: `${toast.duration}ms` }"
@@ -78,8 +79,10 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import { useAppStore } from '@/stores/app'
+const { t } = useI18n()
 
 const appStore = useAppStore()
 
@@ -150,4 +153,13 @@ const removeToast = (id: string) => {
     width: 0%;
   }
 }
+</style>
+
+<style scoped>
+.studio-toast { width:min(380px,calc(100vw - 32px)); max-width:100%; border-top:1px solid var(--studio-line-strong); border-right:1px solid var(--studio-line-strong); border-bottom:1px solid var(--studio-line-strong); border-radius:var(--studio-radius-popover); background:var(--studio-surface); color:var(--studio-ink); box-shadow:0 4px 0 var(--studio-hard-shadow); }
+.studio-toast :deep(p) { color:var(--studio-ink-secondary); }
+.studio-toast :deep(p.font-semibold) { color:var(--studio-ink); }
+.studio-toast__track { background:var(--studio-line); }
+.studio-toast__close { width:26px; height:26px; padding:4px; }
+@media(prefers-reduced-motion:reduce) { .studio-toast-stack * { animation:none !important; transition:none !important; } }
 </style>

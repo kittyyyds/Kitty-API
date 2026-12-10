@@ -5,12 +5,29 @@
    <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('admin.accounts.manualIntelligence.hint') }}</p>
    <div class="grid gap-3 sm:grid-cols-3">
     <label class="text-sm">{{ t('admin.accounts.manualIntelligence.question') }}<select v-model="kind" class="input mt-1 w-full"><option value="candy">{{ t('admin.accounts.manualIntelligence.candy') }}</option><option value="custom">{{ t('admin.accounts.manualIntelligence.custom') }}</option></select></label>
-    <label class="text-sm">{{ t('admin.accounts.manualIntelligence.model') }}<input v-model="model" class="input mt-1 w-full" maxlength="200" :list="`iq-models-${account.id}`" /><datalist :id="`iq-models-${account.id}`"><option v-for="name in models" :key="name" :value="name" /></datalist></label>
+    <div class="text-sm">
+     <span class="block">{{ t('admin.accounts.manualIntelligence.model') }}</span>
+     <Select
+      v-model="model"
+      class="mt-1"
+      :options="modelSelectOptions"
+      searchable
+      creatable
+      :loading="modelsLoading"
+      :placeholder="t('admin.accounts.intelligenceSchedule.modelPlaceholder')"
+      :aria-label="t('admin.accounts.manualIntelligence.model')"
+      data-testid="manual-model-select"
+     />
+    </div>
     <label class="text-sm">{{ t('admin.accounts.manualIntelligence.reasoning') }}<select v-model="reasoning" class="input mt-1 w-full"><option value="">{{ t('admin.accounts.manualIntelligence.default') }}</option><option v-for="level in ['none','minimal','low','medium','high','xhigh','max','ultra']" :key="level" :value="level">{{ level }}</option></select></label>
    </div>
    <textarea v-if="kind === 'custom'" v-model="prompt" class="input w-full" rows="4" maxlength="16000" :placeholder="t('admin.accounts.manualIntelligence.prompt')" />
    <p v-if="error" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
-   <div class="flex flex-wrap gap-2"><button type="button" class="btn btn-primary" :disabled="submitting || running || !model.trim() || (kind === 'custom' && !prompt.trim())" @click="start">{{ t(running ? 'admin.accounts.manualIntelligence.running' : 'admin.accounts.manualIntelligence.start') }}</button><button type="button" class="btn btn-secondary" :disabled="loading" @click="refresh">{{ t('common.refresh') }}</button><button type="button" class="btn btn-secondary" @click="$emit('schedule')">{{ t('admin.accounts.intelligenceSchedule.title') }}</button></div>
+   <div class="flex flex-wrap gap-2">
+    <button type="button" data-testid="manual-intelligence-start" class="btn btn-primary" :disabled="submitting || running || !model.trim() || (kind === 'custom' && !prompt.trim())" @click="start">{{ t(running ? 'admin.accounts.manualIntelligence.running' : 'admin.accounts.manualIntelligence.start') }}</button>
+    <button type="button" class="btn btn-secondary" :disabled="loading" @click="refresh">{{ t('common.refresh') }}</button>
+    <button type="button" class="btn btn-secondary" @click="$emit('schedule')">{{ t('admin.accounts.intelligenceSchedule.title') }}</button>
+   </div>
    <div class="flex items-center gap-2 text-sm"><h3 class="font-semibold">{{ t('admin.accounts.manualIntelligence.history') }}</h3><span class="text-xs text-gray-500">{{ t('admin.accounts.manualIntelligence.legend') }}</span></div>
    <p v-if="!items.length && !loading" class="text-sm text-gray-500">{{ t('admin.accounts.manualIntelligence.empty') }}</p>
    <div class="max-h-[48vh] space-y-2 overflow-y-auto">
@@ -24,17 +41,49 @@
  </BaseDialog>
 </template>
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
+import Select from '@/components/common/Select.vue'
 import type { AccountListItem } from '@/types'
 import { accountIntelligence, intelligenceColor, type AccountIntelligenceTest } from '@/api/admin/accountIntelligence'
-const props = defineProps<{ account: AccountListItem }>()
+
+const props = defineProps<{
+ account: AccountListItem
+ modelOptions?: { value: string; label: string }[]
+ modelsLoading?: boolean
+}>()
 const emit = defineEmits<{ close: []; updated: []; schedule: [] }>()
 const { t } = useI18n()
 const kind = ref<'candy' | 'custom'>('candy'), prompt = ref(''), reasoning = ref('')
-const models = computed(() => Object.keys(props.account.credentials?.model_mapping || {}).filter(name => !/[\*]/.test(name)))
-const model = ref(models.value[0] || (props.account.platform === 'anthropic' ? 'claude-sonnet-4-6' : 'gpt-6-astra'))
+const fallbackModel = computed(() => (props.account.platform === 'anthropic' ? 'claude-sonnet-4-6' : 'gpt-6-astra'))
+const models = computed(() => {
+ const opts = props.modelOptions?.length
+  ? props.modelOptions
+  : Object.keys(props.account.credentials?.model_mapping || {}).filter(name => !/[\*]/.test(name)).map(value => ({ value, label: value }))
+ return opts.filter(v => !/image|video|audio|tts|whisper/i.test(v.value))
+})
+const userChangedModel = ref(false)
+const model = ref(models.value[0]?.value || fallbackModel.value)
+watch(model, () => { userChangedModel.value = true })
+watch(() => props.modelOptions, (next) => {
+ if (!userChangedModel.value && next?.length) {
+  const first = models.value[0]?.value
+  if (first) model.value = first
+ }
+})
+const modelSelectOptions = computed(() => {
+ const list = [...models.value]
+ const cur = model.value.trim()
+ if (cur && !list.some(item => item.value === cur)) {
+  list.unshift({ value: cur, label: cur })
+ }
+ if (!list.length) {
+  list.push({ value: fallbackModel.value, label: fallbackModel.value })
+ }
+ return list
+})
+
 const items = ref<AccountIntelligenceTest[]>([]), error = ref(''), loading = ref(false), submitting = ref(false), hasMore = ref(false), newestID = ref('')
 const running = computed(() => items.value.some(item => item.status === 'running'))
 let alive = true, timer: ReturnType<typeof setTimeout> | undefined

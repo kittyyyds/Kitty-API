@@ -1,4 +1,5 @@
 import { buildGatewayUrl } from './url'
+import { studioMediaAuth, studioMediaUrl } from './studio'
 
 export const GROK_VIDEO_MODEL = 'grok-imagine-video' as const
 export const GROK_VIDEO_15_MODEL = 'grok-imagine-video-1.5' as const
@@ -25,6 +26,7 @@ export interface VideoGatewayOptions {
   idempotencyKey?: string
   signal?: AbortSignal
   sessionId?: string
+  studioGroupId?: number | null
 }
 
 export type VideoSubmissionPath =
@@ -41,6 +43,7 @@ export interface VideoGenerationStatus {
   status: GrokVideoStatus
   videoUrl: string
   errorMessage: string
+  progress?: number
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -187,11 +190,16 @@ export async function submitVideoGatewayRequest(
   request: Record<string, unknown>,
   options: VideoGatewayOptions = {},
 ): Promise<VideoGenerationSubmission> {
+  const useStudio = !!(options.studioGroupId && options.studioGroupId > 0)
+  const auth = useStudio
+    ? studioMediaAuth(apiKey, options.studioGroupId, options.sessionId)
+    : { headers: authorizationHeaders(apiKey, options.sessionId), credentials: 'omit' as RequestCredentials }
+  const url = useStudio ? studioMediaUrl(path, options.studioGroupId) : buildGatewayUrl(path)
   const body = await serializeVideoPayload(request, options.signal)
-  const response = await fetch(buildGatewayUrl(path), {
-    method: 'POST',
+  const response = await fetch(url, {
+    method: 'POST', credentials: auth.credentials, redirect: 'error', cache: 'no-store',
     headers: {
-      ...authorizationHeaders(apiKey, options.sessionId),
+      ...auth.headers,
       ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
       'Content-Type': 'application/json',
     },
@@ -265,11 +273,13 @@ export function parseVideoGenerationStatus(
   if (!requestId) throw new Error('视频任务状态缺少 request_id。')
   if (!status) throw new Error('视频任务状态响应缺少 status。')
 
+  const rawProgress = Number(source.progress)
   return {
     requestId,
     status,
     videoUrl,
     errorMessage: responseErrorMessage(source, ''),
+    ...(Number.isFinite(rawProgress) && rawProgress >= 0 && rawProgress <= 100 ? { progress: rawProgress } : {}),
   }
 }
 
@@ -280,17 +290,26 @@ export async function getVideoGenerationStatus(
   options: Omit<VideoGatewayOptions, 'signal'> = {},
 ): Promise<VideoGenerationStatus> {
   const normalizedID = normalizedRequestID(requestId)
-  const response = await fetch(buildGatewayUrl(videoRequestPath(normalizedID)), {
-    method: 'GET',
-    headers: authorizationHeaders(apiKey, options.sessionId),
+  const useStudio = !!(options.studioGroupId && options.studioGroupId > 0)
+  const auth = useStudio
+    ? studioMediaAuth(apiKey, options.studioGroupId, options.sessionId)
+    : { headers: authorizationHeaders(apiKey, options.sessionId), credentials: 'omit' as RequestCredentials }
+  const url = useStudio
+    ? studioMediaUrl(videoRequestPath(normalizedID), options.studioGroupId)
+    : buildGatewayUrl(videoRequestPath(normalizedID))
+  const response = await fetch(url, {
+    method: 'GET', credentials: auth.credentials, redirect: 'error', cache: 'no-store',
+    headers: auth.headers,
     signal,
   })
   const payload = await parseJSONResponse(response, '视频任务状态查询失败')
   return parseVideoGenerationStatus(payload, normalizedID)
 }
 
-export function buildVideoContentURL(requestId: string): string {
-  return buildGatewayUrl(videoRequestPath(requestId, '/content'))
+export function buildVideoContentURL(requestId: string, studioGroupId?: number | null): string {
+  return studioGroupId && studioGroupId > 0
+    ? studioMediaUrl(videoRequestPath(requestId, '/content'), studioGroupId)
+    : buildGatewayUrl(videoRequestPath(requestId, '/content'))
 }
 
 export async function fetchVideoContent(
@@ -299,9 +318,13 @@ export async function fetchVideoContent(
   signal?: AbortSignal,
   options: Omit<VideoGatewayOptions, 'signal'> = {},
 ): Promise<Blob> {
-  const response = await fetch(buildVideoContentURL(requestId), {
-    method: 'GET',
-    headers: authorizationHeaders(apiKey, options.sessionId),
+  const useStudio = !!(options.studioGroupId && options.studioGroupId > 0)
+  const auth = useStudio
+    ? studioMediaAuth(apiKey, options.studioGroupId, options.sessionId)
+    : { headers: authorizationHeaders(apiKey, options.sessionId), credentials: 'omit' as RequestCredentials }
+  const response = await fetch(buildVideoContentURL(requestId, options.studioGroupId), {
+    method: 'GET', credentials: auth.credentials, redirect: 'error', cache: 'no-store',
+    headers: auth.headers,
     signal,
   })
   if (!response.ok) {

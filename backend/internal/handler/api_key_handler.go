@@ -197,7 +197,7 @@ func (h *APIKeyHandler) GetByID(c *gin.Context) {
 	}
 
 	// 验证所有权
-	if key.UserID != subject.UserID {
+	if key.UserID != subject.UserID || service.IsStudioInternalAPIKey(key) {
 		response.NotFound(c, "API key not found")
 		return
 	}

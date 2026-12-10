@@ -105,6 +105,9 @@ var ProviderSet = wire.NewSet(
 	NewChannelMonitorRequestTemplateRepository,
 	NewContentModerationRepository,
 	NewUsagePolicyRepository,
+	NewRiskDistillRepository,
+	NewJevModerationRepository,
+	NewGroupAntiDistillationCache,
 	NewAffiliateRepository,
 	NewUserPlatformQuotaRepository,     // T14: user × platform quota
 	NewUserPlatformQuotaServiceAdapter, // T14: adapter → service.UserPlatformQuotaRepository
@@ -178,7 +181,6 @@ var ProviderSet = wire.NewSet(
 	ProvideEnt,
 	ProvideSQLDB,
 	ProvideRedis,
-	ProvideSecurityPolicyLogStore,
 )
 
 // ProvideEnt 为依赖注入提供 Ent 客户端。

@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,6 +22,10 @@ const (
 	// Always refresh a small trailing window so late writes land without
 	// re-aggregating large history every tick.
 	channelMonitorV2RecentOverlap = 10 * time.Minute
+	// Adaptive catch-up bounds: 15m > 10m overlap guarantees at least +5m forward
+	// progress per step while keeping peak error bursts well under timeout.
+	channelMonitorV2MinRecentChunk = 15 * time.Minute
+	channelMonitorV2CatchUpPause   = 2 * time.Second
 
 	// Gentle backfill: small adaptive chunks, never default 24h hammering.
 	// Initial historical chunk after the 2h seed.
@@ -64,6 +70,7 @@ type ChannelMonitorV2Aggregator struct {
 	// pauses. Replay the recent UI window once per process to repair old holes.
 	recentThrough time.Time
 	recentSeeded  bool
+	recentChunk   time.Duration
 	// cursorLoaded is true after the first successful watermark read (or init).
 	cursorLoaded bool
 	// hasAggregated is true once any recompute in this process (or durable data) exists.
@@ -82,6 +89,7 @@ func NewChannelMonitorV2Aggregator(repo ChannelMonitorV2Repository, db *sql.DB, 
 		stopCh:        make(chan struct{}),
 		kickCh:        make(chan struct{}, 1),
 		backfillChunk: channelMonitorV2BackfillChunkInit,
+		recentChunk:   channelMonitorV2BootstrapFirst,
 	}
 }
 
@@ -180,11 +188,13 @@ func (s *ChannelMonitorV2Aggregator) loop() {
 		}
 		cancel()
 		started := time.Now()
-		s.runOnce()
+		catchUpMore := s.runOnce()
 		// Account for query time instead of adding it to every refresh period.
 		// Historical failure backoff is enforced only inside the historical phase.
 		waitFor := interval - time.Since(started)
-		if waitFor < time.Second {
+		if catchUpMore {
+			waitFor = channelMonitorV2CatchUpPause
+		} else if waitFor < time.Second {
 			waitFor = time.Second
 		}
 		if !s.wait(waitFor) {
@@ -225,11 +235,11 @@ func (s *ChannelMonitorV2Aggregator) wait(interval time.Duration) bool {
 	}
 }
 
-func (s *ChannelMonitorV2Aggregator) runOnce() {
-	s.runOnceAt(time.Now().UTC().Truncate(time.Minute))
+func (s *ChannelMonitorV2Aggregator) runOnce() bool {
+	return s.runOnceAt(time.Now().UTC().Truncate(time.Minute))
 }
 
-func (s *ChannelMonitorV2Aggregator) runOnceAt(now time.Time) {
+func (s *ChannelMonitorV2Aggregator) runOnceAt(now time.Time) bool {
 	s.mu.Lock()
 	parent := s.ctx
 	s.mu.Unlock()
@@ -240,7 +250,7 @@ func (s *ChannelMonitorV2Aggregator) runOnceAt(now time.Time) {
 	defer cancel()
 	release, acquired := tryAcquireSingletonLeaderLock(ctx, nil, s.db, channelMonitorV2AggregatorLockKey, s.instanceID, 2*time.Minute)
 	if !acquired {
-		return
+		return false
 	}
 	if release != nil {
 		defer release()
@@ -249,7 +259,7 @@ func (s *ChannelMonitorV2Aggregator) runOnceAt(now time.Time) {
 	now = now.UTC().Truncate(time.Minute)
 	if err := s.ensureCursor(ctx, now); err != nil {
 		logger.LegacyPrintf("service.channel_monitor_v2", "[ChannelMonitorV2] load watermark failed: %v", err)
-		return
+		return false
 	}
 
 	s.mu.Lock()
@@ -264,31 +274,36 @@ func (s *ChannelMonitorV2Aggregator) runOnceAt(now time.Time) {
 		if err := s.repo.RecomputeRange(ctx, start, now); err != nil {
 			logger.LegacyPrintf("service.channel_monitor_v2", "[ChannelMonitorV2] bootstrap recent aggregation failed: %v", err)
 			s.recordBackfillFailure(now, cursor)
-			return
+			return false
 		}
-		s.recordRecentSuccess(now)
+		s.recordRecentSuccess(now, time.Since(started))
 		s.recordBackfillSuccess(start, time.Since(started), now)
-		return
+		return false
 	}
 
 	// Keep the overlap for late writes, but never jump over a gap when a run
 	// fails, the process restarts, or the database is unavailable for >10m.
 	start, recentEnd := s.recentRange(now)
+	started := time.Now()
 	if err := s.repo.RecomputeRange(ctx, start, recentEnd); err != nil {
 		logger.LegacyPrintf("service.channel_monitor_v2", "[ChannelMonitorV2] overlap aggregation failed: %v", err)
-		return
+		if isChannelMonitorV2TimeoutError(err) {
+			s.recordRecentTimeout()
+			return true
+		}
+		return false
 	}
-	s.recordRecentSuccess(recentEnd)
+	s.recordRecentSuccess(recentEnd, time.Since(started))
 	if recentEnd.Before(now) {
 		// Catch up in bounded ranges before spending time on older history.
-		return
+		return true
 	}
 
 	// Phase 2: walk history backward at most one chunk per tick until retention max (90d).
 	// Product UI (30d) fills first; remaining 30–90d continues silently.
 	retentionCutoff := now.Add(-channelMonitorV2RetentionMax)
 	if !cursor.After(retentionCutoff) {
-		return
+		return false
 	}
 	end := cursor
 	s.mu.Lock()
@@ -296,7 +311,7 @@ func (s *ChannelMonitorV2Aggregator) runOnceAt(now time.Time) {
 	retryAt := s.backfillRetryAt
 	s.mu.Unlock()
 	if now.Before(retryAt) {
-		return
+		return false
 	}
 	if chunk <= 0 {
 		chunk = channelMonitorV2BackfillChunkInit
@@ -313,22 +328,35 @@ func (s *ChannelMonitorV2Aggregator) runOnceAt(now time.Time) {
 		start = retentionCutoff
 	}
 	if !start.Before(end) {
-		return
+		return false
 	}
-	started := time.Now()
+	started = time.Now()
 	backfillCtx, cancelBackfill := context.WithTimeout(ctx, channelMonitorV2BackfillTimeout)
 	defer cancelBackfill()
 	if err := s.repo.RecomputeRange(backfillCtx, start, end); err != nil {
 		logger.LegacyPrintf("service.channel_monitor_v2", "[ChannelMonitorV2] backfill failed %s..%s: %v", start, end, err)
 		s.recordBackfillFailure(now, end)
-		return
+		return false
 	}
 	s.recordBackfillSuccess(start, time.Since(started), now)
+	return false
+}
+
+func (s *ChannelMonitorV2Aggregator) effectiveRecentChunk() time.Duration {
+	chunk := s.recentChunk
+	if chunk <= 0 || chunk > channelMonitorV2BootstrapFirst {
+		chunk = channelMonitorV2BootstrapFirst
+	}
+	if chunk < channelMonitorV2MinRecentChunk {
+		chunk = channelMonitorV2MinRecentChunk
+	}
+	return chunk
 }
 
 func (s *ChannelMonitorV2Aggregator) recentRange(now time.Time) (time.Time, time.Time) {
 	s.mu.Lock()
 	through, seeded := s.recentThrough, s.recentSeeded
+	chunk := s.effectiveRecentChunk()
 	s.mu.Unlock()
 	start := now.Add(-channelMonitorV2RecentOverlap)
 	if !seeded {
@@ -345,19 +373,54 @@ func (s *ChannelMonitorV2Aggregator) recentRange(now time.Time) (time.Time, time
 		start = cutoff
 	}
 	end := now
-	if limit := start.Add(channelMonitorV2BootstrapFirst); limit.Before(end) {
+	if limit := start.Add(chunk); limit.Before(end) {
 		end = limit
 	}
 	return start, end
 }
 
-func (s *ChannelMonitorV2Aggregator) recordRecentSuccess(end time.Time) {
+func (s *ChannelMonitorV2Aggregator) recordRecentSuccess(end time.Time, elapsed time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if end.After(s.recentThrough) {
 		s.recentThrough = end
 	}
 	s.recentSeeded = true
+	chunk := s.effectiveRecentChunk()
+	if elapsed >= 0 && elapsed < channelMonitorV2GrowChunkUnder && chunk < channelMonitorV2BootstrapFirst {
+		next := time.Duration(float64(chunk) * 1.5)
+		if next > channelMonitorV2BootstrapFirst {
+			next = channelMonitorV2BootstrapFirst
+		}
+		if next < channelMonitorV2MinRecentChunk {
+			next = channelMonitorV2MinRecentChunk
+		}
+		chunk = next
+	}
+	s.recentChunk = chunk
+}
+
+func (s *ChannelMonitorV2Aggregator) recordRecentTimeout() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	chunk := s.effectiveRecentChunk() / 2
+	if chunk < channelMonitorV2MinRecentChunk {
+		chunk = channelMonitorV2MinRecentChunk
+	}
+	s.recentChunk = chunk
+}
+
+func isChannelMonitorV2TimeoutError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "canceling statement") ||
+		strings.Contains(msg, "statement timeout") ||
+		strings.Contains(msg, "context deadline exceeded")
 }
 
 // channelMonitorV2MaxChunkForDepth returns the hard ceiling for a historical

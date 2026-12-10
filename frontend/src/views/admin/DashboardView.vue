@@ -7,14 +7,58 @@
       </div>
 
       <template v-else-if="stats">
-        <!-- Live throughput and tokens lead; spend, latency and the request count sit in the strip below. -->
+        <!-- 1. Overview 4x2 summary strip -->
+        <section class="card adm-overview" data-testid="dashboard-overview">
+          <header class="adm-overview-head">
+            <div>
+              <h2 class="adm-section-title">{{ t('admin.dashboard.overviewTitle') }}</h2>
+              <p class="adm-overview-hint">{{ t('admin.dashboard.overviewHint') }}</p>
+            </div>
+            <span
+              v-if="statsUpdatedTime"
+              class="adm-updated"
+              :class="{ 'is-stale': stats.stats_stale }"
+              data-testid="dashboard-stats-updated"
+            >
+              <Icon name="clock" size="xs" />
+              {{ stats.stats_stale
+                ? t('admin.dashboard.statsStale', { time: statsUpdatedTime })
+                : t('admin.dashboard.statsUpdatedAt', { time: statsUpdatedTime }) }}
+            </span>
+          </header>
+
+          <dl class="adm-overview-grid">
+            <div v-for="card in overviewCards" :key="card.key" class="adm-overview-card" :data-overview-key="card.key">
+              <dt class="adm-overview-label">
+                <span class="adm-overview-dot" :class="'is-' + card.tone" aria-hidden="true"></span>
+                <span>{{ card.label }}</span>
+              </dt>
+              <dd class="adm-overview-value" :title="card.title">{{ card.value }}</dd>
+              <dd class="adm-overview-sub">{{ card.hint }}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <!-- 2. Realtime throughput + 4-col live figures + token mix bar -->
         <section class="card adm-hero">
           <div class="adm-live">
-            <p class="adm-live-head">
+            <div class="adm-live-head">
               <span class="adm-live-dot" :class="{ 'is-active': (stats.rpm || 0) > 0 }" aria-hidden="true"></span>
               <span class="adm-live-title">{{ t('admin.dashboard.liveNow') }}</span>
               <span class="adm-live-window">{{ t('admin.dashboard.liveWindow') }}</span>
-            </p>
+              <button
+                type="button"
+                class="btn btn-secondary adm-live-refresh"
+                :disabled="chartsLoading"
+                :title="t('common.refresh')"
+                :aria-label="t('common.refresh')"
+                data-testid="dashboard-live-refresh"
+                @click="loadDashboardStats"
+              >
+                <Icon name="refresh" size="xs" :class="chartsLoading ? 'animate-spin' : ''" />
+              </button>
+            </div>
+
             <dl class="adm-live-figures">
               <div class="adm-live-figure" data-testid="dashboard-rpm">
                 <dt class="adm-live-unit">RPM</dt>
@@ -26,90 +70,73 @@
                 <dd class="adm-live-value" :title="formatNumber(stats.tpm)">{{ formatHeroNumber(stats.tpm) }}</dd>
                 <dd class="adm-live-caption">{{ t('admin.dashboard.tpmCaption') }}</dd>
               </div>
+              <div class="adm-live-figure">
+                <dt class="adm-live-unit">{{ t('admin.dashboard.todayTokens') }}</dt>
+                <dd class="adm-live-value" data-testid="dashboard-today-tokens" :title="formatNumber(stats.today_tokens)">{{ formatHeroNumber(stats.today_tokens) }}</dd>
+                <dd class="adm-live-caption">{{ t('admin.dashboard.lifetime') }} {{ formatHeroNumber(stats.total_tokens) }}</dd>
+              </div>
+              <div class="adm-live-figure is-total">
+                <dt class="adm-live-unit">{{ t('admin.dashboard.cumulativeTokens') }}</dt>
+                <dd class="adm-live-value" data-testid="dashboard-total-tokens" :title="formatNumber(stats.total_tokens)">{{ formatHeroNumber(stats.total_tokens) }}</dd>
+                <dd class="adm-live-caption">{{ t('admin.dashboard.todayTokens') }} {{ formatHeroNumber(stats.today_tokens) }}</dd>
+              </div>
             </dl>
           </div>
 
-          <div class="adm-today">
-            <header class="adm-today-head">
-              <h2 class="adm-section-title">{{ t('admin.dashboard.today') }}</h2>
+          <div class="adm-mix">
+            <div class="adm-mix-head">
+              <span>{{ t('admin.dashboard.tokenMix') }}</span>
+              <span v-if="tokenMix.total === 0" class="font-normal">{{ t('admin.dashboard.noTokensToday') }}</span>
+            </div>
+            <div class="adm-mix-bar" role="img" :aria-label="tokenMixLabel">
               <span
-                v-if="statsUpdatedTime"
-                class="adm-updated"
-                :class="{ 'is-stale': stats.stats_stale }"
-                data-testid="dashboard-stats-updated"
-              >
-                {{ stats.stats_stale
-                  ? t('admin.dashboard.statsStale', { time: statsUpdatedTime })
-                  : t('admin.dashboard.statsUpdatedAt', { time: statsUpdatedTime }) }}
-              </span>
-            </header>
-
-            <dl class="adm-token-figures">
-              <div class="adm-token-figure">
-                <dt>{{ t('admin.dashboard.todayTokens') }}</dt>
-                <dd class="adm-token-value" data-testid="dashboard-today-tokens" :title="formatNumber(stats.today_tokens)">{{ formatHeroNumber(stats.today_tokens) }}</dd>
-              </div>
-              <div class="adm-token-figure is-total">
-                <dt>{{ t('admin.dashboard.cumulativeTokens') }}</dt>
-                <dd class="adm-token-value" data-testid="dashboard-total-tokens" :title="formatNumber(stats.total_tokens)">{{ formatHeroNumber(stats.total_tokens) }}</dd>
-              </div>
-            </dl>
-
-            <!-- Token mix: same entity colours as the token trend chart below. -->
-            <div class="adm-mix">
-              <div class="adm-mix-head">
-                <span>{{ t('admin.dashboard.tokenMix') }}</span>
-                <span v-if="tokenMix.total === 0" class="font-normal">{{ t('admin.dashboard.noTokensToday') }}</span>
-              </div>
-              <div class="adm-mix-bar" role="img" :aria-label="tokenMixLabel">
-                <span
-                  v-for="part in visibleTokenParts"
-                  :key="part.key"
-                  class="adm-mix-segment"
-                  :style="{ width: part.percent + '%', background: part.color }"
-                  :title="part.label + ' ' + formatTokens(part.value)"
-                ></span>
-              </div>
-              <ul class="adm-mix-legend">
-                <li v-for="part in tokenMix.parts" :key="part.key" :class="{ 'is-zero': part.value === 0 }">
-                  <span class="adm-mix-swatch" :style="{ background: part.color }" aria-hidden="true"></span>
-                  <span>{{ part.label }}</span>
-                  <span class="adm-mix-value">{{ formatTokens(part.value) }}</span>
-                </li>
-              </ul>
+                v-for="part in visibleTokenParts"
+                :key="part.key"
+                class="adm-mix-segment"
+                :style="{ width: part.percent + '%', background: part.color }"
+                :title="part.label + ' ' + formatTokens(part.value)"
+              ></span>
             </div>
+            <ul class="adm-mix-legend">
+              <li v-for="part in tokenMix.parts" :key="part.key" :class="{ 'is-zero': part.value === 0 }">
+                <span class="adm-mix-swatch" :style="{ background: part.color }" aria-hidden="true"></span>
+                <span>{{ part.label }}</span>
+                <span class="adm-mix-value">{{ formatTokens(part.value) }}</span>
+              </li>
+            </ul>
           </div>
-
-          <dl class="adm-kpis">
-            <div class="adm-kpi">
-              <dt>{{ t('admin.dashboard.todayActualCost') }}</dt>
-              <dd class="adm-kpi-value" :title="t('admin.dashboard.actual')">${{ formatCost(stats.today_actual_cost) }}</dd>
-              <dd class="adm-kpi-sub">
-                <span
-                  v-if="(stats.today_cost || 0) > (stats.today_actual_cost || 0)"
-                  class="adm-list-price"
-                  :title="t('admin.dashboard.standard')"
-                >${{ formatCost(stats.today_cost) }}</span>
-                <span>{{ t('common.total') }} ${{ formatCost(stats.total_actual_cost) }}</span>
-              </dd>
-            </div>
-            <div class="adm-kpi">
-              <dt>{{ t('admin.dashboard.todayAccountCost') }}</dt>
-              <dd class="adm-kpi-value">${{ formatCost(stats.today_account_cost) }}</dd>
-              <dd class="adm-kpi-sub">{{ t('common.total') }} ${{ formatCost(stats.total_account_cost) }}</dd>
-            </div>
-            <div class="adm-kpi">
-              <dt>{{ t('admin.dashboard.avgResponse') }}</dt>
-              <dd class="adm-kpi-value">{{ formatDuration(stats.average_duration_ms) }}</dd>
-              <dd class="adm-kpi-sub">{{ stats.active_users }} {{ t('admin.dashboard.activeUsers') }}</dd>
-            </div>
-            <div class="adm-kpi is-minor">
-              <dt>{{ t('admin.dashboard.todayRequests') }}</dt>
-              <dd class="adm-kpi-value">{{ formatNumber(stats.today_requests) }}</dd>
-              <dd class="adm-kpi-sub">{{ t('common.total') }} {{ formatNumber(stats.total_requests) }}</dd>
-            </div>
-          </dl>
         </section>
+
+        <!-- 3. 4-column spend / cost / latency / requests strip -->
+        <dl class="adm-kpis" data-testid="dashboard-kpis">
+          <div class="card adm-kpi">
+            <dt>{{ t('admin.dashboard.todayActualCost') }}</dt>
+            <dd class="adm-kpi-value" :title="t('admin.dashboard.actual')">${{ formatCost(stats.today_actual_cost) }}</dd>
+            <dd class="adm-kpi-sub">
+              <span
+                v-if="(stats.today_cost || 0) > (stats.today_actual_cost || 0)"
+                class="adm-list-price"
+                :title="t('admin.dashboard.standard')"
+              >${{ formatCost(stats.today_cost) }}</span>
+              <span>{{ t('common.total') }} ${{ formatCost(stats.total_actual_cost) }}</span>
+            </dd>
+          </div>
+          <div class="card adm-kpi">
+            <dt>{{ t('admin.dashboard.todayAccountCost') }}</dt>
+            <dd class="adm-kpi-value">${{ formatCost(stats.today_account_cost) }}</dd>
+            <dd class="adm-kpi-sub">{{ t('common.total') }} ${{ formatCost(stats.total_account_cost) }}</dd>
+          </div>
+          <div class="card adm-kpi">
+            <dt>{{ t('admin.dashboard.avgResponse') }}</dt>
+            <dd class="adm-kpi-value">{{ formatDuration(stats.average_duration_ms) }}</dd>
+            <dd class="adm-kpi-sub">{{ formatNumber(stats.active_users) }} {{ t('admin.dashboard.activeUsers') }}</dd>
+          </div>
+          <div class="card adm-kpi is-minor">
+            <dt>{{ t('admin.dashboard.todayRequests') }}</dt>
+            <dd class="adm-kpi-value">{{ formatNumber(stats.today_requests) }}</dd>
+            <dd class="adm-kpi-sub">{{ t('common.total') }} {{ formatNumber(stats.total_requests) }}</dd>
+          </div>
+        </dl>
 
         <!-- Who and what is behind the traffic. -->
         <div class="adm-resources">
@@ -185,8 +212,56 @@
                 <span class="adm-shortcut-desc">{{ t('admin.dashboard.groupPricingDesc') }}</span>
               </span>
             </button>
+            <button
+              type="button"
+              class="adm-shortcut"
+              data-testid="shortcut-announcements"
+              @click="router.push('/admin/announcements')"
+            >
+              <span class="adm-shortcut-icon is-announcement" aria-hidden="true"><Icon name="bell" size="sm" /></span>
+              <span class="min-w-0 flex-1">
+                <span class="adm-shortcut-label">{{ t('admin.announcements.title') }}</span>
+                <span class="adm-shortcut-desc">{{ t('admin.announcements.description') }}</span>
+              </span>
+            </button>
           </div>
         </div>
+
+        <!-- 5. Exact today vs all-time Token ledger -->
+        <section class="card adm-ledger" data-testid="dashboard-token-ledger">
+          <header class="adm-ledger-head">
+            <h2 class="adm-section-title">{{ t('admin.dashboard.tokenLedger') }}</h2>
+            <p class="adm-overview-hint">{{ t('admin.dashboard.tokenLedgerHint') }}</p>
+          </header>
+          <div class="adm-ledger-wrap">
+            <table class="adm-ledger-table">
+              <thead>
+                <tr>
+                  <th scope="col">{{ t('admin.dashboard.tokenKind') }}</th>
+                  <th scope="col" class="text-right">{{ t('admin.dashboard.today') }}</th>
+                  <th scope="col" class="text-right">{{ t('admin.dashboard.lifetime') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in tokenLedgerRows" :key="row.key" :class="{ 'is-total': row.isTotal }">
+                  <td>
+                    <span class="adm-ledger-kind">
+                      <span
+                        v-if="row.color"
+                        class="adm-mix-swatch"
+                        :style="{ background: row.color }"
+                        aria-hidden="true"
+                      ></span>
+                      <span>{{ row.label }}</span>
+                    </span>
+                  </td>
+                  <td class="text-right tabular-nums" :title="formatNumber(row.today)">{{ formatHeroNumber(row.today) }}</td>
+                  <td class="text-right tabular-nums" :title="formatNumber(row.total)">{{ formatHeroNumber(row.total) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
 
         <!-- One usage panel: controls in its header, charts below. -->
         <section class="card adm-usage">
@@ -269,6 +344,20 @@
                 {{ t('admin.dashboard.noDataAvailable') }}
               </div>
             </div>
+            <ul v-if="userLegendItems.length > 0 && !userTrendLoading" class="adm-user-legend" data-testid="dashboard-user-legend">
+              <li v-for="item in userLegendItems" :key="item.userId">
+                <button
+                  type="button"
+                  class="adm-user-legend-item"
+                  :class="{ 'is-hidden': hiddenUserIds.has(item.userId) }"
+                  :aria-pressed="!hiddenUserIds.has(item.userId)"
+                  @click="toggleUserLegend(item.userId)"
+                >
+                  <span class="adm-user-legend-key" :style="{ background: item.color }" aria-hidden="true"></span>
+                  <span class="truncate">{{ item.label }}</span>
+                </button>
+              </li>
+            </ul>
           </div>
         </section>
       </template>
@@ -422,6 +511,126 @@ const tokenMixLabel = computed(() =>
   tokenMix.value.parts.map((part) => `${part.label} ${formatTokens(part.value)}`).join(', ')
 )
 
+const overviewCards = computed(() => {
+  const current = stats.value
+  if (!current) return []
+  const avgMs = toFiniteNumber(current.average_duration_ms)
+  const avgTone = avgMs <= 0 ? 'neutral' : avgMs < 1200 ? 'good' : avgMs < 4000 ? 'warn' : 'critical'
+  return [
+    {
+      key: 'today_requests',
+      label: t('admin.dashboard.todayRequests'),
+      value: formatHeroNumber(current.today_requests),
+      title: formatNumber(current.today_requests),
+      hint: `${t('admin.dashboard.totalRequests')}: ${formatHeroNumber(current.total_requests)}`,
+      tone: 'info'
+    },
+    {
+      key: 'today_tokens',
+      label: t('admin.dashboard.todayTokens'),
+      value: formatHeroNumber(current.today_tokens),
+      title: formatNumber(current.today_tokens),
+      hint: `${t('common.total')} ${formatHeroNumber(current.total_tokens)}`,
+      tone: 'good'
+    },
+    {
+      key: 'today_actual_cost',
+      label: t('admin.dashboard.todayActualCost'),
+      value: `$${formatCost(current.today_actual_cost)}`,
+      title: `$${toFiniteNumber(current.today_actual_cost).toFixed(4)}`,
+      hint: `${t('admin.dashboard.lifetime')} $${formatCost(current.total_actual_cost)}`,
+      tone: toFiniteNumber(current.today_actual_cost) > 0 ? 'warn' : 'neutral'
+    },
+    {
+      key: 'avg_response',
+      label: t('admin.dashboard.avgResponse'),
+      value: formatDuration(current.average_duration_ms),
+      title: `${Math.round(avgMs)}ms`,
+      hint: `${formatNumber(current.active_users)} ${t('admin.dashboard.activeUsers')}`,
+      tone: avgTone
+    },
+    {
+      key: 'total_requests',
+      label: t('admin.dashboard.totalRequests'),
+      value: formatHeroNumber(current.total_requests),
+      title: formatNumber(current.total_requests),
+      hint: t('admin.dashboard.lifetimeHint'),
+      tone: 'info'
+    },
+    {
+      key: 'total_tokens',
+      label: t('admin.dashboard.totalTokens'),
+      value: formatHeroNumber(current.total_tokens),
+      title: formatNumber(current.total_tokens),
+      hint: t('admin.dashboard.lifetimeHint'),
+      tone: 'good'
+    },
+    {
+      key: 'total_actual_cost',
+      label: t('admin.dashboard.totalActualCost'),
+      value: `$${formatCost(current.total_actual_cost)}`,
+      title: `$${toFiniteNumber(current.total_actual_cost).toFixed(4)}`,
+      hint: `${t('admin.dashboard.standard')} $${formatCost(current.total_cost)}`,
+      tone: 'warn'
+    },
+    {
+      key: 'account_cost',
+      label: t('admin.dashboard.accountCost'),
+      value: `$${formatCost(current.total_account_cost)}`,
+      title: `$${toFiniteNumber(current.total_account_cost).toFixed(4)}`,
+      hint: t('admin.dashboard.costHint'),
+      tone: 'neutral'
+    }
+  ] as const
+})
+
+const tokenLedgerRows = computed(() => {
+  const current = stats.value
+  if (!current) return []
+  return [
+    {
+      key: 'input',
+      label: t('admin.dashboard.input'),
+      today: current.today_input_tokens,
+      total: current.total_input_tokens,
+      color: TOKEN_MIX_COLORS.input,
+      isTotal: false
+    },
+    {
+      key: 'output',
+      label: t('admin.dashboard.output'),
+      today: current.today_output_tokens,
+      total: current.total_output_tokens,
+      color: TOKEN_MIX_COLORS.output,
+      isTotal: false
+    },
+    {
+      key: 'cacheWrite',
+      label: t('admin.dashboard.cacheWrite'),
+      today: current.today_cache_creation_tokens,
+      total: current.total_cache_creation_tokens,
+      color: TOKEN_MIX_COLORS.cacheWrite,
+      isTotal: false
+    },
+    {
+      key: 'cacheRead',
+      label: t('admin.dashboard.cacheRead'),
+      today: current.today_cache_read_tokens,
+      total: current.total_cache_read_tokens,
+      color: TOKEN_MIX_COLORS.cacheRead,
+      isTotal: false
+    },
+    {
+      key: 'total',
+      label: t('admin.dashboard.totalTokens'),
+      today: current.today_tokens,
+      total: current.total_tokens,
+      color: '',
+      isTotal: true
+    }
+  ]
+})
+
 const sharePercent = (part: number | null | undefined, total: number | null | undefined): number => {
   const whole = toFiniteNumber(total)
   if (whole <= 0) return 0
@@ -451,16 +660,7 @@ const lineOptions = computed(() => ({
   },
   plugins: {
     legend: {
-      position: 'top' as const,
-      labels: {
-        color: chartColors.value.text,
-        usePointStyle: true,
-        pointStyle: 'circle',
-        padding: 15,
-        font: {
-          size: 11
-        }
-      }
+      display: false
     },
     tooltip: {
       itemSort: (a: any, b: any) => {
@@ -502,8 +702,34 @@ const lineOptions = computed(() => ({
   }
 }))
 
-// User trend chart data
-const userTrendChartData = computed(() => {
+const hiddenUserIds = ref<Set<number>>(new Set())
+
+const toggleUserLegend = (userId: number) => {
+  const next = new Set(hiddenUserIds.value)
+  if (next.has(userId)) {
+    next.delete(userId)
+  } else {
+    next.add(userId)
+  }
+  hiddenUserIds.value = next
+}
+
+const USER_TREND_COLORS = [
+  '#3b82f6',
+  '#10b981',
+  '#f59e0b',
+  '#ef4444',
+  '#8b5cf6',
+  '#ec4899',
+  '#14b8a6',
+  '#f97316',
+  '#6366f1',
+  '#84cc16',
+  '#06b6d4',
+  '#a855f7'
+] as const
+
+const userTrendSeries = computed(() => {
   if (!userTrend.value?.length) return null
 
   const getDisplayName = (point: UserUsageTrendPoint): string => {
@@ -521,45 +747,52 @@ const userTrendChartData = computed(() => {
   }
 
   // Group by user_id to avoid merging different users with the same display name
-  const userGroups = new Map<number, { name: string; data: Map<string, number> }>()
+  const userGroups = new Map<number, { userId: number; name: string; data: Map<string, number> }>()
   const allDates = new Set<string>()
 
   userTrend.value.forEach((point) => {
     allDates.add(point.date)
     const key = point.user_id
     if (!userGroups.has(key)) {
-      userGroups.set(key, { name: getDisplayName(point), data: new Map() })
+      userGroups.set(key, { userId: key, name: getDisplayName(point), data: new Map() })
     }
     userGroups.get(key)!.data.set(point.date, userTrendMetric.value === 'tokens' ? point.tokens : point.actual_cost)
   })
 
   const sortedDates = Array.from(allDates).sort()
-  const colors = [
-    '#3b82f6',
-    '#10b981',
-    '#f59e0b',
-    '#ef4444',
-    '#8b5cf6',
-    '#ec4899',
-    '#14b8a6',
-    '#f97316',
-    '#6366f1',
-    '#84cc16',
-    '#06b6d4',
-    '#a855f7'
-  ]
+  const groups = Array.from(userGroups.values()).map((group, idx) => ({
+    ...group,
+    color: USER_TREND_COLORS[idx % USER_TREND_COLORS.length]
+  }))
 
-  const datasets = Array.from(userGroups.values()).map((group, idx) => ({
+  return { sortedDates, groups }
+})
+
+const userLegendItems = computed(() =>
+  (userTrendSeries.value?.groups ?? []).map((group) => ({
+    userId: group.userId,
     label: group.name,
-    data: sortedDates.map((date) => group.data.get(date) || 0),
-    borderColor: colors[idx % colors.length],
-    backgroundColor: `${colors[idx % colors.length]}20`,
+    color: group.color
+  }))
+)
+
+// User trend chart data
+const userTrendChartData = computed(() => {
+  const series = userTrendSeries.value
+  if (!series) return null
+
+  const datasets = series.groups.map((group) => ({
+    label: group.name,
+    data: series.sortedDates.map((date) => group.data.get(date) || 0),
+    borderColor: group.color,
+    backgroundColor: `${group.color}20`,
+    hidden: hiddenUserIds.value.has(group.userId),
     fill: false,
     tension: 0.3
   }))
 
   return {
-    labels: sortedDates,
+    labels: series.sortedDates,
     datasets
   }
 })
@@ -697,6 +930,7 @@ const setUserTrendMetric = (metric: 'tokens' | 'actual_cost') => {
   if (userTrendMetric.value === metric) return
   userTrendMetric.value = metric
   userTrend.value = []
+  hiddenUserIds.value = new Set()
   loadUsersTrend()
 }
 
@@ -712,6 +946,7 @@ const loadUsersTrend = async () => {
       metric: userTrendMetric.value
     })
     if (currentSeq !== usersTrendLoadSeq) return
+    hiddenUserIds.value = new Set()
     userTrend.value = response.trend || []
   } catch (error) {
     if (currentSeq !== usersTrendLoadSeq) return
@@ -783,19 +1018,114 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* ---------- Today ---------- */
-.adm-hero {
-  display: grid;
+/* ---------- Overview 4x2 ---------- */
+.adm-overview {
+  display: flex;
+  flex-direction: column;
   gap: 1rem;
-  padding: 1rem;
+  padding: 1.125rem 1.25rem;
 }
 
-/* Live throughput: the two numbers an operator watches first. */
+.adm-overview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.adm-overview-hint {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.adm-overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+}
+
+.adm-overview-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.875rem 1rem;
+  border-radius: 1rem;
+  background: var(--kc-panel-muted);
+  border: 1px solid var(--kc-line);
+}
+
+.adm-overview-label {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.adm-overview-dot {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--kc-muted);
+}
+
+.adm-overview-dot.is-info {
+  background: #3b82f6;
+}
+
+.adm-overview-dot.is-good {
+  background: var(--kc-success, #10b981);
+}
+
+.adm-overview-dot.is-warn {
+  background: var(--kc-warning, #f59e0b);
+}
+
+.adm-overview-dot.is-critical {
+  background: #ef4444;
+}
+
+.adm-overview-dot.is-neutral {
+  background: var(--kc-muted);
+}
+
+.adm-overview-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  color: var(--md-sys-color-on-surface);
+}
+
+.adm-overview-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* ---------- Today / Realtime ---------- */
+.adm-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.125rem 1.25rem;
+}
+
+/* Live throughput: the figures an operator watches first. */
 .adm-live {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  justify-content: space-between;
   gap: 0.875rem;
   padding: 0.875rem;
   border-radius: 1.25rem;
@@ -816,12 +1146,17 @@ onMounted(() => {
 }
 
 .adm-live-window {
-  margin-left: auto;
   padding: 0.125rem 0.5rem;
   border-radius: 999px;
   background: var(--kc-panel);
   font-size: 0.6875rem;
   white-space: nowrap;
+}
+
+.adm-live-refresh {
+  margin-left: auto;
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.75rem;
 }
 
 .adm-live-dot {
@@ -904,7 +1239,10 @@ onMounted(() => {
 }
 
 .adm-updated {
-  padding: 0.1875rem 0.625rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
   border-radius: 999px;
   background: var(--kc-accent-soft);
   font-size: 0.75rem;
@@ -971,9 +1309,70 @@ onMounted(() => {
   min-width: 0;
   flex-direction: column;
   gap: 0.25rem;
-  padding: 0.75rem 0.875rem;
-  border-radius: 1rem;
+  padding: 0.875rem 1.125rem;
+}
+
+.adm-shortcut-icon.is-announcement {
+  background: var(--kc-accent-soft);
+  color: var(--kc-accent-strong);
+}
+
+/* ---------- Token Ledger ---------- */
+.adm-ledger {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1.125rem 1.25rem;
+}
+
+.adm-ledger-head {
+  display: flex;
+  flex-direction: column;
+}
+
+.adm-ledger-wrap {
+  overflow-x: auto;
+}
+
+.adm-ledger-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.adm-ledger-table th {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--kc-line);
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.adm-ledger-table th.text-right,
+.adm-ledger-table td.text-right {
+  text-align: right;
+}
+
+.adm-ledger-table td {
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid var(--kc-line);
+  color: var(--md-sys-color-on-surface);
+}
+
+.adm-ledger-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.adm-ledger-table tbody tr.is-total td {
+  font-weight: 700;
   background: var(--kc-panel-muted);
+}
+
+.adm-ledger-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .adm-kpi dt {
@@ -1415,8 +1814,16 @@ button.adm-resource:hover .adm-resource-chevron {
   box-shadow: none;
 }
 
+@media (min-width: 640px) {
+  .adm-overview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (min-width: 768px) {
-  .adm-hero {
+  .adm-overview,
+  .adm-hero,
+  .adm-ledger {
     padding: 1.5rem;
   }
 
@@ -1450,14 +1857,15 @@ button.adm-resource:hover .adm-resource-chevron {
   }
 }
 
-@media (min-width: 1280px) {
-  .adm-hero {
-    grid-template-columns: minmax(19rem, 0.9fr) minmax(0, 1.1fr);
-    gap: 1.25rem 1.5rem;
+@media (min-width: 1024px) {
+  .adm-live-figures {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+}
 
-  .adm-kpis {
-    grid-column: 1 / -1;
+@media (min-width: 1280px) {
+  .adm-overview-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .adm-resources {

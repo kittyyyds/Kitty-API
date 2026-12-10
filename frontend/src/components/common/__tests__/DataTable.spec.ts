@@ -338,6 +338,16 @@ describe('DataTable', () => {
     viewport.remove()
   })
 
+  it('retains the selectable ledger on phones when the caller requests a table', async () => {
+    stubMobileMatchMedia()
+    const w = mount(DataTable, { props: { layout: 'table', columns: [{ key: 'name', label: 'Name' }], data: [{ id: 1, name: 'One' }], selectable: true } })
+    expect(w.find('[data-testid="data-table-cards"]').exists()).toBe(false)
+    expect(w.get('[role="region"] table').text()).toContain('One')
+    await w.get('[data-test="select-row"]').setValue(true)
+    expect(w.emitted('update:selectedKeys')?.at(-1)).toEqual([[1]])
+    w.unmount()
+  })
+
   it('offers current-page select all in the mobile card layout', async () => {
     stubMobileMatchMedia()
     const wrapper = mount(DataTable, {

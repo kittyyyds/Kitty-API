@@ -12,6 +12,7 @@ export const PAYMENT_RECOVERY_STORAGE_KEY = 'payment.recovery.current'
 
 const VISIBLE_METHOD_ALIASES = {
   alipay: 'alipay',
+  alipay_bill: 'alipay_bill',
   alipay_direct: 'alipay',
   wxpay: 'wxpay',
   wxpay_direct: 'wxpay',
@@ -21,7 +22,7 @@ const VISIBLE_METHOD_ALIASES = {
   paypal: 'paypal',
 } as const
 
-export type VisiblePaymentMethod = 'alipay' | 'wxpay' | 'stripe' | 'airwallex' | 'dujiaopay' | 'paypal'
+export type VisiblePaymentMethod = 'alipay' | 'alipay_bill' | 'wxpay' | 'stripe' | 'airwallex' | 'dujiaopay' | 'paypal'
 export type StripeVisibleMethod = 'alipay' | 'wechat_pay'
 export type PaymentLaunchKind =
   | 'qr_waiting'
@@ -40,6 +41,7 @@ export interface PaymentRecoverySnapshot {
   qrCode: string
   expiresAt: string
   paymentType: string
+  providerKey?: string
   payUrl: string
   outTradeNo: string
   clientSecret: string
@@ -168,6 +170,7 @@ export function decidePaymentLaunch(
     qrCode: result.qr_code || '',
     expiresAt: result.expires_at || '',
     paymentType: visibleMethod,
+    providerKey: result.provider_key || '',
     payUrl: result.pay_url || '',
     outTradeNo: result.out_trade_no || '',
     clientSecret: result.client_secret || '',
@@ -218,11 +221,16 @@ export function decidePaymentLaunch(
 
   if (
     visibleMethod === 'alipay'
+    && baseState.providerKey !== 'alipay_bill'
     && context.isMobile
     && baseState.alipayMobilePrecreateDeepLink
     && baseState.qrCode
   ) {
     return { kind: 'alipay_deep_link', paymentState: baseState, recovery: baseState }
+  }
+
+  if ((visibleMethod === 'alipay_bill' || baseState.providerKey === 'alipay_bill') && baseState.qrCode) {
+    return { kind: 'qr_waiting', paymentState: baseState, recovery: baseState }
   }
 
   const normalizedPaymentMode = baseState.paymentMode.trim().toLowerCase()
@@ -296,6 +304,7 @@ export function readPaymentRecoverySnapshot(
       || typeof parsed.qrCode !== 'string'
       || typeof parsed.expiresAt !== 'string'
       || typeof parsed.paymentType !== 'string'
+      || (parsed.providerKey != null && typeof parsed.providerKey !== 'string')
       || typeof parsed.payUrl !== 'string'
       || (parsed.outTradeNo != null && typeof parsed.outTradeNo !== 'string')
       || typeof parsed.clientSecret !== 'string'
@@ -327,6 +336,7 @@ export function readPaymentRecoverySnapshot(
       qrCode: parsed.qrCode,
       expiresAt: parsed.expiresAt,
       paymentType: parsed.paymentType,
+      providerKey: parsed.providerKey || '',
       payUrl: parsed.payUrl,
       outTradeNo: parsed.outTradeNo || '',
       clientSecret: parsed.clientSecret,

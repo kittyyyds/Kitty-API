@@ -13,12 +13,11 @@ const stylePath = resolve(dirname(fileURLToPath(import.meta.url)), '../../../sty
 const styleSource = readFileSync(stylePath, 'utf8')
 
 describe('AppSidebar theme integration', () => {
-  it('uses the shared theme composable instead of maintaining a second DOM theme state', () => {
-    expect(componentSource).toContain("import { useTheme } from '@/composables/useTheme'")
-    expect(componentSource).toContain('const { isDark, toggleTheme } = useTheme()')
-    expect(componentSource).not.toContain("const isDark = ref(document.documentElement.classList.contains('dark'))")
-    expect(componentSource).not.toContain("localStorage.setItem('theme'")
-    expect(componentSource).not.toContain("const savedTheme = localStorage.getItem('theme')")
+  it('leaves theme switching to the header and keeps the sidebar collapse control', () => {
+    const headerSource = readFileSync(resolve(dirname(componentPath), 'AppHeader.vue'), 'utf8')
+    expect(headerSource).toContain('@click="toggleTheme"')
+    expect(componentSource).not.toContain('toggleTheme')
+    expect(componentSource).toContain('@click="toggleSidebar"')
   })
 })
 
@@ -97,9 +96,9 @@ describe('AppSidebar regular-user grouped navigation contract', () => {
     expect(componentSource).not.toContain('data-user-nav-group')
   })
 
-  it('shows the two text-only promo badges and retires the standalone studio entry', () => {
+  it('keeps the text-only recharge badge and retires the standalone studio entry', () => {
     expect(componentSource).toContain(':data-sidebar-promo="item.badge.tone"')
-    expect(componentSource).toContain("label: t('nav.canvasMediaBadge')")
+    expect(componentSource).not.toContain("label: t('nav.canvasMediaBadge')")
     expect(componentSource).toContain("label: t('nav.limitedOffer')")
     expect(componentSource).toContain("tone: 'deal'")
     // The affiliate badge and the badge emoji were retired at the owner's request.
@@ -118,9 +117,10 @@ describe('AppSidebar regular-user grouped navigation contract', () => {
     expect(componentSource).not.toContain('collapsedPath')
   })
 
-  it('filters customer routes without changing the admin personal menu source', () => {
+  it('filters customer routes and retains the shared personal links for administrators', () => {
     expect(componentSource).toContain('const userNavItems = computed((): NavItem[] => finalizeNav(buildSelfNavItems(true)))')
-    expect(componentSource).toContain('const personalNavItems = computed((): NavItem[] => finalizeNav(buildSelfNavItems(false)))')
+    expect(componentSource).toContain('...buildSelfNavItems(false)')
+    expect(componentSource).toContain("path: '/dashboard', label: '用户工作台'")
   })
 })
 
@@ -172,5 +172,12 @@ describe('AppSidebar MCP entry', () => {
     expect(componentSource).toContain('const flagMCP = makeSidebarFlag(FeatureFlags.mcp)')
     expect(componentSource).toMatch(/path: '\/settings\/mcp'[^\n]*icon: MCPIcon, featureFlag: flagMCP/)
     expect(componentSource).not.toMatch(/path: '\/settings\/mcp'[^\n]*PluginIcon/)
+  })
+})
+
+describe('AppSidebar Risk Control entry', () => {
+  it('removes legacy /admin/risk-control and exposes only /admin/risk-distill', () => {
+    expect(componentSource).not.toContain("path: '/admin/risk-control'")
+    expect(componentSource).toContain("path: '/admin/risk-distill'")
   })
 })

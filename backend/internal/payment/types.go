@@ -13,6 +13,7 @@ type PaymentType = string
 // Supported payment type constants.
 const (
 	TypeAlipay       PaymentType = "alipay"
+	TypeAlipayBill   PaymentType = "alipay_bill"
 	TypeWxpay        PaymentType = "wxpay"
 	TypeAlipayDirect PaymentType = "alipay_direct"
 	TypeWxpayDirect  PaymentType = "wxpay_direct"
@@ -97,6 +98,8 @@ func GetBasePaymentType(t string) string {
 		return TypePayPal
 	case t == TypeStripe || t == TypeCard || t == TypeLink:
 		return TypeStripe
+	case t == TypeAlipayBill:
+		return TypeAlipayBill
 	case len(t) >= len(TypeAlipay) && t[:len(TypeAlipay)] == TypeAlipay:
 		return TypeAlipay
 	case len(t) >= len(TypeWxpay) && t[:len(TypeWxpay)] == TypeWxpay:

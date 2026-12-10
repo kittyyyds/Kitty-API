@@ -1,8 +1,8 @@
 <template>
-  <div class="px-3 pb-2">
+  <div class="studio-directory-search px-3 pb-2">
     <button
       type="button"
-      class="flex h-10 w-full items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm text-gray-500 transition-colors hover:border-primary-300 hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-dark-600 dark:bg-dark-800 dark:text-dark-300 dark:hover:text-primary-400"
+      class="studio-directory-search__button flex h-10 w-full items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm text-gray-500 transition-colors hover:border-primary-300 hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-dark-600 dark:bg-dark-800 dark:text-dark-300 dark:hover:text-primary-400"
       :class="{ 'justify-center px-0': collapsed }"
       :title="`${t('common.featureSearch.title')} (${shortcut})`"
       :aria-label="t('common.featureSearch.title')"
@@ -10,7 +10,7 @@
       :aria-expanded="show"
       @click="open"
     >
-      <Icon name="search" size="md" class="shrink-0" aria-hidden="true" />
+      <StudioIcon name="search" size="md" class="shrink-0" aria-hidden="true" />
       <template v-if="!collapsed">
         <span class="flex-1 text-left">{{ t('common.featureSearch.title') }}</span>
         <kbd class="whitespace-nowrap rounded border border-gray-200 px-1 text-xs dark:border-dark-600">{{ shortcut }}</kbd>
@@ -19,7 +19,7 @@
   </div>
   <BaseDialog :show="show" :title="t('common.featureSearch.title')" :close-on-click-outside="true" @close="show = false">
     <div class="relative">
-      <Icon name="search" class="pointer-events-none absolute left-3 top-3 text-gray-400" aria-hidden="true" />
+      <StudioIcon name="search" class="pointer-events-none absolute left-3 top-3 text-gray-400" aria-hidden="true" />
       <input
         ref="inputRef"
         v-model="query"
@@ -59,7 +59,7 @@
           <div class="truncate text-sm font-medium">{{ item.label }}</div>
           <div class="mt-0.5 truncate text-xs text-gray-500 dark:text-dark-400">{{ item.group || item.path }}</div>
         </div>
-        <Icon name="arrowRight" size="sm" aria-hidden="true" />
+        <StudioIcon name="arrowRight" size="sm" aria-hidden="true" />
       </button>
     </div>
     <p v-if="!results.length" class="py-8 text-center text-sm text-gray-500 dark:text-dark-400">
@@ -76,7 +76,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import BaseDialog from '@/components/common/BaseDialog.vue'
-import Icon from '@/components/icons/Icon.vue'
+import StudioIcon from '@/components/icons/StudioIcon.vue'
 import { buildFeatureSearchEntries, searchFeatures, type FeatureSearchEntry, type SearchNavItem } from '@/utils/featureSearch'
 import { withSettingsSearch } from '@/utils/settingsSearch'
 import { focusSettingsLocation } from '@/composables/useSettingsNavigation'

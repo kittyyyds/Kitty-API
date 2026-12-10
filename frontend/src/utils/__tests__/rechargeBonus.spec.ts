@@ -5,11 +5,14 @@ import {
   describeRechargeBonusIntervals,
   formatBalanceRechargeMultiplier,
   formatRechargeBonusNumber,
+  formatRechargeQuickAmountsInput,
   isDuplicateRechargeBonusMinAmount,
   isRechargeBonusPercentValidForMode,
   matchRechargeBonusTier,
   normalizeRechargeBonusMode,
   normalizeRechargeBonusTiers,
+  normalizeRechargeQuickAmounts,
+  parseRechargeQuickAmountsInput,
   quoteRechargeBonus,
   sanitizeRechargeBonusTiersForSubmit,
 } from '../rechargeBonus'
@@ -147,5 +150,16 @@ describe('rechargeBonus helpers', () => {
     expect(formatBalanceRechargeMultiplier(1)).toBe('1.00')
     expect(formatBalanceRechargeMultiplier(0.1408454)).toBe('0.140845')
     expect(formatBalanceRechargeMultiplier(Number.NaN)).toBe('1.00')
+  })
+
+  it('normalizes and parses configurable quick recharge amounts', () => {
+    expect(normalizeRechargeQuickAmounts(undefined)).toEqual([10, 20, 50, 100, 200, 500, 1000, 2000])
+    expect(normalizeRechargeQuickAmounts([500, 10, -5, 10, 100.5])).toEqual([10, 100.5, 500])
+    expect(parseRechargeQuickAmountsInput('')).toEqual({ amounts: [10, 20, 50, 100, 200, 500, 1000, 2000] })
+    expect(parseRechargeQuickAmountsInput('200, 10， 50.5 1000')).toEqual({ amounts: [10, 50.5, 200, 1000] })
+    expect(parseRechargeQuickAmountsInput('10, 10').error).toBe('invalid')
+    expect(parseRechargeQuickAmountsInput('10, abc').error).toBe('invalid')
+    expect(parseRechargeQuickAmountsInput('10.123').error).toBe('invalid')
+    expect(formatRechargeQuickAmountsInput([10, 50, 200])).toBe('10, 50, 200')
   })
 })

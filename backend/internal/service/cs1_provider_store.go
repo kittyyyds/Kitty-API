@@ -15,6 +15,18 @@ type CS1ProviderRepository interface {
 	DeleteCS1Provider(context.Context, string, int64) error
 }
 
+type cs1ProviderAccountBinder interface {
+	BindCS1ProviderAccount(ctx context.Context, walletID, accountID int64) error
+}
+
+func (s *ChannelService) BindCS1ProviderAccount(ctx context.Context, walletID, accountID int64) error {
+	binder, ok := s.repo.(cs1ProviderAccountBinder)
+	if !ok {
+		return nil
+	}
+	return binder.BindCS1ProviderAccount(ctx, walletID, accountID)
+}
+
 func (s *ChannelService) CS1UserBalance(ctx context.Context) (float64, error) {
 	r, e := s.cs1ProviderRepo()
 	if e != nil {

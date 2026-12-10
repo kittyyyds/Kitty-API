@@ -4,18 +4,18 @@ import {createI18n} from 'vue-i18n'
 import Modal from '../AccountIntelligenceScheduleModal.vue'
 import {accountIntelligence,type AccountIntelligenceSchedule} from '@/api/admin/accountIntelligence'
 import type {AccountListItem} from '@/types'
-vi.mock('@/api/admin/accountIntelligence',()=>({accountIntelligence:{schedule:vi.fn(),saveSchedule:vi.fn()}}))
-const plan:AccountIntelligenceSchedule={account_id:27,revision:0,enabled:false,kind:'candy',model:'gpt-6-astra',reasoning_effort:'low',prompt:'',cron_expression:'*/30 * * * *',max_results:12,timezone:'Asia/Shanghai',next_run_at:null,last_attempt_at:null,last_error:''}
+vi.mock('@/api/admin/accountIntelligence',()=>({accountIntelligence:{schedule:vi.fn(),saveSchedule:vi.fn(),start:vi.fn()}}))
+const plan:AccountIntelligenceSchedule={account_id:27,revision:0,enabled:false,kind:'candy',model:'gpt-6-astra',reasoning_effort:'low',prompt:'',cron_expression:'*/30 * * * *',max_results:12,timezone:'Asia/Shanghai',next_run_at:null,last_attempt_at:null,last_error:'',auto_pause_enabled:false,pause_threshold:4,resume_threshold:4,consecutive_incorrect:0,consecutive_correct:0,auto_paused_by_intelligence:false}
 const account={id:27,name:'fixed account',platform:'openai',credentials:{}} as AccountListItem
 const options={props:{account},global:{stubs:{BaseDialog:{template:'<div><slot/></div>'}},plugins:[createI18n({legacy:false,locale:'en',messages:{en:{}},missingWarn:false,fallbackWarn:false})]}}
 describe('automatic account intelligence schedule',()=>{
- beforeEach(()=>{vi.resetAllMocks();vi.mocked(accountIntelligence.schedule).mockResolvedValue({...plan});vi.mocked(accountIntelligence.saveSchedule).mockImplementation(async(id,p)=>({...p,revision:p.revision+1,next_run_at:p.enabled?'2026-11-16T12:30:00Z':null}))})
+ beforeEach(()=>{vi.resetAllMocks();vi.mocked(accountIntelligence.schedule).mockResolvedValue({...plan});vi.mocked(accountIntelligence.saveSchedule).mockImplementation(async(id,p)=>({...p,revision:p.revision+1,next_run_at:p.enabled?'2026-11-16T12:30:00Z':null}));vi.mocked(accountIntelligence.start).mockResolvedValue({id:'t1',request_id:'r1',account_id:27,kind:'candy',model:'gpt-6-astra',reasoning_effort:'low',prompt:'',scoring_version:'candy-21-v1',status:'running',response:'',latency_ms:0,created_at:'2026-11-16T12:00:00Z'})})
  it('does not start testing or save on open; explicit save uses the selected account, model and full Cron',async()=>{
   const w=mount(Modal,options);await flushPromises()
   expect(accountIntelligence.saveSchedule).not.toHaveBeenCalled()
   await w.get('[data-testid=schedule-enabled]').setValue(true)
   await w.get('form').trigger('submit');await flushPromises()
-  expect(accountIntelligence.saveSchedule).toHaveBeenCalledWith(27,expect.objectContaining({revision:0,enabled:true,model:'gpt-6-astra',reasoning_effort:'low',cron_expression:'*/30 * * * *',max_results:12}))
+  expect(accountIntelligence.saveSchedule).toHaveBeenCalledWith(27,expect.objectContaining({revision:0,enabled:true,model:'gpt-6-astra',reasoning_effort:'low',cron_expression:'*/30 * * * *',max_results:12,run_now:true}))
   expect(w.text()).toContain('2026');expect(w.emitted('updated')).toHaveLength(1)
   await w.get('[data-testid=schedule-enabled]').setValue(false);await w.get('form').trigger('submit');await flushPromises()
   expect(vi.mocked(accountIntelligence.saveSchedule).mock.calls[1][1]).toMatchObject({revision:1,enabled:false})
@@ -45,6 +45,21 @@ describe('automatic account intelligence schedule',()=>{
   expect(w.find('[data-testid=schedule-cron]').exists()).toBe(false)
   await w.get('form').trigger('submit');await flushPromises()
   expect(accountIntelligence.saveSchedule).toHaveBeenCalledWith(27,expect.objectContaining({revision:3,enabled:true,cron_expression:'* * * * *'}))
+  w.unmount()
+ })
+ it('supports 5m/10m/15m presets, auto-pause thresholds, circuit-breaker banner and immediate run-once',async()=>{
+  vi.mocked(accountIntelligence.schedule).mockResolvedValue({...plan,revision:2,enabled:true,cron_expression:'*/5 * * * *',auto_pause_enabled:true,auto_paused_by_intelligence:true,consecutive_correct:2,resume_threshold:4})
+  const w=mount(Modal,options);await flushPromises()
+  expect(w.get<HTMLSelectElement>('[data-testid=schedule-period]').element.value).toBe('*/5 * * * *')
+  expect(w.find('[data-testid=schedule-auto-paused-banner]').exists()).toBe(true)
+  await w.get('[data-testid=schedule-pause-threshold]').setValue(5)
+  await w.get('[data-testid=schedule-resume-threshold]').setValue(3)
+  await w.get('[data-testid=schedule-run-once]').trigger('click');await flushPromises()
+  expect(accountIntelligence.start).toHaveBeenCalledWith(27,expect.objectContaining({kind:'candy',model:'gpt-6-astra'}))
+  await w.get('form').trigger('submit');await flushPromises()
+  expect(accountIntelligence.saveSchedule).toHaveBeenCalledWith(27,expect.objectContaining({auto_pause_enabled:true,pause_threshold:5,resume_threshold:3}))
+  await w.get('[data-testid=schedule-kind]').setValue('custom')
+  expect(w.get<HTMLInputElement>('[data-testid=schedule-auto-pause-enabled]').element.disabled).toBe(true)
   w.unmount()
  })
  it('keeps a server error visible and never claims a failed save succeeded',async()=>{

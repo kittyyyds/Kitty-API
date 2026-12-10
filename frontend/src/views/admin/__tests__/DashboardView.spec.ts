@@ -6,10 +6,11 @@ import type { DashboardStats } from '@/types'
 import DateRangePicker from '@/components/common/DateRangePicker.vue'
 import DashboardView from '../DashboardView.vue'
 
-const { getSnapshotV2, getUserUsageTrend, getUserSpendingRanking } = vi.hoisted(() => ({
+const { getSnapshotV2, getUserUsageTrend, getUserSpendingRanking, routerPush } = vi.hoisted(() => ({
   getSnapshotV2: vi.fn(),
   getUserUsageTrend: vi.fn(),
-  getUserSpendingRanking: vi.fn()
+  getUserSpendingRanking: vi.fn(),
+  routerPush: vi.fn()
 }))
 
 vi.mock('vue-chartjs', () => ({
@@ -34,7 +35,7 @@ vi.mock('@/stores/app', () => ({
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({
-    push: vi.fn()
+    push: routerPush
   })
 }))
 
@@ -132,6 +133,7 @@ describe('admin DashboardView', () => {
     getSnapshotV2.mockReset()
     getUserUsageTrend.mockReset()
     getUserSpendingRanking.mockReset()
+    routerPush.mockReset()
 
     getSnapshotV2.mockResolvedValue({
       stats: createDashboardStats(),
@@ -305,5 +307,62 @@ describe('admin DashboardView', () => {
     expect(getUserUsageTrend).toHaveBeenCalledTimes(1)
     expect(getUserSpendingRanking).toHaveBeenCalledTimes(1)
     expectDashboardRange('2026-09-28', '2026-09-29')
+  })
+
+  it('renders the 4x2 overview grid, token ledger, announcements shortcut, and toggles Top 12 legend visibility', async () => {
+    getSnapshotV2.mockResolvedValue({
+      stats: {
+        ...createDashboardStats(),
+        today_requests: 120,
+        total_requests: 2500,
+        today_tokens: 15000,
+        total_tokens: 500000,
+        today_actual_cost: 3.5,
+        total_actual_cost: 42.25,
+        total_account_cost: 30,
+        average_duration_ms: 850,
+        active_users: 7,
+        today_input_tokens: 10000,
+        today_output_tokens: 3000,
+        today_cache_creation_tokens: 1200,
+        today_cache_read_tokens: 800,
+        total_input_tokens: 300000,
+        total_output_tokens: 120000,
+        total_cache_creation_tokens: 50000,
+        total_cache_read_tokens: 30000
+      },
+      trend: [],
+      models: []
+    })
+    getUserUsageTrend.mockResolvedValue({
+      trend: [
+        { date: '2026-01-01', user_id: 1, username: 'alice', email: '', requests: 2, tokens: 1200, cost: 1, actual_cost: 1 },
+        { date: '2026-01-01', user_id: 2, username: 'bob', email: '', requests: 1, tokens: 800, cost: 0.5, actual_cost: 0.5 }
+      ],
+      start_date: '',
+      end_date: '',
+      granularity: 'hour'
+    })
+
+    const wrapper = mountDashboard()
+    await flushPromises()
+
+    const overview = wrapper.get('[data-testid="dashboard-overview"]')
+    expect(overview.findAll('.adm-overview-card')).toHaveLength(8)
+    expect(overview.get('[data-overview-key="total_requests"]').text()).toContain('2.50K')
+
+    const ledger = wrapper.get('[data-testid="dashboard-token-ledger"]')
+    expect(ledger.findAll('tbody tr')).toHaveLength(5)
+    expect(ledger.text()).toContain('300K')
+
+    await wrapper.get('[data-testid="shortcut-announcements"]').trigger('click')
+    expect(routerPush).toHaveBeenCalledWith('/admin/announcements')
+
+    const legendButtons = wrapper.findAll('[data-testid="dashboard-user-legend"] button')
+    expect(legendButtons).toHaveLength(2)
+    expect(legendButtons[0].attributes('aria-pressed')).toBe('true')
+    await legendButtons[0].trigger('click')
+    expect(legendButtons[0].attributes('aria-pressed')).toBe('false')
+    expect(wrapper.findComponent({ name: 'Line' }).props('data').datasets[0].hidden).toBe(true)
   })
 })

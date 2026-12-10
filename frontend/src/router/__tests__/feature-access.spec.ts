@@ -227,7 +227,6 @@ describe('feature route guard', () => {
   describe.each([
     '/admin/orders',
     '/admin/orders/dashboard',
-    '/admin/orders/coupons',
     '/admin/orders/invoices',
     '/admin/orders/plans',
   ])('Payment administration route %s', (path) => {
@@ -267,6 +266,37 @@ describe('feature route guard', () => {
       expect(next).toHaveBeenCalledOnce()
       expect(next).toHaveBeenCalledWith({ path: '/login', query: { redirect: path } })
     })
+  })
+  it.each([
+    ['/coupons', false],
+    ['/admin/orders/coupons', true],
+    ['/admin/promo-codes', true],
+    ['/test-results', false],
+    ['/settings/mcp', false],
+    ['/oauth/mcp/authorize', false],
+    ['/gpt-direct', false],
+  ])('blocks unavailable opt-in route %s when public settings omit the flag', async (path, admin) => {
+    authStore.isAdmin = admin
+    appStore.publicSettingsLoaded = true
+    appStore.cachedPublicSettings = {}
+
+    const { navigation, next } = runRegisteredGuard(path)
+    await navigation
+
+    expect(next).toHaveBeenCalledOnce()
+    expect(next).toHaveBeenCalledWith(admin ? '/admin/dashboard' : '/dashboard')
+  })
+
+  it('allows /admin/orders/coupons for admins only when coupons_enabled is explicitly true', async () => {
+    authStore.isAdmin = true
+    appStore.publicSettingsLoaded = true
+    appStore.cachedPublicSettings = { coupons_enabled: true }
+
+    const { navigation, next } = runRegisteredGuard('/admin/orders/coupons')
+    await navigation
+
+    expect(next).toHaveBeenCalledOnce()
+    expect(next).toHaveBeenCalledWith()
   })
 })
 

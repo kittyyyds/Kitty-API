@@ -146,6 +146,7 @@ interface Props {
   placeholder?: string
   disabled?: boolean
   error?: boolean
+  compact?: boolean
   searchable?: boolean | 'auto'
   searchPlaceholder?: string
   emptyText?: string
@@ -228,7 +229,7 @@ const dropdownStyle = computed(() => {
     viewportRight
   )
   const availableWidth = Math.max(0, viewportRight - left)
-  const preferredMinWidth = Math.max(dropdownMinimumWidth, rect.width)
+  const preferredMinWidth = Math.max(props.compact ? 128 : dropdownMinimumWidth, rect.width)
   const minWidth = Math.min(preferredMinWidth, availableWidth)
   const style: Record<string, string> = {
     position: 'fixed',

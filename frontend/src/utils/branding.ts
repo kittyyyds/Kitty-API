@@ -1,5 +1,12 @@
 import { sanitizeUrl } from '@/utils/url'
 
+export const KITTY_BRAND_NAME = 'Kitty奇妙屋'
+
+export function resolveBrandDisplayName(value?: string | null): string {
+  const name = (value || '').trim()
+  return !name || /^(Sub2API|Kitty\s+Code|Kitty\s+API)$/i.test(name) ? KITTY_BRAND_NAME : name
+}
+
 export const KITTY_BRAND_LOGO_URL = '/logo.svg'
 export const KITTY_BRAND_FAVICON_URL = '/favicon.svg'
 export const KITTY_BRAND_APPLE_TOUCH_ICON_URL = '/apple-touch-icon.svg'

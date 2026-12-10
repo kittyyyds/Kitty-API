@@ -87,6 +87,13 @@
                 {{ isLikelyModelVariant(row) ? t('usage.modelVariant') : t('usage.modelMismatch') }}
               </span>
             </div>
+            <div
+              v-else-if="cacheRateAudience === 'user' && userVisibleUpstreamResponseModel(appStore.cachedPublicSettings, row)"
+              data-testid="user-upstream-response-model"
+              class="break-all pl-3 text-[11px] text-gray-500 dark:text-gray-400"
+            >
+              <span class="mr-1">↳ {{ t('usage.upstreamResponseModel') }}:</span>{{ userVisibleUpstreamResponseModel(appStore.cachedPublicSettings, row) }}
+            </div>
           </div>
         </template>
 
@@ -168,15 +175,7 @@
                   <span data-testid="output-tokens-cell" class="font-medium text-gray-900 dark:text-white">{{ formatUsageTokens(row, 'output_tokens') }}</span>
                 </div>
               </div>
-              <div class="flex items-center gap-2">
-                <div
-                  data-testid="cache-hit-rate-cell"
-                  class="inline-flex cursor-help items-center gap-1"
-                  :title="cacheRateTitle(row)"
-                >
-                  <svg class="h-3.5 w-3.5 text-sky-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" /></svg>
-                  <span class="font-medium text-sky-600 dark:text-sky-400">{{ formatRowCacheHitRate(row) }}</span>
-                </div>
+              <div v-if="row.cache_read_tokens > 0 || row.cache_creation_tokens > 0" class="flex items-center gap-2">
                 <div v-if="row.cache_read_tokens > 0" data-testid="cache-read-tokens-cell" class="inline-flex items-center gap-1">
                   <svg class="h-3.5 w-3.5 text-sky-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" /></svg>
                   <span class="font-medium text-sky-600 dark:text-sky-400">{{ formatCompactUsageTokens(row, 'cache_read_tokens') }}</span>
@@ -224,7 +223,7 @@
             <div class="flex items-center gap-1.5">
               <span class="font-medium text-green-600 dark:text-green-400">{{ formatRecordedCost(row.actual_cost, row, 6) }}</span>
               <span
-                v-if="row.long_context_billing_applied"
+                v-if="showLongContextBadge && row.long_context_billing_applied"
                 data-testid="long-context-billing-marker"
                 :title="t('admin.usage.longContextPricingTooltip')"
                 class="inline-flex items-center rounded px-1 py-px text-[10px] font-semibold leading-tight bg-amber-100 text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:ring-amber-500/30"
@@ -251,9 +250,9 @@
           </div>
         </template>
 
-        <!-- 合并首字/总耗时的健康度列：左侧色条上端随首字档、下端随总耗时档，中段(40%-60%)短渐变过渡，便于纵向扫视整体健康状况 -->
+        <!-- 合并首字/总耗时健康度与右侧 TPS/缓存命中性能指标的双栏 2 行布局 -->
         <template #cell-latency="{ row }">
-          <div class="flex items-stretch gap-2">
+          <div class="flex items-stretch gap-2.5">
             <span
               class="w-1 shrink-0 rounded-full"
               :class="row.first_token_ms != null
@@ -261,16 +260,57 @@
                 : LATENCY_BAR_CLASSES[durationSeverity(row.duration_ms ?? 0)]"
               aria-hidden="true"
             ></span>
-            <div class="grid grid-cols-[max-content_max-content] items-baseline gap-x-2 gap-y-0.5 text-xs">
+            <div class="grid shrink-0 grid-cols-[max-content_4.25rem] items-baseline gap-x-2 gap-y-0.5 text-xs whitespace-nowrap">
               <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencyFirstToken') }}</span>
               <span v-if="row.first_token_ms != null" class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)]">{{ formatDuration(row.first_token_ms) }}</span>
               <span v-else class="text-gray-400 dark:text-gray-500">-</span>
               <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencyDuration') }}</span>
               <span class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[durationSeverity(row.duration_ms ?? 0)]">{{ formatDuration(row.duration_ms) }}</span>
-              <span class="text-gray-400 dark:text-gray-500" :title="t('usage.outputTpsHint')">{{ t('usage.latencyTps') }}</span>
-              <span data-testid="output-tps" class="font-medium tabular-nums text-gray-700 dark:text-gray-300">{{ formatUsageOutputRate(row) }}</span>
-              <span class="text-gray-400 dark:text-gray-500">{{ t('usage.cacheHitRate') }}</span>
-              <span data-testid="cache-hit-rate" :title="cacheRateTitle(row, formatLatencyCacheHitRate(row))" class="font-medium tabular-nums text-emerald-600 dark:text-emerald-400">{{ formatLatencyCacheHitRate(row) }}</span>
+            </div>
+            <div
+              data-testid="latency-perf-metrics"
+              class="flex flex-col justify-center gap-0.5 border-l border-[var(--studio-line,#deded5)] pl-2.5 text-xs whitespace-nowrap dark:border-dark-700/80"
+            >
+              <div class="inline-flex items-center gap-1" :title="t('usage.outputTpsHint')">
+                <svg
+                  class="h-3.5 w-3.5 shrink-0"
+                  :class="hasOutputRate(row) ? 'text-[var(--studio-accent,#c45100)] opacity-80' : 'text-gray-300 dark:text-gray-600'"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" />
+                </svg>
+                <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencyTpsShort') }}:</span>
+                <span
+                  data-testid="output-tps"
+                  class="font-medium tabular-nums"
+                  :class="hasOutputRate(row) ? 'text-[var(--studio-ink,#20211d)] dark:text-gray-200' : 'text-gray-400 dark:text-gray-500'"
+                >{{ formatUsageOutputRate(row) }}</span>
+              </div>
+              <div v-if="showCacheRate" class="inline-flex items-center gap-1">
+                <svg
+                  class="h-3.5 w-3.5 shrink-0"
+                  :class="hasPositiveCacheHitRate(row) ? 'text-emerald-600/80 dark:text-emerald-400/80' : 'text-gray-400 dark:text-gray-500'"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <ellipse cx="12" cy="5.5" rx="7" ry="2.5" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 5.5v6c0 1.38 3.134 2.5 7 2.5s7-1.12 7-2.5v-6M5 11.5v6c0 1.38 3.134 2.5 7 2.5s7-1.12 7-2.5v-6" />
+                </svg>
+                <span class="text-gray-400 dark:text-gray-500">{{ t('usage.cacheShort') }}:</span>
+                <span
+                  data-testid="cache-hit-rate"
+                  :title="cacheRateTitle(row, formatLatencyCacheHitRate(row))"
+                  class="cursor-help font-medium tabular-nums"
+                  :class="hasPositiveCacheHitRate(row) ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-500 dark:text-gray-400'"
+                >{{ formatLatencyCacheHitRate(row) }}</span>
+              </div>
             </div>
           </div>
         </template>
@@ -418,7 +458,7 @@
               <span class="font-medium text-white">{{ formatUsageTokens(tokenTooltipData, 'cache_read_tokens') }}</span>
             </div>
             <div
-              v-if="tokenTooltipData"
+              v-if="tokenTooltipData && showCacheRate"
               data-testid="token-cache-hit-rate-tooltip"
               class="flex items-center justify-between gap-4"
             >
@@ -581,7 +621,8 @@ import { useAppStore } from '@/stores/app'
 import { formatDateTime, formatReasoningEffort, reasoningEffortValuesEqual } from '@/utils/format'
 import { formatCacheTokens, formatMultiplier } from '@/utils/formatters'
 import { calculateCacheHitRate, formatCacheRate, isCacheEligibleRequest } from '@/utils/cacheHitRate'
-import { formatCacheHitRate } from '@/utils/usageCacheHitRate'
+import { showUsageCacheRate, type UsageCacheRateAudience } from '@/utils/usageCacheRate'
+import { userVisibleUpstreamResponseModel } from '@/utils/upstreamResponseModel'
 import {
   getUsageReportingState,
   getUsageTokenCount,
@@ -649,6 +690,8 @@ interface Props {
   defaultSortOrder?: 'asc' | 'desc'
   showAccountBilling?: boolean
   showUpstreamEndpoint?: boolean
+  showCacheHitRate?: boolean
+  cacheRateAudience?: UsageCacheRateAudience
   /** 嵌入统一卡片内使用：去掉自身卡片外观 */
   flat?: boolean
 }
@@ -660,6 +703,8 @@ const props = withDefaults(defineProps<Props>(), {
   defaultSortOrder: 'asc',
   showAccountBilling: true,
   showUpstreamEndpoint: true,
+  showCacheHitRate: true,
+  cacheRateAudience: 'admin',
   flat: false
 })
 const emit = defineEmits<{
@@ -672,6 +717,12 @@ const appStore = useAppStore()
 const copiedRequestId = ref<string | null>(null)
 const showAccountBilling = props.showAccountBilling
 const showUpstreamEndpoint = props.showUpstreamEndpoint
+const showCacheRate = computed(() =>
+  props.showCacheHitRate !== false && showUsageCacheRate(appStore.cachedPublicSettings, props.cacheRateAudience)
+)
+const showLongContextBadge = computed(() =>
+  appStore.cachedPublicSettings?.usage_show_long_context_badge !== false
+)
 const ipGeoBatchLoading = ref(false)
 
 const showIpGeoToolbar = computed(() => props.columns.some((col) => col.key === 'ip_address'))
@@ -816,8 +867,17 @@ const cacheRateTitle = (row: AdminUsageLog, rate = formatRowCacheHitRate(row, 2)
     usageReportingHint(row),
   ].filter(Boolean).join('\n')
 
-const formatLatencyCacheHitRate = (row: AdminUsageLog): string =>
-  isUsageCacheRateUnverifiable(row) ? '—' : formatCacheHitRate({ ...row, cache_creation_tokens: getUsageTokenCount(row, 'cache_creation_tokens') })
+const formatLatencyCacheHitRate = (row: AdminUsageLog): string => {
+  const rate = cacheHitRate(row)
+  return rate == null ? '—' : formatCacheRate(rate, 1)
+}
+
+const hasOutputRate = (row: AdminUsageLog): boolean => formatUsageOutputRate(row) !== '—'
+
+const hasPositiveCacheHitRate = (row: AdminUsageLog): boolean => {
+  const rate = cacheHitRate(row)
+  return rate != null && rate > 0
+}
 
 const cacheHitRate = (row: AdminUsageLog): number | null =>
   !isUsageCacheRateUnverifiable(row) && isCacheEligibleRequest(row)

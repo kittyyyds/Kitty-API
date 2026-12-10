@@ -101,6 +101,15 @@ describe('ApiKeyGroupPicker', () => {
     vi.clearAllMocks()
   })
 
+  it('shows a historical group without adding it to the available choices', async () => {
+    const w = mountPicker(99, false)
+    await w.setProps({ displayGroup: makeGroup(99, 'Historical', 'openai', '') })
+    expect(w.get('.group-picker-trigger').text()).toContain('Historical')
+    await w.get('.group-picker-trigger').trigger('click')
+    expect(w.get('.group-picker-list').text()).not.toContain('Historical')
+    w.unmount()
+  })
+
   it('closes only the picker on Escape without bubbling to its containing dialog', async () => {
     const wrapper = mountPicker()
     const dialogKeydown = vi.fn()
@@ -192,4 +201,16 @@ describe('ApiKeyGroupPicker', () => {
     expect(wrapper.find('[role="listbox"]').exists()).toBe(false)
     wrapper.unmount()
   })
+  it.each([1280, 375])('keeps a dialog group picker within the viewport (%s px)', async viewport => {
+    const width = vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(viewport)
+    const wrapper=mountPicker(null,false)
+    vi.spyOn(wrapper.get('button[aria-haspopup="listbox"]').element,'getBoundingClientRect').mockReturnValue({left:100,right:540,top:200,bottom:240,width:440,height:40} as DOMRect)
+    await wrapper.get('button[aria-haspopup="listbox"]').trigger('click')
+    const panel=wrapper.get('.group-picker-panel').element as HTMLElement
+    expect(parseFloat(panel.style.width)).toBe(Math.min(440,viewport-24))
+    expect(parseFloat(panel.style.left)).toBeGreaterThanOrEqual(12)
+    expect(parseFloat(panel.style.left)+parseFloat(panel.style.width)).toBeLessThanOrEqual(viewport-12)
+    wrapper.unmount(); width.mockRestore()
+  })
+
 })

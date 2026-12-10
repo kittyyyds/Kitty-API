@@ -585,6 +585,15 @@ func (s *BillingService) initFallbackPricing() {
 		SupportsCacheBreakdown:     false,
 	}, 1.8)
 
+	// Google Antigravity Orchestrator aliases (routed through Gemini 4 pools):
+	// always fall back to their matching Gemini 4 tier price card even when
+	// remote model_pricing.json lacks these orchestrator model IDs.
+	s.fallbackPrices["gemini-pro-orchestrator"] = s.fallbackPrices["gemini-4-neon"]
+	s.fallbackPrices["gemini-pro-orchestrator-neon"] = s.fallbackPrices["gemini-4-neon"]
+	s.fallbackPrices["gemini-pro-orchestrator-argon"] = s.fallbackPrices["gemini-4-argon"]
+	s.fallbackPrices["gemini-pro-orchestrator-carbon"] = s.fallbackPrices["gemini-4-carbon"]
+	s.fallbackPrices["gemini-pro-orchestrator-hydrogen"] = s.fallbackPrices["gemini-4-hydrogen"]
+
 	// Antigravity / AGY & Gemini 2.5/3.x standard 1x base pricing cards
 	s.fallbackPrices["ag-claude-opus-4-6-thinking"] = &ModelPricing{
 		InputPricePerToken:         5e-6,
@@ -1331,6 +1340,21 @@ func (s *BillingService) getFallbackPricing(model string) *ModelPricing {
 		return s.fallbackPrices["gemini-4-hydrogen"]
 	}
 	if strings.Contains(modelLower, "gemini-4-neon") {
+		return s.fallbackPrices["gemini-4-neon"]
+	}
+	if strings.Contains(modelLower, "gemini-pro-orchestrator-argon") {
+		return s.fallbackPrices["gemini-4-argon"]
+	}
+	if strings.Contains(modelLower, "gemini-pro-orchestrator-carbon") {
+		return s.fallbackPrices["gemini-4-carbon"]
+	}
+	if strings.Contains(modelLower, "gemini-pro-orchestrator-hydrogen") {
+		return s.fallbackPrices["gemini-4-hydrogen"]
+	}
+	if strings.Contains(modelLower, "gemini-pro-orchestrator-neon") {
+		return s.fallbackPrices["gemini-4-neon"]
+	}
+	if strings.Contains(modelLower, "gemini-pro-orchestrator") {
 		return s.fallbackPrices["gemini-4-neon"]
 	}
 
@@ -2484,6 +2508,8 @@ type ImagePriceConfig struct {
 	Price1K *float64 // 1K 尺寸价格（nil 表示使用默认值）
 	Price2K *float64 // 2K 尺寸价格（nil 表示使用默认值）
 	Price4K *float64 // 4K 尺寸价格（nil 表示使用默认值）
+	// ModelPrices 可选按模型×分辨率覆盖图片单张价格，命中时优先于分组统一 1K/2K/4K 价格。
+	ModelPrices map[string]map[string]float64
 }
 
 // VideoPriceConfig 视频生成计费配置。所有价格均为**每秒**单价（USD/s），与 xAI 官方计费口径一致。
@@ -2687,8 +2713,11 @@ func (s *BillingService) CalculateVideoCost(model string, resolution string, vid
 
 // getImageUnitPrice 获取图片单价
 func (s *BillingService) getImageUnitPrice(model string, imageSize string, groupConfig *ImagePriceConfig) float64 {
-	// 优先使用分组配置的价格
+	// 优先使用分组配置的逐模型覆盖价，再回退到分组统一 1K/2K/4K 价格
 	if groupConfig != nil {
+		if price := LookupImageModelPrice(groupConfig.ModelPrices, model, imageSize); price != nil {
+			return *price
+		}
 		switch imageSize {
 		case "1K":
 			if groupConfig.Price1K != nil {

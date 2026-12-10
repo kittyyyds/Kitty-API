@@ -122,6 +122,10 @@ func (h *GatewayHandler) GeminiCachedContentsCreate(c *gin.Context) {
 
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, modelName)
 	reqModel := modelName
+	if decision := h.checkContentModeration(c, reqLog, apiKey, authSubject, service.ContentModerationProtocolGeminiGenerateContent, reqModel, body); decision != nil && !decision.Allowed {
+		h.googleContentModerationError(c, decision)
+		return
+	}
 	if channelMapping.Mapped {
 		modelName = channelMapping.MappedModel
 	}
@@ -205,6 +209,9 @@ func (h *GatewayHandler) GeminiCachedContentsCreate(c *gin.Context) {
 		account = latest
 		attempts++
 		setOpsSelectedAccount(c, account.ID, account.Platform)
+		if rejectSelectedAccountIfModerated(c, account.ID, accountReleaseFunc, h.googleContentModerationError) {
+			return
+		}
 
 		mappedModel := account.GetMappedModel(modelName)
 		usageFields := clientRequestedUsageFields(c, channelMapping, reqModel, mappedModel)

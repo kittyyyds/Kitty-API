@@ -154,7 +154,7 @@ func (s *SubscriptionExpiryService) smtpConfigured(ctx context.Context) bool {
 	if s == nil || s.notificationEmailService == nil || s.notificationEmailService.emailService == nil {
 		return false
 	}
-	_, err := s.notificationEmailService.emailService.GetSMTPConfig(ctx)
+	err := s.notificationEmailService.emailService.CheckConfigured(ctx)
 	if err == nil {
 		return true
 	}

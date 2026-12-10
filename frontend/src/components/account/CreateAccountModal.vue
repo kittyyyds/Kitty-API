@@ -90,10 +90,10 @@
       <!-- Platform Selection - Segmented Control Style -->
       <div>
         <label class="input-label">{{ t('admin.accounts.platform') }}</label>
-        <div class="mt-2 flex flex-wrap rounded-lg bg-gray-100 p-1 dark:bg-dark-700" data-tour="account-form-platform">
+        <div class="mt-2 flex flex-wrap rounded-lg bg-gray-100 p-1 dark:bg-dark-700" data-tour="account-form-platform" role="radiogroup" :aria-label="t('admin.accounts.platform')">
           <button
             type="button"
-            @click="form.platform = 'anthropic'"
+            @click="form.platform = 'anthropic'" role="radio" :aria-checked="form.platform === 'anthropic'"
             :class="[
               'flex flex-1 items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium transition-all',
               form.platform === 'anthropic'
@@ -101,12 +101,12 @@
                 : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'
             ]"
           >
-            <Icon name="sparkles" size="sm" />
+            <PlatformIcon platform="anthropic" size="sm" />
             Anthropic
           </button>
           <button
             type="button"
-            @click="form.platform = 'openai'"
+            @click="form.platform = 'openai'" role="radio" :aria-checked="form.platform === 'openai'"
             :class="[
               'flex flex-1 items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium transition-all',
               form.platform === 'openai'
@@ -114,24 +114,12 @@
                 : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'
             ]"
           >
-            <svg
-              class="h-4 w-4"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              stroke-width="1.5"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z"
-              />
-            </svg>
+            <PlatformIcon platform="openai" size="sm" />
             OpenAI
           </button>
           <button
             type="button"
-            @click="form.platform = 'gemini'"
+            @click="form.platform = 'gemini'" role="radio" :aria-checked="form.platform === 'gemini'"
             :class="[
               'flex flex-1 items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium transition-all',
               form.platform === 'gemini'
@@ -139,24 +127,12 @@
                 : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'
             ]"
           >
-            <svg
-              class="h-4 w-4"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              stroke-width="1.5"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                d="M12 2l1.5 6.5L20 10l-6.5 1.5L12 18l-1.5-6.5L4 10l6.5-1.5L12 2z"
-              />
-            </svg>
+            <PlatformIcon platform="gemini" size="sm" />
             Gemini
           </button>
           <button
             type="button"
-            @click="form.platform = 'antigravity'"
+            @click="form.platform = 'antigravity'" role="radio" :aria-checked="form.platform === 'antigravity'"
             :class="[
               'flex flex-1 items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium transition-all',
               form.platform === 'antigravity'
@@ -169,7 +145,7 @@
           </button>
           <button
             type="button"
-            @click="form.platform = 'grok'"
+            @click="form.platform = 'grok'" role="radio" :aria-checked="form.platform === 'grok'"
             :class="[
               'flex flex-1 items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium transition-all',
               form.platform === 'grok'
@@ -474,6 +450,7 @@
 
           <!-- Shared policy is collected here; login material remains in VM2. -->
           <button
+            v-if="vmManagedEnabled"
             type="button"
             data-testid="select-vm-managed"
             @click="selectVMManaged"
@@ -4286,7 +4263,8 @@ import AccountGroupModelLimits from '@/components/account/AccountGroupModelLimit
 import { buildGroupAllowedModelsPayload, type GroupAllowedModels } from '@/components/account/groupAllowedModels'
 
 import ProviderAccountImport from '@/components/account/ProviderAccountImport.vue'
-import { providerAccountRateMultiplier, suggestedProviderAccountName, type ProviderAccountSelection } from '@/components/account/providerImport'
+import { providerAccountRateMultiplier, providerImportErrorMessage, suggestedProviderAccountName, type ProviderAccountSelection } from '@/components/account/providerImport'
+import { extractApiErrorMessage } from '@/utils/apiError'
 import { usesImagePriceProbe } from '@/utils/modelPriceProbe'
 import ExtraImageModelsField from '@/components/account/ExtraImageModelsField.vue'
 import { parseExtraImageModels } from '@/utils/extraImageModels'
@@ -4296,6 +4274,7 @@ import { applyGrokMediaProvider, type GrokMediaProvider } from '@/components/acc
 import { ref, reactive, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
+import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 
 import {
   claudeModels,
@@ -4528,8 +4507,11 @@ const emit = defineEmits<{
 }>()
 
 const appStore = useAppStore()
+const vmManagedEnabled = computed(() =>
+  resolveFeatureFlag(appStore.cachedPublicSettings, FeatureFlags.openaiVmManaged)
+)
 const vmManagedSelected = ref(false)
-const isVMManaged = computed(() => form.platform === 'openai' && vmManagedSelected.value && accountCategory.value === 'oauth-based')
+const isVMManaged = computed(() => vmManagedEnabled.value && form.platform === 'openai' && vmManagedSelected.value && accountCategory.value === 'oauth-based')
 const managedWizardOpen = ref(false)
 const vmNameExample = computed(() => form.name.trim() || t('admin.accounts.vmManaged.wizard.namePrefixExample'))
 const managedSettings = ref<OpenAIVMManagedSettings>({group_ids: [], concurrency: 3, priority: 1})
@@ -4851,6 +4833,17 @@ const previewBaseUrl = computed(() =>
 )
 
 const upstreamGroupSource = computed(() => {
+  if (usingProvider.value) {
+    const selected = providerSelection.value
+    return selected
+      ? {
+          platform: form.platform,
+          provider_id: selected.providerId,
+          provider_key_id: selected.keyId,
+          proxy_id: form.proxy_id
+        }
+      : null
+  }
   const baseURL = previewBaseUrl.value
   const apiKey = apiKeyValue.value.trim()
   return baseURL && apiKey
@@ -4859,19 +4852,34 @@ const upstreamGroupSource = computed(() => {
 })
 
 const syncPreviewCredentials = computed(() => {
-  if (usingProvider.value) { const selected = providerSelection.value; return selected ? { platform: form.platform, type: form.type, api_key: '', provider_id: selected.providerId, provider_key_id: selected.keyId } : undefined }
-  if (!apiKeyValue.value.trim()) return undefined
   const modelMapping = buildModelMappingObject(
     modelRestrictionMode.value,
     allowedModels.value,
     modelMappings.value
   )
+  const proxyField = form.proxy_id ? { proxy_id: form.proxy_id } : {}
+  const mappingField = modelMapping ? { model_mapping: modelMapping } : {}
+  if (usingProvider.value) {
+    const selected = providerSelection.value
+    return selected
+      ? {
+          platform: form.platform,
+          type: form.type,
+          provider_id: selected.providerId,
+          provider_key_id: selected.keyId,
+          ...proxyField,
+          ...mappingField
+        }
+      : undefined
+  }
+  if (!apiKeyValue.value.trim()) return undefined
   return {
     platform: form.platform,
     type: form.type,
     base_url: previewBaseUrl.value || undefined,
     api_key: apiKeyValue.value,
-    ...(modelMapping ? { model_mapping: modelMapping } : {})
+    ...proxyField,
+    ...mappingField
   }
 })
 
@@ -5944,7 +5952,10 @@ const submitCreateAccount = async (payload: CreateAccountRequest) => {
       })
       return
     }
-    appStore.showError(error.response?.data?.message || error.response?.data?.detail || t('admin.accounts.failedToCreate'))
+    appStore.showError(
+      providerImportErrorMessage(error, t) ||
+        extractApiErrorMessage(error, t('admin.accounts.failedToCreate'))
+    )
   } finally {
     submitting.value = false
   }

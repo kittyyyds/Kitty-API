@@ -20,6 +20,7 @@ vi.mock('vue-i18n', async () => {
 
 vi.mock('vue-chartjs', () => ({
   Line: {
+    name: 'Line',
     props: ['data', 'options'],
     template: '<div class="chart-data">{{ JSON.stringify(data) }}</div>',
   },
@@ -126,7 +127,7 @@ describe('TokenUsageTrend', () => {
     expect(hitRateDataset.data[0]).toBe(50)
   })
 
-  it('uses the scoped customer palette without changing the default chart variant', () => {
+  it('uses the Editorial palette for customer and management chart variants', async () => {
     document.documentElement.classList.add('dark')
     const trendData = [
       {
@@ -148,11 +149,11 @@ describe('TokenUsageTrend', () => {
     const customerData = JSON.parse(customerWrapper.find('.chart-data').text())
 
     expect(customerData.datasets.map((dataset: any) => dataset.borderColor)).toEqual([
-      '#8eeaff',
-      '#84d9b0',
-      '#ffad68',
-      '#a2b2b6',
-      '#5dbfd0',
+      '#e9a67b',
+      '#8dc49f',
+      '#dfc07c',
+      '#9da9a0',
+      '#d98a5f',
     ])
     expect(customerData.datasets[2].borderDash).toEqual([10, 6])
     expect(customerData.datasets[4].borderDash).toEqual([2, 3, 8, 3])
@@ -162,8 +163,46 @@ describe('TokenUsageTrend', () => {
       global: { stubs: { LoadingSpinner: true } },
     })
     const defaultData = JSON.parse(defaultWrapper.find('.chart-data').text())
-    expect(defaultData.datasets[0].borderColor).toBe('#3b82f6')
-    expect(defaultData.datasets[4].borderColor).toBe('#8b5cf6')
+    expect(defaultData.datasets[0].borderColor).toBe('#c45100')
+    expect(defaultData.datasets[4].borderColor).toBe('#d98a5f')
+
+    document.documentElement.classList.remove('dark')
+    await vi.waitFor(() => {
+      expect(JSON.parse(defaultWrapper.find('.chart-data').text()).datasets[4].borderColor).toBe(
+        '#20211d'
+      )
+    })
+  })
+
+  it('handles null cache_hit_rate safely in tooltip callback without throwing', () => {
+    const wrapper = mount(TokenUsageTrend, {
+      props: {
+        trendData: [
+          {
+            date: '2026-12-03',
+            requests: 1,
+            input_tokens: 100,
+            output_tokens: 50,
+            cache_creation_tokens: 0,
+            cache_read_tokens: 0,
+            cost: 0.01,
+            actual_cost: 0.01,
+          },
+        ],
+      },
+      global: { stubs: { LoadingSpinner: true } },
+    })
+    const lineComp = wrapper.findComponent({ name: 'Line' })
+    const options = lineComp.exists()
+      ? (lineComp.props('options') as any)
+      : ((wrapper.vm as any).lineOptions as any)
+    const labelFn = options.plugins.tooltip.callbacks.label
+    expect(labelFn({ dataset: { yAxisID: 'yPercent', label: 'Cache Hit Rate' }, raw: null })).toBe(
+      'Cache Hit Rate: -'
+    )
+    expect(labelFn({ dataset: { yAxisID: 'yPercent', label: 'Cache Hit Rate' }, raw: 87.64 })).toBe(
+      'Cache Hit Rate: 87.6%'
+    )
   })
 
   it('updates the customer palette when the document theme changes', async () => {
@@ -185,14 +224,14 @@ describe('TokenUsageTrend', () => {
     })
 
     expect(JSON.parse(wrapper.find('.chart-data').text()).datasets[0].borderColor).toBe(
-      '#0a7f90'
+      '#c45100'
     )
 
     document.documentElement.classList.add('dark')
 
     await vi.waitFor(() => {
       expect(JSON.parse(wrapper.find('.chart-data').text()).datasets[0].borderColor).toBe(
-        '#8eeaff'
+        '#e9a67b'
       )
     })
   })

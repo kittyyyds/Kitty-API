@@ -69,6 +69,9 @@ func SetupRouter(
 		return nil
 	}))
 	r.Use(middleware2.ServerTiming(cfg.Server.EnableServerTiming))
+	if settingService != nil && settingService.IPRisk != nil {
+		r.Use(settingService.IPRisk.Middleware())
+	}
 	var connectionRecorder middleware2.ConnectionTraceRecorder
 	var trafficRecorder middleware2.TrafficRecorder
 	if handlers != nil && handlers.Admin != nil && handlers.Admin.Usage != nil {
@@ -142,6 +145,7 @@ func registerRoutes(
 	routes.RegisterModelPlazaRoutes(v1, h, optionalJWTAuth, settingService, panelRateLimiter)
 	routes.RegisterAdminRoutes(v1, h, adminAuth, auditLog, stepUpAuth, settingService, panelRateLimiter)
 	routes.RegisterAPIKeyTestRoutes(r, h, jwtAuth, middleware2.PanelAPIKeyAuth(apiKeyService, subscriptionService, cfg), settingService, opsService, compositeResolver, panelRateLimiter)
+	routes.RegisterStudioRoutes(r, h, jwtAuth, apiKeyService, subscriptionService, opsService, settingService, compositeResolver, cfg, panelRateLimiter)
 	routes.RegisterGatewayRoutes(r, h, apiKeyAuth, apiKeyService, subscriptionService, opsService, settingService, compositeResolver, cfg)
 	routes.RegisterPaymentRoutes(v1, h.Payment, h.PaymentWebhook, h.Admin.Payment, jwtAuth, adminAuth, auditLog, settingService, panelRateLimiter, redisClient)
 

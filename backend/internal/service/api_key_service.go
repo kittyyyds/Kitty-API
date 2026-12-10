@@ -353,6 +353,13 @@ type APIKeyService struct {
 	authInvalidationFailures  atomic.Uint64
 	lastUsedTouchL1           sync.Map // keyID -> nextAllowedAt(time.Time)
 	lastUsedTouchSF           singleflight.Group
+	groupAntiDistillation     *GroupAntiDistillationService
+}
+
+func (s *APIKeyService) SetGroupAntiDistillationService(svc *GroupAntiDistillationService) {
+	if s != nil {
+		s.groupAntiDistillation = svc
+	}
 }
 
 type APIKeyAuthLookupMetrics struct {
@@ -502,6 +509,9 @@ func (s *APIKeyService) ValidateCustomKey(key string) error {
 	if len(key) < 16 {
 		return ErrAPIKeyTooShort
 	}
+	if strings.HasPrefix(strings.ToLower(key), "sk-kst") {
+		return ErrAPIKeyInvalidChars
+	}
 
 	// 检查字符：只允许字母、数字、下划线、连字符
 	for _, c := range key {
@@ -577,6 +587,10 @@ func (s *APIKeyService) incrementAPIKeyErrorCount(ctx context.Context, userID in
 // 对于订阅类型分组：检查用户是否有有效订阅
 // 对于标准类型分组：使用原有的 AllowedGroups 和 IsExclusive 逻辑
 func (s *APIKeyService) canUserBindGroup(ctx context.Context, user *User, group *Group) bool {
+	// 仅创作台可见的分组不对普通 API 密钥开放绑定
+	if group.StudioOnly {
+		return false
+	}
 	// 订阅类型分组：需要有效订阅
 	if group.IsSubscriptionType() {
 		_, err := s.userSubRepo.GetActiveByUserIDAndGroupID(ctx, user.ID, group.ID)
@@ -928,6 +942,9 @@ func (s *APIKeyService) Update(ctx context.Context, id int64, userID int64, req 
 	if apiKey.UserID != userID {
 		return nil, ErrInsufficientPerms
 	}
+	if IsStudioInternalAPIKey(apiKey) {
+		return nil, ErrAPIKeyNotFound
+	}
 
 	// 验证 IP 白名单格式
 	if req.IPWhitelist != nil && len(*req.IPWhitelist) > 0 {
@@ -1166,6 +1183,9 @@ func (s *APIKeyService) Delete(ctx context.Context, id int64, userID int64) erro
 	if ownerID != userID {
 		return ErrInsufficientPerms
 	}
+	if IsStudioInternalAPIKeyValue(key) {
+		return ErrAPIKeyNotFound
+	}
 
 	// 事务内:写审计 + 软删除(tombstone)。
 	if err := s.apiKeyRepo.DeleteWithAudit(ctx, id); err != nil {
@@ -1311,6 +1331,9 @@ func (s *APIKeyService) GetAvailableGroups(ctx context.Context, userID int64) ([
 
 // canUserBindGroupInternal 内部方法，检查用户是否可以绑定分组（使用预加载的订阅数据）
 func (s *APIKeyService) canUserBindGroupInternal(user *User, group *Group, subscribedGroupIDs map[int64]bool) bool {
+	if group.StudioOnly {
+		return false
+	}
 	// 订阅类型分组：需要有效订阅
 	if group.IsSubscriptionType() {
 		return subscribedGroupIDs[group.ID]

@@ -20,7 +20,7 @@ function render(rechargeEnabled = true, isSimple = false, username = '张三') {
     global: { plugins: [createI18n({ legacy: false, locale: 'zh', missingWarn: false, fallbackWarn: false, messages: { zh: { homeOverview: homeMessages.zh } } })], stubs: { Icon: true, RouterLink: RouterLinkStub, CustomerContactDialog: { props: ['show'], emits: ['close'], template: '<div v-if="show" role="dialog"><button @click="$emit(\'close\')">关闭</button></div>' } } },
   })
 }
-describe('welcome card actions and clock', () => {
+describe('quiet welcome card and clock', () => {
   it('greets the current username instead of a hardcoded brand', async () => {
     const wrapper = render(true, false, '  张三  ')
     expect(wrapper.get('h1').text()).toBe('晚上好，张三')
@@ -59,35 +59,14 @@ describe('welcome card actions and clock', () => {
     expect(wrapper.find('h1 b').exists()).toBe(false)
     wrapper.unmount()
   })
-  it('opens the existing support component and links to the balance purchase page', async () => {
+  it('keeps only the requested create-key CTA, without the retired shortcut row or contact dialog', () => {
     const wrapper = render()
-    expect(wrapper.getComponent('.home-welcome-recharge').props('to')).toBe('/purchase')
-    await wrapper.get('.home-welcome-contact').trigger('click')
-    expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
-    await wrapper.get('[role="dialog"] button').trigger('click')
+    expect(wrapper.find('[data-dashboard-quick-actions]').exists()).toBe(false)
+    expect(wrapper.findAllComponents(RouterLinkStub)).toHaveLength(1)
+    expect(wrapper.getComponent(RouterLinkStub).props('to')).toBe('/keys?create=1')
+    expect(wrapper.find('.home-welcome-contact').exists()).toBe(false)
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-  it('respects payment and simple-mode permissions', () => {
-    for (const [enabled, simple] of [[false, false], [true, true]]) {
-      const wrapper = render(enabled, simple)
-      expect(wrapper.find('.home-welcome-recharge').exists()).toBe(false)
-      expect(wrapper.findAllComponents(RouterLinkStub).map(link => link.props('to'))).not.toContain('/purchase')
-      expect(wrapper.find('.home-welcome-contact').exists()).toBe(true)
-      wrapper.unmount()
-    }
-  })
-  it('keeps the shortcuts beside the main actions and offers batch images only with access', async () => {
-    const wrapper = render()
-    const links = () => wrapper.findAllComponents(RouterLinkStub).map(link => link.props('to'))
-    expect(links()).toEqual(['/keys', '/usage', '/redeem', '/purchase'])
-    expect(wrapper.get('[data-testid="home-shortcuts"]').findAll('a')).toHaveLength(3)
-    expect(refreshBatchImageAccess).toHaveBeenCalledTimes(1)
-    canUseBatchImage.value = true
-    await wrapper.vm.$nextTick()
-    expect(links()).toEqual(['/keys', '/usage', '/batch-image', '/redeem', '/purchase'])
-    // The tab above the card already says "overview".
-    expect(wrapper.find('.home-welcome-badge').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="daily-quote"]').text()).not.toBe('')
     wrapper.unmount()
   })
   it('updates a page kept open across midnight and stops its timer on unmount', async () => {

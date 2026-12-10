@@ -229,10 +229,17 @@ func (r *providerRemote) requestData(ctx context.Context, method, path string, b
 	}
 	defer func() { _ = res.Body.Close() }()
 	operation := providerOperation(path)
-	decoder := json.NewDecoder(io.LimitReader(res.Body, providerKeyResponseLimit))
+	raw, readErr := io.ReadAll(io.LimitReader(res.Body, providerKeyResponseLimit))
+	if readErr != nil {
+		return nil, nil, fmt.Errorf("provider request failed: %w", readErr)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
 	var envelope map[string]any
 	if err := decoder.Decode(&envelope); err != nil || envelope == nil {
+		if isCloudflareChallenge(res, raw) {
+			return nil, nil, errProviderChallenge
+		}
 		switch {
 		case res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden:
 			return nil, nil, errProviderAuthentication
@@ -243,11 +250,8 @@ func (r *providerRemote) requestData(ctx context.Context, method, path string, b
 		}
 	}
 	message := providerMessage(envelope)
-	if envelope["reason"] == "TURNSTILE_VERIFICATION_FAILED" || envelope["code"] == "TURNSTILE_VERIFICATION_FAILED" || strings.Contains(strings.ToLower(message), "turnstile") {
-		return nil, nil, errProviderTurnstile
-	}
-	if err := newAPIAccessError(envelope); err != nil {
-		return nil, nil, err
+	if classified := classifyProviderEnvelopeError(envelope, message); classified != nil {
+		return nil, nil, classified
 	}
 	// A 403 with a message is an application refusal (for example a group
 	// the user may not bind), not a failed login.
@@ -258,7 +262,7 @@ func (r *providerRemote) requestData(ctx context.Context, method, path string, b
 	if success, ok := envelope["success"].(bool); ok && !success {
 		failed = true
 	}
-	if code, ok := number(envelope["code"]); ok && code != 0 {
+	if code, ok := number(envelope["code"]); ok && code != 0 && code != 200 {
 		failed = true
 	}
 	if failed {

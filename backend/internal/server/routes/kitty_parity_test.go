@@ -27,15 +27,18 @@ func TestKittyRouteParityAndRetirementContract(t *testing.T) {
 		Gateway: &handler.GatewayHandler{},
 		OpenAIGateway: &handler.OpenAIGatewayHandler{},
 		Admin: &handler.AdminHandlers{
-			Group:     &admin.GroupHandler{},
-			User:      &admin.UserHandler{},
-			Account:   &admin.AccountHandler{},
-			Channel:   &admin.ChannelHandler{},
-			Dashboard: &admin.DashboardHandler{},
-			Ops:       &admin.OpsHandler{},
-			Setting:   &admin.SettingHandler{},
-			Usage:     &admin.UsageHandler{},
-			Payment:   &admin.PaymentHandler{},
+			Group:       &admin.GroupHandler{},
+			User:        &admin.UserHandler{},
+			Account:     &admin.AccountHandler{},
+			Channel:     &admin.ChannelHandler{},
+			Dashboard:   &admin.DashboardHandler{},
+			Ops:         &admin.OpsHandler{},
+			Setting:       &admin.SettingHandler{},
+			Announcement:  &admin.AnnouncementHandler{},
+			Usage:         &admin.UsageHandler{},
+			Payment:       &admin.PaymentHandler{},
+			RiskDistill:   &admin.RiskDistillHandler{},
+			JevModeration: &admin.JevModerationHandler{},
 		},
 		Kitty: &handler.KittyModules{
 			BillingExport:      &admin.BillingExportHandler{},
@@ -123,16 +126,46 @@ func TestKittyRouteParityAndRetirementContract(t *testing.T) {
 		"DELETE /api/v1/admin/groups/:id/user-denied-models",
 		"GET /api/v1/admin/settings/openai-response-header-timeout",
 		"PUT /api/v1/admin/settings/openai-response-header-timeout",
+		// Standalone risk_distill admin routes (built-in risk center retired by 957)
+		"GET /api/v1/admin/risk-control/distill/config",
+		"PUT /api/v1/admin/risk-control/distill/config",
+		"GET /api/v1/admin/risk-control/distill/status",
+		"POST /api/v1/admin/risk-control/distill/test",
+		"DELETE /api/v1/admin/risk-control/distill/strikes/:user_id",
+		"GET /api/v1/admin/risk-control/distill/logs",
+		// 风控内容1（JEV 问答库 + Prescreen）管理端点
+		"GET /api/v1/admin/jev-moderation/config",
+		"PUT /api/v1/admin/jev-moderation/config",
+		"GET /api/v1/admin/jev-moderation/status",
+		"POST /api/v1/admin/jev-moderation/test",
+		"POST /api/v1/admin/jev-moderation/keys/resume",
+		"GET /api/v1/admin/jev-moderation/logs",
+		"GET /api/v1/admin/jev-moderation/logs/:id",
+		// 公告分类与双置顶管理端点
+		"GET /api/v1/admin/announcements/stats",
+		"POST /api/v1/admin/announcements/:id/pin",
+		"POST /api/v1/admin/announcements/:id/category-pin",
 	}
 	for _, route := range requiredKittyRoutes {
 		require.True(t, registered[route], "missing required Kitty route: %s", route)
 	}
 
-	// Retired 950/952 routes MUST return 404 (matches live .24 extra_checks.py contract)
+	// Retired built-in risk center routes MUST return 404
 	retiredEndpoints := []struct {
 		method string
 		path   string
 	}{
+		{http.MethodGet, "/api/v1/admin/risk-control/config"},
+		{http.MethodPut, "/api/v1/admin/risk-control/config"},
+		{http.MethodGet, "/api/v1/admin/risk-control/status"},
+		{http.MethodGet, "/api/v1/admin/risk-control/logs"},
+		{http.MethodGet, "/api/v1/admin/risk-control/usage-policy"},
+		{http.MethodPut, "/api/v1/admin/risk-control/usage-policy"},
+		{http.MethodGet, "/api/v1/admin/risk-control/usage-policy/stats"},
+		{http.MethodGet, "/api/v1/admin/security-policy/keywords/builtin"},
+		{http.MethodGet, "/api/v1/admin/security-policy/keywords"},
+		{http.MethodPost, "/api/v1/admin/security-policy/keywords"},
+		{http.MethodPost, "/api/v1/admin/security-policy/sessions/unblock"},
 		{http.MethodGet, "/api/v1/admin/security-policy/config"},
 		{http.MethodGet, "/api/v1/admin/security-policy/logs"},
 		{http.MethodGet, "/api/v1/admin/content-moderation/config"},

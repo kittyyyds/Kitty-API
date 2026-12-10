@@ -23,7 +23,7 @@ describe('announcement read confirmation', () => {
     markRead.mockRejectedValue(new Error('offline'))
     const wrapper = mount(AnnouncementBell, { global: { stubs: { Teleport: true, Transition: true, Icon: true } } })
     await wrapper.get('button').trigger('click')
-    await wrapper.get('.group.relative').trigger('click')
+    await wrapper.get('.announcement-list-item').trigger('click')
     await flushPromises()
     const confirm = () => wrapper.findAll('button').find(button => button.text() === 'announcements.markRead')!
     await confirm().trigger('click')
@@ -38,5 +38,29 @@ describe('announcement read confirmation', () => {
     expect(showSuccess).toHaveBeenCalledWith('announcements.markedAsRead')
     expect(wrapper.find('.markdown-body').exists()).toBe(false)
     expect(useAnnouncementStore().unreadCount).toBe(0)
+  })
+
+  it('filters announcements by category and resets empty category filters', async () => {
+    useAnnouncementStore().announcements = [
+      { id: 1, title: 'Global Note', content: 'Sys', category: 'system', is_pinned: true, notify_mode: 'silent', created_at: '2026-09-30', updated_at: '2026-09-30' },
+      { id: 2, title: 'Price Update', content: 'Rate', category: 'pricing', is_category_pinned: true, notify_mode: 'silent', created_at: '2026-09-30', updated_at: '2026-09-30' }
+    ]
+    const wrapper = mount(AnnouncementBell, { global: { stubs: { Teleport: true, Transition: true, Icon: true } } })
+    await wrapper.get('button.announcement-header-button').trigger('click')
+
+    expect(wrapper.findAll('.announcement-list-item')).toHaveLength(2)
+    expect(wrapper.text()).toContain('announcements.globalPinned')
+    expect(wrapper.text()).toContain('announcements.categoryPinned')
+
+    await wrapper.get('[data-announcement-category="pricing"]').trigger('click')
+    expect(wrapper.findAll('.announcement-list-item')).toHaveLength(1)
+    expect(wrapper.get('.announcement-list-item').text()).toContain('Price Update')
+
+    await wrapper.get('[data-announcement-category="model"]').trigger('click')
+    expect(wrapper.findAll('.announcement-list-item')).toHaveLength(0)
+    expect(wrapper.text()).toContain('announcements.emptyCategory')
+
+    await wrapper.findAll('button').find(b => b.text() === 'announcements.showAll')!.trigger('click')
+    expect(wrapper.findAll('.announcement-list-item')).toHaveLength(2)
   })
 })

@@ -44,6 +44,10 @@ func enabledVisibleMethodsForProvider(providerKey, supportedTypes string) []stri
 				break
 			}
 		}
+	case payment.TypeAlipayBill:
+		for _, supportedType := range splitTypes(supportedTypes) {
+			addMethod(supportedType)
+		}
 	case payment.TypeEasyPay:
 		for _, supportedType := range splitTypes(supportedTypes) {
 			addMethod(supportedType)

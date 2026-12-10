@@ -1,66 +1,35 @@
 <template>
-  <div class="relative flex min-h-screen items-center justify-center overflow-hidden p-4">
-    <div class="absolute right-4 top-4 z-20">
+  <div class="auth-studio-shell relative flex min-h-screen items-center justify-center overflow-hidden p-4 sm:p-6">
+    <div class="absolute right-5 top-5 z-20 flex items-center gap-2">
+      <button type="button" class="studio-btn-secondary !h-9 !px-3" @click="toggleTheme">
+        {{ isDark ? '浅色纸感' : '深色炭墨' }}
+      </button>
       <LocaleSwitcher />
     </div>
 
-    <!-- Background -->
-    <div
-      class="absolute inset-0 bg-gradient-to-br from-gray-50 via-primary-50/30 to-gray-100 dark:from-dark-950 dark:via-dark-900 dark:to-dark-950"
-    ></div>
-
-    <!-- Decorative Elements -->
-    <div class="pointer-events-none absolute inset-0 overflow-hidden">
-      <!-- Gradient Orbs -->
-      <div
-        class="absolute -right-40 -top-40 h-80 w-80 rounded-full bg-primary-400/20 blur-3xl"
-      ></div>
-      <div
-        class="absolute -bottom-40 -left-40 h-80 w-80 rounded-full bg-primary-500/15 blur-3xl"
-      ></div>
-      <div
-        class="absolute left-1/2 top-1/2 h-96 w-96 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary-300/10 blur-3xl"
-      ></div>
-
-      <!-- Grid Pattern -->
-      <div
-        class="absolute inset-0 bg-[linear-gradient(rgba(20,184,166,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(20,184,166,0.03)_1px,transparent_1px)] bg-[size:64px_64px]"
-      ></div>
-    </div>
-
-    <!-- Content Container -->
-    <div class="relative z-10 w-full max-w-md">
-      <!-- Logo/Brand -->
-      <div class="mb-8 text-center">
-        <!-- Custom Logo or Default Logo -->
-        <template v-if="settingsLoaded">
-          <div
-            class="mb-4 inline-flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl shadow-lg shadow-primary-500/30"
-          >
-            <img :src="siteLogo || '/logo.svg'" alt="Logo" class="h-full w-full object-contain" />
-          </div>
-          <h1 class="text-gradient mb-2 text-3xl font-bold">
-            {{ siteName }}
-          </h1>
-          <p class="text-sm text-gray-500 dark:text-dark-400">
-            {{ siteSubtitle }}
-          </p>
-        </template>
+    <div class="relative z-10 w-full max-w-[440px]">
+      <div class="mb-7 flex flex-col items-center text-center">
+        <div class="mb-3 flex items-center gap-3">
+          <BrandWordmark :name="siteName" :logo="siteLogo" size="lg" />
+        </div>
+        <p class="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--studio-ink-muted)]">
+          {{ siteSubtitle }}
+        </p>
       </div>
 
-      <!-- Card Container -->
-      <div class="card-glass rounded-2xl p-8 shadow-glass">
+      <div class="auth-studio-card relative p-7 sm:p-8">
+        <div class="pointer-events-none absolute -top-[61px] right-5 hidden sm:block">
+          <KittyMascotSvg variant="coffee" :size="82" />
+        </div>
         <slot />
       </div>
 
-      <!-- Footer Links -->
-      <div class="mt-6 text-center text-sm">
+      <div class="mt-5 text-center text-sm text-[var(--studio-ink-muted)]">
         <slot name="footer" />
       </div>
 
-      <!-- Copyright -->
-      <div class="mt-8 text-center text-xs text-gray-400 dark:text-dark-500">
-        &copy; {{ currentYear }} {{ siteName }}. All rights reserved.
+      <div class="mt-7 text-center font-mono text-[11px] tracking-[0.08em] text-[var(--studio-ink-faint)]">
+        &copy; {{ currentYear }} {{ siteName }} · EDITORIAL RELAY STUDIO
       </div>
     </div>
   </div>
@@ -69,15 +38,20 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { useAppStore } from '@/stores'
+import { useTheme } from '@/composables/useTheme'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
+import BrandWordmark from '@/components/common/BrandWordmark.vue'
+import KittyMascotSvg from '@/components/common/KittyMascotSvg.vue'
 
 const appStore = useAppStore()
+const { isDark, toggleTheme } = useTheme()
 
-const siteName = computed(() => appStore.siteName || 'Kitty奇妙屋')
+const siteName = computed(() => {
+  const raw = appStore.siteName || 'Kitty奇妙屋'
+  return raw === 'Sub2API' ? 'Kitty奇妙屋' : raw
+})
 const siteLogo = computed(() => appStore.brandLogoUrl)
-const siteSubtitle = computed(() => appStore.cachedPublicSettings?.site_subtitle || 'Subscription to API Conversion Platform')
-const settingsLoaded = computed(() => appStore.publicSettingsLoaded)
-
+const siteSubtitle = computed(() => appStore.cachedPublicSettings?.site_subtitle || '中转 · 官方直连 · 极致性价比 · 企业级稳定')
 const currentYear = computed(() => new Date().getFullYear())
 
 onMounted(() => {
@@ -86,7 +60,17 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.text-gradient {
-  @apply bg-gradient-to-r from-primary-600 to-primary-500 bg-clip-text text-transparent;
+.auth-studio-shell {
+  background-color: var(--studio-paper, #f1f2ee);
+  background-image: radial-gradient(color-mix(in srgb, var(--studio-ink, #20211d) 7%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: var(--studio-ink, #20211d);
+}
+
+.auth-studio-card {
+  background: var(--studio-surface, #fffefa);
+  border: 1.5px solid var(--studio-ink, #20211d);
+  border-radius: 24px;
+  box-shadow: var(--studio-pill-shadow, 0 3px 0 #20211d);
 }
 </style>

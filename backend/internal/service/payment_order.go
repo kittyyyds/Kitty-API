@@ -122,7 +122,9 @@ func (s *PaymentService) CreateOrder(ctx context.Context, req CreateOrderRequest
 	if err != nil {
 		return nil, err
 	}
-	resp, err := s.invokeProvider(ctx, order, req, cfg, limitAmount, payAmountStr, payAmount, plan, sel)
+	actualPayAmount := order.PayAmount
+	actualPayAmountStr := payment.FormatAmountForCurrency(actualPayAmount, selectedCurrency)
+	resp, err := s.invokeProvider(ctx, order, req, cfg, limitAmount, actualPayAmountStr, actualPayAmount, plan, sel)
 	if err != nil {
 		_, _ = s.entClient.PaymentOrder.UpdateOneID(order.ID).
 			SetStatus(OrderStatusFailed).
@@ -199,6 +201,13 @@ func (s *PaymentService) createOrderInTx(ctx context.Context, req CreateOrderReq
 	if sel != nil {
 		selectedInstanceID = strings.TrimSpace(sel.InstanceID)
 		selectedProviderKey = strings.TrimSpace(sel.ProviderKey)
+	}
+	if selectedProviderKey == payment.TypeAlipayBill {
+		var allocErr error
+		payAmount, allocErr = s.allocateAlipayBillPayAmountInTx(ctx, tx, sel, payAmount)
+		if allocErr != nil {
+			return nil, allocErr
+		}
 	}
 	b := tx.PaymentOrder.Create().
 		SetUserID(req.UserID).
@@ -315,7 +324,7 @@ func buildPaymentOrderProviderSnapshot(sel *payment.InstanceSelection, req Creat
 		}
 		snapshot["currency"] = payment.DefaultPaymentCurrency
 	}
-	if providerKey == payment.TypeAlipay {
+	if providerKey == payment.TypeAlipay || providerKey == payment.TypeAlipayBill {
 		if merchantAppID := strings.TrimSpace(sel.Config["appId"]); merchantAppID != "" {
 			snapshot["merchant_app_id"] = merchantAppID
 		}
@@ -769,6 +778,7 @@ func buildCreateOrderResponse(order *dbent.PaymentOrder, req CreateOrderRequest,
 		Status:       OrderStatusPending,
 		ResultType:   resultType,
 		PaymentType:  req.PaymentType,
+		ProviderKey:  sel.ProviderKey,
 		OutTradeNo:   order.OutTradeNo,
 		PayURL:       pr.PayURL,
 		QRCode:       pr.QRCode,

@@ -39,13 +39,10 @@ func NewAPIKeyAuthMiddleware(apiKeyService *service.APIKeyService, subscriptionS
 func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscriptionService *service.SubscriptionService, cfg *config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// ── 1. 提取 API Key ──────────────────────────────────────────
-		if rejectInvalidAuthAbuse(c, apiKeyService) {
-			AbortWithError(c, http.StatusTooManyRequests, "INVALID_AUTH_RATE_LIMITED", userfacing.InvalidAuthRateLimited)
-			return
-		}
-
 		if apiKeyHeadersTooLarge(c) {
-			recordInvalidAuthFailure(c, apiKeyService)
+			if rejectAnonymousCredentialFailure(c, apiKeyService, "malformed", false) {
+				return
+			}
 			MarkIngressRejected(c, IngressRejectInvalidAPIKey)
 			AbortWithError(c, http.StatusUnauthorized, "INVALID_API_KEY", userfacing.InvalidAPIKey)
 			return
@@ -54,7 +51,6 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 		queryKey := strings.TrimSpace(c.Query("key"))
 		queryApiKey := strings.TrimSpace(c.Query("api_key"))
 		if queryKey != "" || queryApiKey != "" {
-			recordInvalidAuthFailure(c, apiKeyService)
 			MarkIngressRejected(c, IngressRejectQueryAPIKeyDeprecated)
 			AbortWithError(c, 400, "api_key_in_query_deprecated", userfacing.APIKeyQueryDeprecated)
 			return
@@ -77,7 +73,9 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 			apiKeyString = c.GetHeader("x-api-key")
 		}
 		if len(apiKeyString) > service.MaxAPIKeyCredentialBytes {
-			recordInvalidAuthFailure(c, apiKeyService)
+			if rejectAnonymousCredentialFailure(c, apiKeyService, "malformed", false) {
+				return
+			}
 			MarkIngressRejected(c, IngressRejectInvalidAPIKey)
 			AbortWithError(c, http.StatusUnauthorized, "INVALID_API_KEY", userfacing.InvalidAPIKey)
 			return
@@ -90,7 +88,13 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 
 		// 如果所有header都没有API key
 		if apiKeyString == "" {
-			recordInvalidAuthFailure(c, apiKeyService)
+			reason := "missing"
+			if hasAPIKeyCredentialInput(c) {
+				reason = "malformed"
+			}
+			if rejectAnonymousCredentialFailure(c, apiKeyService, reason, false) {
+				return
+			}
 			if hasAPIKeyCredentialInput(c) {
 				MarkIngressRejected(c, IngressRejectInvalidAPIKey)
 			} else {
@@ -104,8 +108,14 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 
 		apiKey, err := apiKeyService.GetByKey(c.Request.Context(), apiKeyString)
 		if err != nil {
+			if errors.Is(err, service.ErrUserNotFound) {
+				AbortWithError(c, 401, "USER_NOT_FOUND", userfacing.APIKeyUserNotFound)
+				return
+			}
 			if errors.Is(err, service.ErrAPIKeyNotFound) {
-				recordInvalidAuthFailure(c, apiKeyService)
+				if rejectAnonymousCredentialFailure(c, apiKeyService, "unknown", false) {
+					return
+				}
 				MarkIngressRejected(c, IngressRejectInvalidAPIKey)
 				AbortWithError(c, 401, "INVALID_API_KEY", userfacing.InvalidAPIKey)
 				return
@@ -138,6 +148,9 @@ func authenticateLoadedAPIKey(c *gin.Context, apiKey *service.APIKey, apiKeyServ
 	if !apiKey.IsActive() &&
 		apiKey.Status != service.StatusAPIKeyExpired &&
 		apiKey.Status != service.StatusAPIKeyQuotaExhausted {
+		if apiKey.Status == service.StatusAPIKeyDisabled && rejectAnonymousCredentialFailure(c, apiKeyService, "disabled", false) {
+			return
+		}
 		MarkIngressRejected(c, IngressRejectAPIKeyDisabled)
 		AbortWithError(c, 401, "API_KEY_DISABLED", userfacing.APIKeyDisabled)
 		return
@@ -171,6 +184,7 @@ func authenticateLoadedAPIKey(c *gin.Context, apiKey *service.APIKey, apiKeyServ
 		AbortWithError(c, 401, "USER_INACTIVE", userfacing.UserInactive)
 		return
 	}
+	anonymousCredentialSuccess(c)
 	if abortIfAPIKeyGroupUnavailable(c, apiKey) {
 		return
 	}
@@ -179,11 +193,10 @@ func authenticateLoadedAPIKey(c *gin.Context, apiKey *service.APIKey, apiKeyServ
 	}
 	ctx := context.WithValue(c.Request.Context(), ctxkey.UserID, apiKey.User.ID)
 	c.Request = c.Request.WithContext(ctx)
-	billingInfoRequest := c.Request.URL.Path == "/v1/sub2api/billing"
-	// Async image task polling only reads data that already belongs to the
-	// authenticated key and must remain available after the completed
-	// generation consumes the key's remaining balance.
-	skipBilling := c.Request.URL.Path == "/v1/usage" || billingInfoRequest || isAsyncImageTaskRead(c.Request.Method, c.Request.URL.Path)
+	billingInfoRequest := c.Request.URL.Path == "/v1/sub2api/billing" || c.Request.URL.Path == "/v1/sub2api/group-health"
+	// Async image task polling and read-only accounting/health endpoints only read data
+	// belonging to the authenticated key and must remain available without billing checks.
+	skipBilling := c.Request.URL.Path == "/v1/usage" || c.Request.URL.Path == "/v1/usage/records" || billingInfoRequest || isAsyncImageTaskRead(c.Request.Method, c.Request.URL.Path)
 
 	// ── 4. SimpleMode → early return ─────────────────────────────
 

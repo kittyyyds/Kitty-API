@@ -123,12 +123,15 @@
   <div
     v-else
     ref="tableWrapperRef"
+    :tabindex="layout === 'table' && isScrollable ? 0 : undefined"
+    :role="layout === 'table' ? 'region' : undefined"
     class="table-wrapper"
     :class="{
       'actions-expanded': actionsExpanded,
       'is-scrollable': isScrollable
     }"
   >
+    <slot v-if="isScrollable" name="scroll-hint" />
     <table class="w-full min-w-max divide-y divide-gray-200 dark:divide-dark-700">
       <thead class="table-header bg-gray-50 dark:bg-dark-800">
         <tr>
@@ -464,7 +467,8 @@ onUnmounted(() => {
 })
 
 interface Props {
-  layout?: 'responsive' | 'cards'
+  /** 'table' retains a horizontally scrollable ledger even on phones. */
+  layout?: 'responsive' | 'cards' | 'table'
   /** Optional two-column mobile layout. Desktop table and other callers are unchanged. */
   mobileCardGrid?: boolean
   columns: Column[]
@@ -704,7 +708,7 @@ const resolveStableRowKey = (row: any): string | number | undefined => {
 
 const resolveRowKey = (row: any, index: number) => resolveStableRowKey(row) ?? index
 
-const showCards = computed(() => props.layout === 'cards' || !isDesktopViewport.value)
+const showCards = computed(() => props.layout === 'cards' || (props.layout === 'responsive' && !isDesktopViewport.value))
 
 const dataColumns = computed(() => props.columns.filter((column) => column.key !== 'actions'))
 const sortableColumns = computed(() => props.columns.filter((column) => column.sortable))
@@ -1107,23 +1111,9 @@ defineExpose({
   z-index: 220; /* 高于普通表头单元格和表体固定列 */
 }
 
-/* 表体 sticky 列背景 */
-tbody .sticky-col {
-  background-color: white;
-}
-
-.dark tbody .sticky-col {
-  background-color: rgb(17 24 39);
-}
-
-/* hover 状态保持 */
-tbody tr:hover .sticky-col {
-  background-color: rgb(249 250 251);
-}
-
-.dark tbody tr:hover .sticky-col {
-  background-color: rgb(31 41 55);
-}
+/* Opaque shared surfaces keep sticky columns readable in both themes. */
+tbody .sticky-col { background-color:var(--studio-table-surface, white); }
+tbody tr:hover .sticky-col { background-color:var(--studio-table-hover, rgb(249 250 251)); }
 
 /* 阴影只在可滚动时显示 */
 /* 单列固定右侧阴影 */

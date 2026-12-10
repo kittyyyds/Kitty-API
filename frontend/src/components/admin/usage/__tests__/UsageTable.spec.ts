@@ -7,6 +7,7 @@ const ipGeoMocks = vi.hoisted(() => ({
 const appStoreMocks = vi.hoisted(() => ({
   showSuccess: vi.fn(),
   showError: vi.fn(),
+  cachedPublicSettings: undefined as Record<string, unknown> | undefined,
 }))
 
 vi.mock('@/utils/ipGeoLookup', () => ipGeoMocks)
@@ -35,6 +36,9 @@ const localizedMessages: Record<'en' | 'zh', Record<string, string>> = {
 const messages: Record<string, string> = {
   'usage.outputTps': 'Output TPS',
   'usage.latencyTps': 'Avg speed',
+  'usage.latencyTpsShort': 'TPS',
+  'usage.cacheHit': 'Cache hit',
+  'usage.cacheShort': 'Cache',
   'admin.usage.userDeletedBadge': 'Deleted',
   'usage.costDetails': 'Cost Breakdown',
   'admin.usage.inputCost': 'Input Cost',
@@ -178,7 +182,8 @@ describe('admin UsageTable tooltip', () => {
       global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
     })
     expect(wrapper.findAll('[data-testid="output-tps"]').map(cell => cell.text())).toEqual(['50.0 tok/s', '—', '—'])
-    expect(wrapper.text()).toContain('Avg speed')
+    expect(wrapper.findAll('[data-testid="latency-perf-metrics"]')).toHaveLength(3)
+    expect(wrapper.text()).toContain('TPS')
   })
 
   beforeEach(() => {
@@ -396,12 +401,63 @@ describe('admin UsageTable tooltip', () => {
 
     expect(wrapper.get('[data-testid="cache-read-tokens-cell"]').text()).toBe('800')
     expect(wrapper.get('[data-testid="cache-creation-tokens-cell"]').text()).toBe('100')
-    expect(wrapper.get('[data-testid="cache-hit-rate-cell"]').text()).toBe('80.0%')
+    expect(wrapper.find('[data-testid="cache-hit-rate-cell"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="cache-hit-rate"]').text()).toBe('80.0%')
 
     await wrapper.findAll('.group.relative')[0].trigger('mouseenter')
     await nextTick()
 
     expect(wrapper.get('[data-testid="token-cache-hit-rate-tooltip"]').text()).toContain('80.00%')
+  })
+
+  it('keeps token and latency cache hit rates aligned for sync and multimodal rows', () => {
+    const syncRow = {
+      ...baseImageRow,
+      request_id: 'req-sync-no-cache-rate',
+      request_type: 'sync',
+      stream: false,
+      billing_mode: 'token',
+      image_count: 0,
+      input_tokens: 200,
+      cache_read_tokens: 800,
+    }
+    const multimodalStreamRow = {
+      ...baseImageRow,
+      request_id: 'req-multimodal-stream-cache-rate',
+      request_type: 'stream',
+      stream: true,
+      billing_mode: 'token',
+      image_count: 0,
+      input_tokens: 1200,
+      image_input_tokens: 1000,
+      cache_creation_tokens: 0,
+      cache_read_tokens: 800,
+    }
+
+    const wrapper = mount(UsageTable, {
+      props: {
+        data: [syncRow, multimodalStreamRow],
+        loading: false,
+        columns: [],
+      },
+      global: {
+        stubs: {
+          DataTable: DataTableStub,
+          EmptyState: true,
+          Icon: true,
+          Teleport: true,
+        },
+      },
+    })
+
+    const syncEl = wrapper.get('[data-request-id="req-sync-no-cache-rate"]')
+    expect(syncEl.find('[data-testid="cache-hit-rate-cell"]').exists()).toBe(false)
+    expect(syncEl.get('[data-testid="cache-hit-rate"]').text()).toBe('—')
+
+    const multiEl = wrapper.get('[data-request-id="req-multimodal-stream-cache-rate"]')
+    expect(multiEl.find('[data-testid="cache-hit-rate-cell"]').exists()).toBe(false)
+    expect(multiEl.get('[data-testid="cache-hit-rate"]').text()).toBe('80.0%')
+    wrapper.unmount()
   })
 
   it.each(['token', 'image', 'per_request'])('keeps eight decimal places in %s cost details', async (billingMode) => {
@@ -1098,5 +1154,94 @@ describe.each([
     await nextTick()
 
     expect(document.body.querySelector(`[data-testid="${testId}"]`)).toBeNull()
+  })
+})
+
+describe('UsageTable public display visibility settings', () => {
+  const tokenRow = {
+    ...baseImageRow,
+    request_id: 'req-visibility-1',
+    model: 'claude-sonnet-4',
+    upstream_response_model: 'claude-sonnet-4-20250514',
+    billing_mode: 'token',
+    image_count: 0,
+    stream: true,
+    request_type: 'stream',
+    input_tokens: 100,
+    output_tokens: 50,
+    cache_read_tokens: 300,
+    cache_creation_tokens: 0,
+    long_context_billing_applied: true,
+  }
+
+  afterEach(() => {
+    appStoreMocks.cachedPublicSettings = undefined
+  })
+
+  function mountTable(extraProps: Record<string, unknown> = {}) {
+    return mount(UsageTable, {
+      props: {
+        data: [tokenRow],
+        loading: false,
+        columns: [],
+        ...extraProps,
+      },
+      global: {
+        stubs: {
+          DataTable: DataTableStub,
+          EmptyState: true,
+          Icon: true,
+          Teleport: true,
+        },
+      },
+    })
+  }
+
+  it('hides cache hit rate for user audience unless usage_show_cache_rate_to_users is true', () => {
+    appStoreMocks.cachedPublicSettings = {
+      usage_show_cache_rate: true,
+      usage_show_cache_rate_to_users: false,
+    }
+    const userHidden = mountTable({ cacheRateAudience: 'user' })
+    expect(userHidden.find('[data-testid="cache-hit-rate-cell"]').exists()).toBe(false)
+    expect(userHidden.find('[data-testid="cache-hit-rate"]').exists()).toBe(false)
+
+    const adminShown = mountTable({ cacheRateAudience: 'admin' })
+    expect(adminShown.find('[data-testid="cache-hit-rate-cell"]').exists()).toBe(false)
+    expect(adminShown.find('[data-testid="cache-hit-rate"]').exists()).toBe(true)
+
+    appStoreMocks.cachedPublicSettings = {
+      usage_show_cache_rate: true,
+      usage_show_cache_rate_to_users: true,
+    }
+    const userShown = mountTable({ cacheRateAudience: 'user' })
+    expect(userShown.find('[data-testid="cache-hit-rate-cell"]').exists()).toBe(false)
+    expect(userShown.find('[data-testid="cache-hit-rate"]').exists()).toBe(true)
+
+    appStoreMocks.cachedPublicSettings = {
+      usage_show_cache_rate: false,
+      usage_show_cache_rate_to_users: true,
+    }
+    const globalOffAdmin = mountTable({ cacheRateAudience: 'admin' })
+    expect(globalOffAdmin.find('[data-testid="cache-hit-rate-cell"]').exists()).toBe(false)
+    expect(globalOffAdmin.find('[data-testid="cache-hit-rate"]').exists()).toBe(false)
+  })
+
+  it('respects usage_show_long_context_badge and usage_show_upstream_response_model_to_users', () => {
+    appStoreMocks.cachedPublicSettings = {
+      usage_show_long_context_badge: false,
+      usage_show_upstream_response_model_to_users: false,
+    }
+    const hidden = mountTable({ cacheRateAudience: 'user' })
+    expect(hidden.find('[data-testid="long-context-billing-marker"]').exists()).toBe(false)
+    expect(hidden.find('[data-testid="user-upstream-response-model"]').exists()).toBe(false)
+
+    appStoreMocks.cachedPublicSettings = {
+      usage_show_long_context_badge: true,
+      usage_show_upstream_response_model_to_users: true,
+    }
+    const shown = mountTable({ cacheRateAudience: 'user' })
+    expect(shown.find('[data-testid="long-context-billing-marker"]').exists()).toBe(true)
+    expect(shown.get('[data-testid="user-upstream-response-model"]').text()).toContain('claude-sonnet-4-20250514')
   })
 })

@@ -94,7 +94,7 @@ func (s *AccountTestService) RunTestBackgroundWithPromptAndReasoning(ctx context
 	}, nil
 }
 
-// KittyIntelligenceScheduler runs due per-account intelligence test schedules on a 1-minute tick.
+// KittyIntelligenceScheduler runs due per-account intelligence test schedules on a 10-second tick.
 type KittyIntelligenceScheduler struct {
 	accountTestSvc *AccountTestService
 	ctx            context.Context
@@ -114,7 +114,7 @@ func (s *KittyIntelligenceScheduler) Start() {
 	}
 	s.startOnce.Do(func() {
 		go func() {
-			ticker := time.NewTicker(time.Minute)
+			ticker := time.NewTicker(10 * time.Second)
 			defer ticker.Stop()
 			for {
 				select {

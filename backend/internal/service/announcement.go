@@ -21,6 +21,12 @@ const (
 )
 
 const (
+	AnnouncementCategorySystem  = domain.AnnouncementCategorySystem
+	AnnouncementCategoryPricing = domain.AnnouncementCategoryPricing
+	AnnouncementCategoryModel   = domain.AnnouncementCategoryModel
+)
+
+const (
 	AnnouncementConditionTypeSubscription = domain.AnnouncementConditionTypeSubscription
 	AnnouncementConditionTypeBalance      = domain.AnnouncementConditionTypeBalance
 )
@@ -48,6 +54,10 @@ var (
 		"ANNOUNCEMENT_NOTIFY_MODE_INVALID",
 		"announcement notify_mode is invalid",
 	)
+	ErrAnnouncementInvalidCategory = infraerrors.BadRequest(
+		"ANNOUNCEMENT_CATEGORY_INVALID",
+		"announcement category is invalid",
+	)
 	ErrAnnouncementInvalidSchedule = infraerrors.BadRequest(
 		"ANNOUNCEMENT_TIME_RANGE_INVALID",
 		"starts_at must be before ends_at",
@@ -62,9 +72,22 @@ type AnnouncementCondition = domain.AnnouncementCondition
 
 type Announcement = domain.Announcement
 
+type AnnouncementStats struct {
+	Total          int64 `json:"total"`
+	Active         int64 `json:"active"`
+	GlobalPinned   int64 `json:"global_pinned"`
+	CategoryPinned int64 `json:"category_pinned"`
+}
+
+type AnnouncementPinResult struct {
+	Announcement           *Announcement `json:"announcement"`
+	ReplacedAnnouncementID *int64        `json:"replaced_announcement_id,omitempty"`
+}
+
 type AnnouncementListFilters struct {
-	Status string
-	Search string
+	Status   string
+	Category string
+	Search   string
 }
 
 type AnnouncementRepository interface {
@@ -75,6 +98,9 @@ type AnnouncementRepository interface {
 
 	List(ctx context.Context, params pagination.PaginationParams, filters AnnouncementListFilters) ([]Announcement, *pagination.PaginationResult, error)
 	ListActive(ctx context.Context, now time.Time) ([]Announcement, error)
+	ToggleGlobalPin(ctx context.Context, id int64, actorID *int64) (*AnnouncementPinResult, error)
+	ToggleCategoryPin(ctx context.Context, id int64, actorID *int64) (*AnnouncementPinResult, error)
+	Stats(ctx context.Context) (*AnnouncementStats, error)
 }
 
 type AnnouncementReadRepository interface {

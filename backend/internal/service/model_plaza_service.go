@@ -255,7 +255,7 @@ func (s *ModelPlazaService) fillDisplayPricing(ctx context.Context, m *PlazaMode
 			return
 		}
 	}
-	m.Pricing = plazaImageDisplayPricing(m.Pricing, g)
+	m.Pricing = plazaImageDisplayPricing(m.Pricing, g, m.Name)
 }
 
 // plazaPricingFromSchedule 把阶梯表压成展示用的 ChannelModelPricing：
@@ -304,11 +304,14 @@ func plazaIntervalsFromTiers(tiers []ContextPricingTier) []PricingInterval {
 // 每档（1K/2K/4K）单价 = 分组图片价 > 渠道同档位价 > 渠道默认按次价，无价的档不展示。
 // 分组未配任何图片价、或定价非图片模式时原样返回。返回克隆，不修改入参
 // （渠道定价指针指向缓存共享数据）。
-func plazaImageDisplayPricing(p *ChannelModelPricing, g *Group) *ChannelModelPricing {
+func plazaImageDisplayPricing(p *ChannelModelPricing, g *Group, modelName string) *ChannelModelPricing {
 	if p == nil || g == nil || p.BillingMode != BillingModeImage {
 		return p
 	}
-	if g.ImagePrice1K == nil && g.ImagePrice2K == nil && g.ImagePrice4K == nil {
+	p1k := g.GetImagePriceForModel(modelName, "1K")
+	p2k := g.GetImagePriceForModel(modelName, "2K")
+	p4k := g.GetImagePriceForModel(modelName, "4K")
+	if p1k == nil && p2k == nil && p4k == nil {
 		return p
 	}
 	channelTierPrice := func(label string) *float64 {
@@ -323,9 +326,9 @@ func plazaImageDisplayPricing(p *ChannelModelPricing, g *Group) *ChannelModelPri
 		label      string
 		groupPrice *float64
 	}{
-		{"1K", g.ImagePrice1K},
-		{"2K", g.ImagePrice2K},
-		{"4K", g.ImagePrice4K},
+		{"1K", p1k},
+		{"2K", p2k},
+		{"4K", p4k},
 	}
 	clone := *p
 	clone.Intervals = make([]PricingInterval, 0, len(tiers))

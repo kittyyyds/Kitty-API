@@ -63,11 +63,17 @@ describe('resolveFeatureFlag', () => {
     expect(isFeatureFlagEnabled(FeatureFlags.subscription)).toBe(false)
   })
 
-  it('controls quality results independently from the channel status page', () => {
+  it('controls quality results independently from the channel status page and fails closed when unconfigured', () => {
     const settings = { channel_quality_public_enabled: false, channel_monitor_enabled: true } as PublicSettings
     expect(resolveFeatureFlag(settings, FeatureFlags.channelQualityPublic)).toBe(false)
     expect(resolveFeatureFlag(settings, FeatureFlags.channelMonitor)).toBe(true)
-    expect(resolveFeatureFlag({}, FeatureFlags.channelQualityPublic)).toBe(true)
+    expect(resolveFeatureFlag({}, FeatureFlags.channelQualityPublic)).toBe(false)
     expect(resolveFeatureFlag({ channel_quality_public_enabled: true }, FeatureFlags.channelQualityPublic)).toBe(true)
+    expect(resolveFeatureFlag({}, FeatureFlags.coupons)).toBe(false)
+    expect(resolveFeatureFlag({ coupons_enabled: true }, FeatureFlags.coupons)).toBe(true)
+    expect(resolveFeatureFlag({}, FeatureFlags.openaiVmManaged)).toBe(false)
+    expect(resolveFeatureFlag({ openai_vm_managed_enabled: true }, FeatureFlags.openaiVmManaged)).toBe(true)
+    expect(resolveFeatureFlag({}, FeatureFlags.promoCode)).toBe(false)
+    expect(resolveFeatureFlag({ promo_code_enabled: true }, FeatureFlags.promoCode)).toBe(true)
   })
 })

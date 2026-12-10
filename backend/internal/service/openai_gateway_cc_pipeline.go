@@ -120,6 +120,9 @@ func (s *OpenAIGatewayService) failoverOpenAIUpstreamHTTPError(
 	upstreamMsg string,
 	upstreamModel string,
 ) *UpstreamFailoverError {
+	if IsUpstreamContextRejection(resp.StatusCode, respBody) {
+		return nil
+	}
 	shouldFailover := s.shouldFailoverOpenAIUpstreamResponse(account, resp.StatusCode, upstreamMsg, respBody)
 	modelReplayAllowed := true
 	if (account == nil || account.Platform != PlatformGrok) && isOpenAIModelUnavailableError(resp.StatusCode, respBody) {

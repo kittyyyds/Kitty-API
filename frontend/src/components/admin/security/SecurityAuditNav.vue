@@ -17,17 +17,11 @@
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 
 defineProps<{ active: string }>()
 const { t } = useI18n()
-// Match the existing sidebar's security group and feature gates.
 const items = computed(() => [
-  ...(isFeatureFlagEnabled(FeatureFlags.riskControl) ? [
-    { path: '/admin/risk-control', label: 'nav.contentModeration' },
-    { path: '/admin/prompt-audit', label: 'nav.promptAudit' },
-    { path: '/admin/safety-prompt-audit', label: 'admin.safetyPromptAudit.nav' },
-  ] : []),
+  { path: '/admin/risk-distill', label: 'nav.riskDistill' },
   { path: '/admin/ip-audit', label: 'ipAudit.title' },
 ])
 </script>

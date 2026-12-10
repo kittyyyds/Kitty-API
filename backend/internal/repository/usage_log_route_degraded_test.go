@@ -319,8 +319,8 @@ func TestUsageLogRepositoryGetStatsWithFiltersRouteDegraded(t *testing.T) {
 			WillReturnRows(sqlmock.NewRows([]string{
 				"inbound_grouped", "upstream_grouped", "inbound_endpoint", "upstream_endpoint",
 				"requests", "input_tokens", "output_tokens", "cache_creation_tokens", "cache_read_tokens",
-				"cost", "actual_cost", "account_cost", "avg_duration_ms",
-			}).AddRow(1, 1, nil, nil, int64(3), int64(2), int64(3), int64(1), int64(3), 1.2, 1.0, 1.2, 20.0))
+				"cost", "actual_cost", "account_cost", "avg_duration_ms", "cache_hit_rate",
+			}).AddRow(1, 1, nil, nil, int64(3), int64(2), int64(3), int64(1), int64(3), 1.2, 1.0, 1.2, 20.0, 0.5))
 		stats, err := repo.GetStatsWithFilters(context.Background(), usagestats.UsageLogFilters{Model: "gpt-6-astra", RouteDegraded: &degraded})
 		require.NoError(t, err)
 		require.Equal(t, int64(3), stats.TotalRequests)

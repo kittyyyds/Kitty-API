@@ -1,5 +1,5 @@
 <template>
-  <section class="card flex h-[620px] min-w-0 flex-col overflow-visible p-0" :aria-label="t('admin.operations.recharge.ordersTitle')" data-testid="recharge-orders-panel">
+  <section class="card flex h-[700px] min-w-0 flex-col overflow-visible p-0" :aria-label="t('admin.operations.recharge.ordersTitle')" data-testid="recharge-orders-panel">
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-4 py-4 dark:border-dark-700 sm:px-5">
       <div class="min-w-0">
         <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.operations.recharge.ordersTitle') }}</h3>
@@ -135,7 +135,7 @@ const statuses = [
   { value: 'unpaid', label: 'admin.operations.recharge.unpaid' }
 ] as const
 const channels = [
-  { value: 'all', label: 'admin.operations.recharge.all' },
+  { value: 'all', label: 'admin.operations.recharge.allChannels' },
   { value: 'code', label: 'admin.operations.recharge.code' },
   { value: 'direct', label: 'admin.operations.recharge.direct' },
   { value: 'manual', label: 'admin.operations.recharge.manual' }

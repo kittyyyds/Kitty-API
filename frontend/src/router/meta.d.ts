@@ -67,6 +67,13 @@ declare module 'vue-router' {
      */
     requiresSupportTickets?: boolean
 
+    /** Opt-in feature route guards for optional/retired backend modules */
+    requiresChannelQualityPublic?: boolean
+    requiresCoupons?: boolean
+    requiresPromoCode?: boolean
+    requiresMCP?: boolean
+    requiresGptDirect?: boolean
+
     /**
      * 是否要求订阅功能开关（subscription_enabled，opt-out）未被显式关闭
      * @default false

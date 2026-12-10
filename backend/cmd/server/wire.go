@@ -125,6 +125,7 @@ func provideCleanup(
 	contentModeration *service.ContentModerationService,
 	pluginManager *service.PluginManager,
 	usagePolicyService *service.UsagePolicyService,
+	riskDistillService *service.RiskDistillService,
 	billingOutboxWorker *service.BillingOutboxWorker,
 	balanceNotify *service.BalanceNotifyService,
 	digestSessions *service.DigestSessionStore,
@@ -188,6 +189,12 @@ func provideCleanup(
 				}
 				return nil
 			}},
+			{"RiskDistillService", func() error {
+				if riskDistillService != nil {
+					riskDistillService.Stop()
+				}
+				return nil
+			}},
 			{"OpsIngressRejectAggregator", func() error {
 				if opsIngressReject != nil {
 					opsIngressReject.Stop()
@@ -214,7 +221,7 @@ func provideCleanup(
 			}},
 			{"ContentModerationRuntime", func() error {
 				if contentModeration != nil {
-					contentModeration.CloseContentModerationRuntime()
+					contentModeration.Stop()
 				}
 				return nil
 			}},

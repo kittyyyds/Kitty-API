@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BrandWordmark from '@/components/common/BrandWordmark.vue'
 import type { HeyRouteCopy } from './heyRouteCopy'
 
 interface Props {
@@ -33,8 +34,7 @@ function scrollToTop(): void {
   <footer class="hr-footer">
     <div class="hr-section-shell">
       <div class="hr-footer-brand">
-        <img :src="siteLogo || '/logo.svg'" :alt="siteName" />
-        <strong>{{ siteName }}</strong>
+        <BrandWordmark :name="siteName" :logo="siteLogo" size="lg" />
       </div>
       <h2>{{ copy.statement }}</h2>
       <p class="hr-footer-note">{{ copy.note }}</p>

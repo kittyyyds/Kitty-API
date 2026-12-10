@@ -221,7 +221,7 @@ html.dark.kitty-console-theme,
 .kitty-console-theme .text-primary-600,
 .kitty-console-theme .text-primary-700 { color: var(--kc-accent-strong); }
 .kitty-console-theme .bg-primary-50 { background: var(--kc-accent-soft); }
-.kitty-console-theme ::selection { background: var(--kc-accent-soft); color: var(--kc-ink); }
+.kitty-console-theme ::selection { background: var(--studio-selection-bg, #f0be92); color: var(--studio-selection-fg, #181915); }
 .kitty-console-theme :is(.table th, .table td) { border-color: var(--kc-line); }
 .kitty-console-theme .table th { color: var(--kc-muted); background: var(--kc-panel-muted); }
 .kitty-console-theme .table td { color: var(--kc-ink); }

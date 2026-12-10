@@ -35,7 +35,7 @@
           </div>
         </template>
         <template #cell-validity_days="{ value, row }">
-          <span class="text-sm">{{ value }} {{ t('payment.admin.' + (row.validity_unit || 'days')) }}</span>
+          <span class="text-sm">{{ value }} {{ validityUnitLabel(row.validity_unit) }}</span>
         </template>
         <template #cell-for_sale="{ value, row }">
           <button
@@ -44,6 +44,9 @@
               'relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
               value ? 'bg-primary-500' : 'bg-gray-300 dark:bg-dark-600'
             ]"
+            role="switch"
+            :aria-checked="!!value"
+            :aria-label="String(row.name || '')"
             @click="toggleForSale(row)"
           >
             <span :class="[
@@ -96,6 +99,11 @@ import { platformTextClass } from '@/utils/platformColors'
 
 const { t } = useI18n()
 const appStore = useAppStore()
+
+function validityUnitLabel(unit?: string): string {
+  const keys: Record<string,string> = { day:'days', days:'days', week:'weeks', weeks:'weeks', month:'months', months:'months', year:'years', years:'years' }
+  return t('payment.admin.' + (keys[unit || 'days'] || 'days'))
+}
 
 function planCurrencySymbol(currency?: string): string {
   return currencySymbol(currency || 'USD')

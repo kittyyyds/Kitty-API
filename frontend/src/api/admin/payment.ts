@@ -25,6 +25,7 @@ export interface AdminPaymentConfig {
   balance_recharge_multiplier: number
   subscription_usd_to_cny_rate: number
   recharge_fee_rate: number
+  recharge_quick_amounts?: number[]
   load_balance_strategy: string
   product_name_prefix: string
   product_name_suffix: string
@@ -45,6 +46,7 @@ export interface UpdatePaymentConfigRequest {
   balance_recharge_multiplier?: number
   subscription_usd_to_cny_rate?: number
   recharge_fee_rate?: number
+  recharge_quick_amounts?: number[]
   load_balance_strategy?: string
   product_name_prefix?: string
   product_name_suffix?: string
@@ -166,6 +168,16 @@ export const adminPaymentAPI = {
   /** Delete a provider instance */
   deleteProvider(id: number) {
     return apiClient.delete(`/admin/payment/providers/${id}`)
+  },
+
+  /** Test provider instance connectivity (e.g. alipay_bill accountlog API) */
+  testProvider(data: { id?: number; provider_key: string; config: Record<string, string> }) {
+    return apiClient.post<{
+      ok: boolean
+      message: string
+      recent_log_count?: number
+      checked_window_minutes?: number
+    }>('/admin/payment/providers/test', data)
   }
 }
 

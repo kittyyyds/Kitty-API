@@ -563,6 +563,7 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		Platform:              platform,
 		RateMultiplier:        input.RateMultiplier,
 		IsExclusive:           input.IsExclusive,
+		StudioOnly:            input.StudioOnly,
 		SecurityPolicyEnabled: input.SecurityPolicyEnabled,
 		SecurityPolicyMode:    NormalizeSecurityPolicyMode(input.SecurityPolicyMode),
 		SecurityPolicyEmailEnabled: func() bool {
@@ -594,6 +595,7 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		ImagePrice1K:                    imagePrice1K,
 		ImagePrice2K:                    imagePrice2K,
 		ImagePrice4K:                    imagePrice4K,
+		ImageModelPrices:                NormalizeImageModelPrices(input.ImageModelPrices),
 		VideoPrice480P:                  videoPrice480P,
 		VideoPrice720P:                  videoPrice720P,
 		VideoPrice1080P:                 videoPrice1080P,
@@ -797,6 +799,9 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	if input.IsExclusive != nil {
 		group.IsExclusive = *input.IsExclusive
 	}
+	if input.StudioOnly != nil {
+		group.StudioOnly = *input.StudioOnly
+	}
 	if input.SecurityPolicyEnabled != nil {
 		group.SecurityPolicyEnabled = *input.SecurityPolicyEnabled
 	}
@@ -904,6 +909,9 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	}
 	if input.ImagePrice4K != nil {
 		group.ImagePrice4K = normalizePrice(input.ImagePrice4K)
+	}
+	if input.ImageModelPrices != nil {
+		group.ImageModelPrices = NormalizeImageModelPrices(input.ImageModelPrices)
 	}
 	if input.VideoPrice480P != nil {
 		group.VideoPrice480P = normalizePrice(input.VideoPrice480P)

@@ -24,8 +24,8 @@
               v-if="showCloseButton"
               type="button"
               @click="emit('close')"
-              class="-mr-2 rounded-xl p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30 focus-visible:ring-offset-2 dark:text-dark-500 dark:hover:bg-dark-700 dark:hover:text-dark-300 dark:focus-visible:ring-offset-dark-900"
-              aria-label="Close modal"
+              class="modal-close-button"
+              :aria-label="t('common.close')"
             >
               <Icon name="x" size="md" />
             </button>
@@ -49,7 +49,9 @@
 <script setup lang="ts">
 import { computed, watch, onMounted, onUnmounted, ref, nextTick } from 'vue'
 import Icon from '@/components/icons/Icon.vue'
+import { useI18n } from 'vue-i18n'
 import { nextDialogId, registerDialog, unregisterDialog, isTopDialog, dialogLayer } from './dialogStack'
+const { t } = useI18n()
 
 // 生成唯一ID以避免多个对话框时ID冲突
 const dialogId = nextDialogId()

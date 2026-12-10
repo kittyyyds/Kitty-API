@@ -1,378 +1,143 @@
 <template>
   <div class="announcement-bell">
-    <!-- 公告入口 -->
-    <button
-      @click="openModal"
-      class="announcement-header-button"
-      :class="{ 'announcement-header-button--unread': unreadCount > 0 }"
-      :aria-label="t('announcements.title')"
-      :title="t('announcements.title')"
-    >
-      <Icon name="bell" size="sm" />
+    <button type="button" @click="isModalOpen = true" class="announcement-header-button" :class="{ 'announcement-header-button--unread': unreadCount > 0 }" :aria-label="t('announcements.title')" :title="t('announcements.title')">
+      <StudioIcon name="bell" size="sm" />
       <span class="announcement-header-button__label">{{ t('announcements.title') }}</span>
-      <!-- 未读红点 -->
-      <span
-        v-if="unreadCount > 0"
-        class="absolute right-1 top-1 flex h-2 w-2"
-      >
-        <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75"></span>
-        <span class="relative inline-flex h-2 w-2 rounded-full bg-red-500"></span>
-      </span>
+      <span v-if="unreadCount > 0" class="announcement-unread-dot" aria-hidden="true"></span>
     </button>
 
-    <!-- 公告列表 Modal -->
-    <Teleport to="body">
-      <Transition name="modal-fade">
-        <div
-          v-if="isModalOpen"
-          class="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-gradient-to-br from-black/70 via-black/60 to-black/70 p-4 pt-[8vh] backdrop-blur-md"
-          @click="closeModal"
+    <BaseDialog :show="isModalOpen" :title="t('announcements.title')" width="wide" content-class="announcement-list-dialog" :close-on-click-outside="true" :z-index="100" @close="isModalOpen = false">
+      <div class="announcement-category-tabs" role="tablist" :aria-label="t('announcements.filterLabel')" data-testid="announcement-category-tabs">
+        <button
+          v-for="cat in categoryTabs"
+          :key="cat.key"
+          type="button"
+          role="tab"
+          class="announcement-category-tab"
+          :class="{ 'is-active': selectedCategory === cat.key }"
+          :aria-selected="selectedCategory === cat.key"
+          :data-announcement-category="cat.key"
+          @click="selectedCategory = cat.key"
         >
-          <div
-            class="w-full max-w-[620px] overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-black/5 dark:bg-dark-800 dark:ring-white/10"
-            @click.stop
-          >
-            <!-- Header with Gradient -->
-            <div class="relative overflow-hidden border-b border-gray-100/80 bg-gradient-to-br from-blue-50/50 to-indigo-50/30 px-6 py-5 dark:border-dark-700/50 dark:from-blue-900/10 dark:to-indigo-900/5">
-              <div class="relative z-10 flex items-start justify-between">
-                <div>
-                  <div class="flex items-center gap-2">
-                    <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-lg shadow-blue-500/30">
-                      <Icon name="bell" size="sm" />
-                    </div>
-                    <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                      {{ t('announcements.title') }}
-                    </h2>
-                  </div>
-                  <p v-if="unreadCount > 0" class="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                    <span class="font-medium text-blue-600 dark:text-blue-400">{{ unreadCount }}</span>
-                    {{ t('announcements.unread') }}
-                  </p>
-                </div>
-                <div class="flex items-center gap-2">
-                  <button
-                    v-if="unreadCount > 0"
-                    @click="markAllAsRead"
-                    :disabled="loading"
-                    class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white shadow-lg shadow-blue-500/30 transition-all hover:bg-blue-700 hover:shadow-xl disabled:opacity-50 dark:bg-blue-500 dark:hover:bg-blue-600"
-                  >
-                    {{ t('announcements.markAllRead') }}
-                  </button>
-                  <button
-                    @click="closeModal"
-                    class="flex h-9 w-9 items-center justify-center rounded-lg bg-white/50 text-gray-500 backdrop-blur-sm transition-all hover:bg-white hover:text-gray-700 dark:bg-dark-700/50 dark:text-gray-400 dark:hover:bg-dark-700 dark:hover:text-gray-300"
-                    :aria-label="t('common.close')"
-                  >
-                    <Icon name="x" size="sm" />
-                  </button>
-                </div>
-              </div>
-              <!-- Decorative gradient -->
-              <div class="absolute right-0 top-0 h-full w-48 bg-gradient-to-l from-indigo-100/20 to-transparent dark:from-indigo-900/10"></div>
-            </div>
+          <span>{{ t(`announcements.categories.${cat.key}`) }}</span>
+          <span class="announcement-category-tab__count">{{ cat.count }}</span>
+        </button>
+      </div>
 
-            <!-- Body -->
-            <div class="max-h-[65vh] overflow-y-auto">
-              <!-- Loading -->
-              <div v-if="loading" class="flex items-center justify-center py-16">
-                <div class="relative">
-                  <div class="h-12 w-12 animate-spin rounded-full border-4 border-gray-200 border-t-blue-600 dark:border-dark-600 dark:border-t-blue-400"></div>
-                  <div class="absolute inset-0 h-12 w-12 animate-pulse rounded-full border-4 border-blue-400/30"></div>
-                </div>
-              </div>
-
-              <!-- Announcements List -->
-              <div v-else-if="announcements.length > 0">
-                <div
-                  v-for="item in announcements"
-                  :key="item.id"
-                  class="group relative flex items-center gap-4 border-b border-gray-100 px-6 py-4 transition-all hover:bg-gray-50 dark:border-dark-700 dark:hover:bg-dark-700/30"
-                  :class="{ 'bg-blue-50/30 dark:bg-blue-900/5': !item.read_at }"
-                  style="min-height: 72px"
-                  @click="openDetail(item)"
-                >
-                  <!-- Status Indicator -->
-                  <div class="flex h-10 w-10 flex-shrink-0 items-center justify-center">
-                    <div
-                      v-if="!item.read_at"
-                      class="relative flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-lg shadow-blue-500/30"
-                    >
-                      <!-- Pulse ring -->
-                      <span class="absolute inline-flex h-full w-full animate-ping rounded-xl bg-blue-400 opacity-75"></span>
-                      <!-- Icon -->
-                      <svg class="relative z-10 h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                      </svg>
-                    </div>
-                    <div
-                      v-else
-                      class="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100 text-gray-400 dark:bg-dark-700 dark:text-gray-600"
-                    >
-                      <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                      </svg>
-                    </div>
-                  </div>
-
-                  <!-- Content -->
-                  <div class="flex min-w-0 flex-1 items-center justify-between gap-4">
-                    <div class="min-w-0 flex-1">
-                      <h3 class="truncate text-sm font-medium text-gray-900 dark:text-white">
-                        {{ item.title }}
-                      </h3>
-                      <div class="mt-1 flex items-center gap-2">
-                        <time class="text-xs text-gray-500 dark:text-gray-400">
-                          {{ formatRelativeTime(item.created_at) }}
-                        </time>
-                        <span
-                          v-if="!item.read_at"
-                          class="inline-flex items-center gap-1 rounded-md bg-blue-100 px-1.5 py-0.5 text-xs font-medium text-blue-700 dark:bg-blue-900/40 dark:text-blue-300"
-                        >
-                          <span class="relative flex h-1.5 w-1.5">
-                            <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-500 opacity-75"></span>
-                            <span class="relative inline-flex h-1.5 w-1.5 rounded-full bg-blue-600"></span>
-                          </span>
-                          {{ t('announcements.unread') }}
-                        </span>
-                      </div>
-                    </div>
-
-                    <!-- Arrow -->
-                    <div class="flex-shrink-0">
-                      <svg
-                        class="h-5 w-5 text-gray-400 transition-transform group-hover:translate-x-1 dark:text-gray-600"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                        stroke-width="2"
-                      >
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
-                      </svg>
-                    </div>
-                  </div>
-
-                  <!-- Unread indicator bar -->
-                  <div
-                    v-if="!item.read_at"
-                    class="absolute left-0 top-0 h-full w-1 bg-gradient-to-b from-blue-500 to-indigo-600"
-                  ></div>
-                </div>
-              </div>
-
-              <!-- Empty State -->
-              <div v-else class="flex flex-col items-center justify-center py-16">
-                <div class="relative mb-4">
-                  <div class="flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-gray-100 to-gray-200 dark:from-dark-700 dark:to-dark-600">
-                    <Icon name="inbox" size="xl" class="text-gray-400 dark:text-gray-500" />
-                  </div>
-                  <div class="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-green-500 text-white">
-                    <svg class="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20">
-                      <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
-                    </svg>
-                  </div>
-                </div>
-                <p class="text-sm font-medium text-gray-900 dark:text-white">{{ t('announcements.empty') }}</p>
-                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('announcements.emptyDescription') }}</p>
-              </div>
-            </div>
-          </div>
+      <div class="announcement-list-toolbar">
+        <div class="announcement-list-summary">
+          <span>{{ t('announcements.totalCount', { count: filteredAnnouncements.length }) }}</span>
+          <span v-if="unreadCount > 0"> · {{ t('announcements.unreadCount', { count: unreadCount }) }}</span>
         </div>
-      </Transition>
-    </Teleport>
-
-    <!-- 公告详情 Modal -->
-    <Teleport to="body">
-      <Transition name="modal-fade">
-        <div
-          v-if="detailModalOpen && selectedAnnouncement"
-          class="fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto bg-gradient-to-br from-black/70 via-black/60 to-black/70 p-4 pt-[6vh] backdrop-blur-md"
-          @click="closeDetail"
-        >
-          <div
-            class="w-full max-w-[780px] overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-black/5 dark:bg-dark-800 dark:ring-white/10"
-            @click.stop
-          >
-            <!-- Header with Decorative Elements -->
-            <div class="relative overflow-hidden border-b border-gray-100 bg-gradient-to-br from-blue-50/80 via-indigo-50/50 to-purple-50/30 px-8 py-6 dark:border-dark-700 dark:from-blue-900/20 dark:via-indigo-900/10 dark:to-purple-900/5">
-              <!-- Decorative background elements -->
-              <div class="absolute right-0 top-0 h-full w-64 bg-gradient-to-l from-indigo-100/30 to-transparent dark:from-indigo-900/20"></div>
-              <div class="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-gradient-to-br from-blue-400/20 to-indigo-500/20 blur-3xl"></div>
-              <div class="absolute -left-4 -bottom-4 h-24 w-24 rounded-full bg-gradient-to-tr from-purple-400/20 to-pink-500/20 blur-2xl"></div>
-
-              <div class="relative z-10 flex items-start justify-between gap-4">
-                <div class="flex-1 min-w-0">
-                  <!-- Icon and Category -->
-                  <div class="mb-3 flex items-center gap-2">
-                    <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-lg shadow-blue-500/30">
-                      <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                      </svg>
-                    </div>
-                    <div class="flex items-center gap-2">
-                      <span class="rounded-lg bg-blue-100 px-2.5 py-1 text-xs font-medium text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">
-                        {{ t('announcements.title') }}
-                      </span>
-                      <span
-                        v-if="!selectedAnnouncement.read_at"
-                        class="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-500 to-indigo-600 px-2.5 py-1 text-xs font-medium text-white shadow-lg shadow-blue-500/30"
-                      >
-                        <span class="relative flex h-2 w-2">
-                          <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75"></span>
-                          <span class="relative inline-flex h-2 w-2 rounded-full bg-white"></span>
-                        </span>
-                        {{ t('announcements.unread') }}
-                      </span>
-                    </div>
-                  </div>
-
-                  <!-- Title -->
-                  <h2 class="mb-3 text-2xl font-bold leading-tight text-gray-900 dark:text-white">
-                    {{ selectedAnnouncement.title }}
-                  </h2>
-
-                  <!-- Meta Info -->
-                  <div class="flex items-center gap-4 text-sm text-gray-600 dark:text-gray-400">
-                    <div class="flex items-center gap-1.5">
-                      <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                      </svg>
-                      <time>{{ formatRelativeWithDateTime(selectedAnnouncement.created_at) }}</time>
-                    </div>
-                    <div class="flex items-center gap-1.5">
-                      <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                      </svg>
-                      <span>{{ selectedAnnouncement.read_at ? t('announcements.read') : t('announcements.unread') }}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Close button -->
-                <button
-                  @click="closeDetail"
-                  class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-white/50 text-gray-500 backdrop-blur-sm transition-all hover:bg-white hover:text-gray-700 hover:shadow-lg dark:bg-dark-700/50 dark:text-gray-400 dark:hover:bg-dark-700 dark:hover:text-gray-300"
-                  :aria-label="t('common.close')"
-                >
-                  <Icon name="x" size="md" />
-                </button>
-              </div>
-            </div>
-
-            <!-- Body with Enhanced Markdown -->
-            <div class="max-h-[60vh] overflow-y-auto bg-white px-8 py-8 dark:bg-dark-800">
-              <!-- Content with decorative border -->
-              <div class="relative">
-                <!-- Decorative left border -->
-                <div class="absolute left-0 top-0 bottom-0 w-1 rounded-full bg-gradient-to-b from-blue-500 via-indigo-500 to-purple-500"></div>
-
-                <div class="pl-6">
-                  <div
-                    class="markdown-body prose prose-sm max-w-none dark:prose-invert"
-                    v-html="renderMarkdown(selectedAnnouncement.content)"
-                  ></div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Footer with Actions -->
-            <div class="border-t border-gray-100 bg-gray-50/50 px-8 py-5 dark:border-dark-700 dark:bg-dark-900/30">
-              <div class="flex items-center justify-between">
-                <div class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-                  <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                  <span>{{ selectedAnnouncement.read_at ? t('announcements.readStatus') : t('announcements.markReadHint') }}</span>
-                </div>
-                <div class="flex items-center gap-3">
-                  <button
-                    @click="closeDetail"
-                    class="rounded-xl border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 shadow-sm transition-all hover:bg-gray-50 hover:shadow dark:border-dark-600 dark:bg-dark-700 dark:text-gray-300 dark:hover:bg-dark-600"
-                  >
-                    {{ t('common.close') }}
-                  </button>
-                  <button
-                    v-if="!selectedAnnouncement.read_at"
-                    @click="markAsReadAndClose(selectedAnnouncement.id)"
-                    class="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-sm font-medium text-white shadow-lg shadow-blue-500/30 transition-all hover:shadow-xl hover:scale-105"
-                  >
-                    <span class="flex items-center gap-2">
-                      <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                      </svg>
-                      {{ t('announcements.markRead') }}
-                    </span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+        <div class="announcement-list-actions">
+          <label class="announcement-unread-toggle">
+            <input v-model="unreadOnly" type="checkbox" />
+            <span>{{ t('announcements.unreadOnly') }}</span>
+          </label>
+          <button v-if="unreadCount > 0" type="button" class="btn btn-secondary btn-sm" :disabled="loading" @click="markAllAsRead">{{ t('announcements.markAllRead') }}</button>
         </div>
-      </Transition>
-    </Teleport>
+      </div>
+
+      <div v-if="loading" class="announcement-empty" role="status"><LoadingSpinner size="md" /><span>{{ t('announcements.loading') }}</span></div>
+      <div v-else-if="filteredAnnouncements.length" class="announcement-list">
+        <button v-for="item in filteredAnnouncements" :key="item.id" type="button" class="announcement-list-item" :class="{ 'announcement-list-item--unread': !item.read_at }" @click="openDetail(item)">
+          <span class="announcement-list-item__icon"><StudioIcon name="bell" size="sm" /></span>
+          <span class="announcement-list-item__content">
+            <span class="announcement-list-item__head">
+              <strong>{{ item.title }}</strong>
+              <span v-if="item.category" class="announcement-badge">{{ t(`announcements.categories.${item.category}`) }}</span>
+              <span v-if="item.is_pinned" class="announcement-badge announcement-badge--pin">{{ t('announcements.globalPinned') }}</span>
+              <span v-if="item.is_category_pinned" class="announcement-badge announcement-badge--board">{{ t('announcements.categoryPinned') }}</span>
+            </span>
+            <time :datetime="item.created_at">{{ formatRelativeTime(item.created_at) }}</time>
+          </span>
+          <span v-if="!item.read_at" class="announcement-status-dot" :aria-label="t('announcements.unread')"></span>
+          <StudioIcon name="arrowRight" size="sm" />
+        </button>
+      </div>
+      <div v-else-if="announcements.length" class="announcement-empty">
+        <StudioIcon name="bell" size="lg" />
+        <p>{{ unreadOnly ? t('announcements.emptyUnread') : t('announcements.emptyCategory') }}</p>
+        <p class="announcement-empty__hint">{{ t('announcements.emptyCategoryDescription') }}</p>
+        <button type="button" class="btn btn-secondary btn-sm" @click="resetFilters">{{ t('announcements.showAll') }}</button>
+      </div>
+      <div v-else class="announcement-empty"><StudioIcon name="bell" size="lg" /><p>{{ t('announcements.empty') }}</p></div>
+      <template #footer><button type="button" class="btn btn-secondary" @click="isModalOpen = false">{{ t('announcements.closeAnnouncement') }}</button></template>
+    </BaseDialog>
+
+    <BaseDialog :show="detailModalOpen" :title="selectedAnnouncement?.title || t('announcements.title')" width="wide" content-class="announcement-detail-dialog" :close-on-click-outside="true" :z-index="110" @close="closeDetail">
+      <AnnouncementContent v-if="selectedAnnouncement" :announcement="selectedAnnouncement"><template #status><span>{{ selectedAnnouncement.read_at ? t('announcements.read') : t('announcements.unread') }}</span></template></AnnouncementContent>
+      <template #footer>
+        <span class="announcement-footer-hint">{{ selectedAnnouncement?.read_at ? t('announcements.readStatus') : t('announcements.markReadHint') }}</span>
+        <button type="button" class="btn btn-secondary" @click="closeDetail">{{ t('common.close') }}</button>
+        <button v-if="selectedAnnouncement && !selectedAnnouncement.read_at" type="button" class="btn btn-primary" @click="markAsReadAndClose(selectedAnnouncement.id)">{{ t('announcements.markRead') }}</button>
+      </template>
+    </BaseDialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
-import { marked } from 'marked'
-import DOMPurify from 'dompurify'
 import { useAppStore } from '@/stores/app'
 import { useAnnouncementStore } from '@/stores/announcements'
-import { formatRelativeTime, formatRelativeWithDateTime } from '@/utils/format'
-import type { UserAnnouncement } from '@/types'
-import Icon from '@/components/icons/Icon.vue'
-import '@/styles/announcement-markdown.css'
+import { formatRelativeTime } from '@/utils/format'
+import type { AnnouncementCategory, UserAnnouncement } from '@/types'
+import StudioIcon from '@/components/icons/StudioIcon.vue'
+import BaseDialog from './BaseDialog.vue'
+import AnnouncementContent from './AnnouncementContent.vue'
+import LoadingSpinner from './LoadingSpinner.vue'
+
+type CategoryTabKey = 'all' | AnnouncementCategory
 
 const { t } = useI18n()
 const appStore = useAppStore()
 const announcementStore = useAnnouncementStore()
-
-// Configure marked
-marked.setOptions({
-  breaks: true,
-  gfm: true,
-})
-
-// Use store state (storeToRefs for reactivity)
 const { announcements, loading } = storeToRefs(announcementStore)
 const unreadCount = computed(() => announcementStore.unreadCount)
-
-// Local modal state
 const isModalOpen = ref(false)
 const detailModalOpen = ref(false)
 const selectedAnnouncement = ref<UserAnnouncement | null>(null)
+const selectedCategory = ref<CategoryTabKey>('all')
+const unreadOnly = ref(false)
 
-// Methods
-function renderMarkdown(content: string): string {
-  if (!content) return ''
-  const html = marked.parse(content) as string
-  return DOMPurify.sanitize(html)
-}
+const categoryTabs = computed(() => {
+  const counts: Record<CategoryTabKey, number> = {
+    all: announcements.value.length,
+    system: 0,
+    pricing: 0,
+    model: 0
+  }
+  for (const item of announcements.value) {
+    const cat = (item.category || 'system') as AnnouncementCategory
+    if (cat in counts) counts[cat]++
+  }
+  return (['all', 'system', 'pricing', 'model'] as const).map((key) => ({
+    key,
+    count: counts[key]
+  }))
+})
 
-function openModal() {
-  isModalOpen.value = true
-}
+const filteredAnnouncements = computed(() =>
+  announcements.value.filter((item) => {
+    if (unreadOnly.value && item.read_at) return false
+    if (selectedCategory.value !== 'all' && (item.category || 'system') !== selectedCategory.value) return false
+    return true
+  })
+)
 
-function closeModal() {
-  isModalOpen.value = false
+function resetFilters() {
+  selectedCategory.value = 'all'
+  unreadOnly.value = false
 }
 
 function openDetail(announcement: UserAnnouncement) {
   selectedAnnouncement.value = announcement
   detailModalOpen.value = true
-  if (!announcement.read_at) {
-    markAsRead(announcement.id)
-  }
+  if (!announcement.read_at) void markAsRead(announcement.id)
 }
-
-function closeDetail() {
-  detailModalOpen.value = false
-  selectedAnnouncement.value = null
-}
-
+function closeDetail() { detailModalOpen.value = false }
 async function markAsRead(id: number) {
   try {
     const marked = await announcementStore.markAsRead(id)
@@ -383,136 +148,45 @@ async function markAsRead(id: number) {
     return false
   }
 }
-
 async function markAsReadAndClose(id: number) {
   if (!await markAsRead(id)) return
   appStore.showSuccess(t('announcements.markedAsRead'))
   closeDetail()
 }
-
 async function markAllAsRead() {
-  try {
-    await announcementStore.markAllAsRead()
-    appStore.showSuccess(t('announcements.allMarkedAsRead'))
-  } catch (err: any) {
-    appStore.showError(err?.message || t('common.unknownError'))
-  }
+  try { await announcementStore.markAllAsRead(); appStore.showSuccess(t('announcements.allMarkedAsRead')) }
+  catch (err: any) { appStore.showError(err?.message || t('common.unknownError')) }
 }
-
-function handleEscape(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    if (detailModalOpen.value) {
-      closeDetail()
-    } else if (isModalOpen.value) {
-      closeModal()
-    }
-  }
-}
-
-onMounted(() => {
-  document.addEventListener('keydown', handleEscape)
-})
-
-onBeforeUnmount(() => {
-  document.removeEventListener('keydown', handleEscape)
-  document.body.style.overflow = ''
-})
-
-watch(
-  [isModalOpen, detailModalOpen, () => announcementStore.currentPopup],
-  ([modal, detail, popup]) => {
-    document.body.style.overflow = (modal || detail || popup) ? 'hidden' : ''
-  }
-)
 </script>
 
 <style scoped>
-.announcement-bell {
-  position: relative;
-}
-
-.announcement-header-button {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  min-width: 2.25rem;
-  min-height: 2.25rem;
-  padding: 0 0.75rem;
-  border: 1px solid var(--customer-copper, #c66a18);
-  border-left-width: 3px;
-  border-radius: 6px;
-  color: var(--customer-copper, #9c641f);
-  background: var(--customer-copper-soft, rgba(198, 106, 24, 0.12));
-  box-shadow: inset 0 0 0 1px rgba(255, 173, 104, 0.12), 0 0 16px rgba(255, 173, 104, 0.12);
-  font-size: 0.8125rem;
-  font-weight: 700;
-  white-space: nowrap;
-  transition: border-color 0.18s ease, color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
-}
-
-.announcement-header-button:hover,
-.announcement-header-button:focus-visible,
-.announcement-header-button--unread {
-  border-color: var(--customer-cyan, #0a7f90);
-  color: var(--customer-cyan, #0a7f90);
-  background: var(--customer-cyan-soft, rgba(10, 127, 144, 0.12));
-  box-shadow: inset 0 0 0 1px rgba(108, 230, 241, 0.1), 0 0 18px rgba(10, 127, 144, 0.14);
-}
-
-.announcement-header-button:focus-visible {
-  outline: 2px solid rgba(10, 127, 144, 0.4);
-  outline-offset: 2px;
-}
-
-/* Modal Animations */
-.modal-fade-enter-active {
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.modal-fade-leave-active {
-  transition: all 0.2s cubic-bezier(0.4, 0, 1, 1);
-}
-
-.modal-fade-enter-from,
-.modal-fade-leave-to {
-  opacity: 0;
-}
-
-.modal-fade-enter-from > div {
-  transform: scale(0.94) translateY(-12px);
-  opacity: 0;
-}
-
-.modal-fade-leave-to > div {
-  transform: scale(0.96) translateY(-8px);
-  opacity: 0;
-}
-
-/* Scrollbar Styling */
-.overflow-y-auto::-webkit-scrollbar {
-  width: 8px;
-}
-
-.overflow-y-auto::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.overflow-y-auto::-webkit-scrollbar-thumb {
-  background: linear-gradient(to bottom, #cbd5e1, #94a3b8);
-  border-radius: 4px;
-}
-
-.dark .overflow-y-auto::-webkit-scrollbar-thumb {
-  background: linear-gradient(to bottom, #4b5563, #374151);
-}
-
-.overflow-y-auto::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(to bottom, #94a3b8, #64748b);
-}
-
-.dark .overflow-y-auto::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(to bottom, #6b7280, #4b5563);
-}
+.announcement-bell { position:relative; }
+.announcement-header-button { position:relative; display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:34px; padding:0 12px; border:1px solid var(--studio-line-strong); border-radius:999px; background:var(--studio-surface); color:var(--studio-ink-secondary); font:500 13px/1.5 var(--studio-font-sans); transition:background .16s,color .16s; }
+.announcement-header-button:hover { background:var(--studio-soft-hover); color:var(--studio-ink); }
+.announcement-header-button:focus-visible { outline:2px solid var(--studio-ink); outline-offset:3px; }
+.announcement-unread-dot,.announcement-status-dot { width:6px; height:6px; flex:none; border-radius:50%; background:var(--studio-accent); }
+.announcement-unread-dot { position:absolute; top:3px; right:5px; }
+.announcement-category-tabs { display:flex; flex-wrap:wrap; gap:6px; padding-bottom:12px; margin-bottom:12px; border-bottom:1px solid var(--studio-line); }
+.announcement-category-tab { display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border:1px solid var(--studio-line); border-radius:999px; background:var(--studio-surface); color:var(--studio-ink-muted); font-size:12px; font-weight:500; transition:all .16s; }
+.announcement-category-tab:hover { background:var(--studio-soft-hover); color:var(--studio-ink); }
+.announcement-category-tab.is-active { background:var(--studio-ink); border-color:var(--studio-ink); color:var(--studio-surface); }
+.announcement-category-tab__count { opacity:.72; font-variant-numeric:tabular-nums; }
+.announcement-list-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding-bottom:14px; color:var(--studio-ink-muted); font-size:13px; }
+.announcement-list-actions { display:flex; align-items:center; gap:10px; }
+.announcement-unread-toggle { display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-size:12px; }
+.announcement-list { display:grid; gap:6px; }
+.announcement-list-item { display:flex; width:100%; align-items:center; gap:12px; padding:14px 12px; border:1px solid var(--studio-line); border-radius:12px; text-align:left; color:var(--studio-ink-muted); background:var(--studio-surface); transition:background .16s; }
+.announcement-list-item:hover,.announcement-list-item:focus-visible { background:var(--studio-soft-hover); color:var(--studio-ink); }
+.announcement-list-item--unread { background:var(--studio-soft); }
+.announcement-list-item__icon { display:grid; place-items:center; width:34px; height:34px; flex:none; border:1px solid var(--studio-line); border-radius:10px; color:var(--studio-ink-secondary); }
+.announcement-list-item__content { display:grid; flex:1; min-width:0; gap:5px; }
+.announcement-list-item__head { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.announcement-badge { display:inline-flex; align-items:center; padding:1px 7px; border:1px solid var(--studio-line-strong); border-radius:999px; font-size:11px; color:var(--studio-ink-secondary); background:var(--studio-soft); }
+.announcement-badge--pin { border-color:var(--studio-accent); color:var(--studio-accent); }
+.announcement-badge--board { border-style:dashed; color:var(--studio-ink); }
+.announcement-list-item strong { color:var(--studio-ink); font-size:14px; font-weight:500; overflow-wrap:anywhere; }
+.announcement-list-item time { font-size:12px; }
+.announcement-empty { display:flex; min-height:160px; flex-direction:column; align-items:center; justify-content:center; gap:10px; color:var(--studio-ink-muted); }
+.announcement-empty__hint { font-size:12px; opacity:.85; }
+.announcement-footer-hint { flex:1; min-width:140px; font-size:12px; color:var(--studio-ink-muted); }
 </style>

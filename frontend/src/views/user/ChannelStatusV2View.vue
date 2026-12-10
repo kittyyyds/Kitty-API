@@ -1,18 +1,47 @@
 <template>
   <AppLayout>
-    <div class="space-y-6 pb-12">
+    <div class="space-y-4 pb-12">
+      <DefineRangeChoice>
+          <div
+            class="tabs inline-flex shrink-0"
+            role="group"
+            :aria-label="t('channelMonitorV2.timeRange')"
+          >
+            <button
+              v-for="option in ranges"
+              :key="option.value"
+              type="button"
+              class="tab !px-2 !py-1 text-xs sm:!px-2.5"
+              :class="filter.range === option.value ? 'tab-active' : ''"
+              :aria-pressed="filter.range === option.value"
+              @click="setRange(option.value)"
+            >
+              {{ option.label }}
+            </button>
+          </div>
+      </DefineRangeChoice>
+      <MonitorSummary v-if="!analytics" v-bind="monitorSummary" :active="signalState.active">
+        <template #controls>
+          <V2RangeChoice />
+          <span class="studio-monitor-updated">{{ snapshot?.coverage.data_through ? '更新至 ' + formatTime(snapshot.coverage.data_through) : '等待数据' }}</span>
+          <button type="button" class="btn btn-secondary btn-sm" data-testid="monitor-layout-toggle" @click="analytics = true">{{ t('channelMonitorV2.cards.showAnalytics') }}</button>
+          <button type="button" class="btn btn-secondary btn-sm" :disabled="loading || refreshing" :aria-label="t('common.refresh')" @click="reload(false)"><Icon name="refresh" size="sm" :class="{ 'animate-spin': refreshing }" /></button>
+          <span class="studio-monitor-countdown"><Icon name="refresh" size="xs" />自动刷新：{{ countdown }}s</span>
+        </template>
+        <template #context>
+          <span>{{ t('channelMonitorV2.cards.passive') }}</span>
+          <span v-if="snapshot && hasMonitorSamples(snapshot.metrics)">{{ t('channelMonitorV2.cards.availability') }} {{ formatPercent(1 - snapshot.metrics.error_rate) }} · {{ t('channelMonitorV2.cards.cache') }} {{ formatPercent(snapshot.metrics.cache_rate) }}</span>
+          <button v-if="hasDimensionFilter" type="button" class="studio-monitor-clear" @click="clearDimensions">{{ t('channelMonitorV2.clearFilters') }}</button>
+        </template>
+      </MonitorSummary>
       <!-- Ops-style elevated shell: title toolbar + filters (mirrors OpsDashboardHeader) -->
       <section
-        class="card z-20 !rounded-3xl !border-0 p-0 shadow-sm ring-1 ring-gray-900/5 backdrop-blur-sm dark:!bg-dark-800 dark:ring-dark-700 supports-[backdrop-filter]:bg-white/95 dark:supports-[backdrop-filter]:bg-dark-800/95 lg:sticky lg:top-[4.75rem]"
+        v-if="analytics || bootstrapActive || (snapshot && !snapshot.coverage.coverage_complete)"
+        class="card studio-monitor-bar z-20 overflow-hidden p-0" :class="analytics ? 'lg:sticky lg:top-[4.75rem]' : 'studio-monitor-bar--cards'"
       >
-        <header class="page-header mb-0 flex flex-wrap items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 dark:border-dark-700 sm:px-6">
+        <header v-if="analytics" class="page-header mb-0 flex flex-wrap items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 dark:border-dark-700 sm:px-6">
           <div class="min-w-0">
-            <h1 class="page-title flex items-center gap-2 text-xl font-black text-gray-900 dark:text-white">
-              <span class="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-500 dark:bg-blue-900/30 dark:text-blue-400">
-                <Icon name="chart" size="sm" />
-              </span>
-              {{ t('channelMonitorV2.title') }}
-            </h1>
+            <div class="font-mono text-[11px] uppercase tracking-[0.13em] text-[var(--studio-ink)] font-semibold">REAL-TIME AVAILABILITY MATRIX · 实时渠道拨测矩阵</div>
             <div class="page-description mt-1.5 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
               <span class="relative flex h-2 w-2 shrink-0">
                 <span
@@ -93,23 +122,8 @@
         </div>
 
         <!-- Single compact toolbar row: range · filters · view controls -->
-        <div class="monitor-toolbar flex flex-nowrap items-center gap-1.5 overflow-x-auto px-4 py-3 sm:gap-2 sm:px-5">
-          <div
-            class="tabs inline-flex shrink-0"
-            role="group"
-            :aria-label="t('channelMonitorV2.timeRange')"
-          >
-            <button
-              v-for="option in ranges"
-              :key="option.value"
-              type="button"
-              class="tab !px-2 !py-1 text-xs sm:!px-2.5"
-              :class="filter.range === option.value ? 'tab-active' : ''"
-              @click="setRange(option.value)"
-            >
-              {{ option.label }}
-            </button>
-          </div>
+        <div v-if="analytics" class="monitor-toolbar flex flex-nowrap items-center gap-1.5 overflow-x-auto px-4 py-3 sm:gap-2 sm:px-5">
+          <V2RangeChoice />
 
           <template v-if="analytics">
           <span class="mx-0.5 hidden h-5 w-px shrink-0 bg-gray-200 dark:bg-dark-700 sm:block" aria-hidden="true"></span>
@@ -195,11 +209,7 @@
             </button>
           </div>
           </template>
-          <template v-else>
-            <span class="ml-3 text-xs text-gray-500 dark:text-gray-400">{{ t('channelMonitorV2.cards.passive') }}</span>
-            <button v-if="hasDimensionFilter" class="btn btn-ghost btn-sm" @click="clearDimensions">{{ t('channelMonitorV2.clearFilters') }}</button>
-            <span v-if="snapshot && hasMonitorSamples(snapshot.metrics)" class="ml-auto hidden text-xs text-gray-500 dark:text-gray-400 md:inline">{{ t('channelMonitorV2.cards.availability') }} {{ formatPercent(1 - snapshot.metrics.error_rate) }} · {{ t('channelMonitorV2.cards.cache') }} {{ formatPercent(snapshot.metrics.cache_rate) }}</span>
-          </template>
+
         </div>
       </section>
 
@@ -214,6 +224,7 @@
         :filter="filter"
         :admin="isAdmin"
         :show-throughput="showThroughput"
+        :availability-by-group="monitorSummary.availabilityByGroup"
       />
       <template v-else>
       <!-- Overview KPI: success · TTFT · tokens/s(optional) · cache · (+ RPM when throughput visible) -->
@@ -482,6 +493,10 @@
 </template>
 
 <script setup lang="ts">
+import { createReusableTemplate } from '@vueuse/core'
+import MonitorSummary from '@/components/user/monitor/MonitorSummary.vue'
+import { summarizeMonitorRows } from '@/features/channel-monitor-v2/monitorSummary'
+import { monitorSignalState } from '@/features/channel-monitor-v2/monitorSignal'
 import { useI18n } from 'vue-i18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -594,6 +609,10 @@ const snapshot = ref<MonitorSnapshot | null>(null)
 // order comes from the snapshot config fetched with the matrix.
 const cardPlatformOrder = computed(() => monitorCardPlatformOrder(snapshot.value?.config?.platforms))
 const matrix = ref<MonitorMatrixResponse | null>(null)
+const sevenDayMatrix = ref<MonitorMatrixResponse | null>(null)
+const [DefineRangeChoice, V2RangeChoice] = createReusableTemplate()
+const monitorSummary = computed(() => summarizeMonitorRows(matrix.value?.items || [], sevenDayMatrix.value?.items || []))
+const signalState = computed(() => monitorSignalState(matrix.value?.items || [], snapshot.value?.metrics))
 const modelRows = ref<MonitorModelRow[]>([])
 const errorRows = ref<MonitorErrorRow[]>([])
 const userRows = ref<MonitorUserRow[]>([])
@@ -698,7 +717,7 @@ function csv(value: unknown) {
   return typeof value === 'string' ? value.split(',').filter(Boolean) : []
 }
 function parseRange(value: unknown): MonitorRange {
-  return ['90m', '24h', '7d', '30d'].includes(String(value)) ? (value as MonitorRange) : '90m'
+  return ['90m', '24h', '7d', '30d'].includes(String(value)) ? (value as MonitorRange) : '24h'
 }
 function parseMatrixGroupBy(value: unknown): MonitorMatrixGroupBy {
   const allowed: MonitorMatrixGroupBy[] = [
@@ -751,13 +770,15 @@ async function loadDimensions(signal?: AbortSignal, id = sequence) {
 }
 
 async function loadMetrics(signal?: AbortSignal, id = sequence) {
-  const [nextSnapshot, nextMatrix] = await Promise.all([
+  const [nextSnapshot, nextMatrix, nextSevenDay] = await Promise.all([
     api.getSnapshot(filter.value, isAdmin.value, signal),
     api.getMatrix(filter.value, analytics.value ? matrixGroupBy.value : 'platform_group', isAdmin.value, signal, { recentSamples: !analytics.value }),
+    !analytics.value && filter.value.range !== '7d' ? api.getMatrix({ ...filter.value, range: '7d' }, 'platform_group', isAdmin.value, signal, { recentSamples: true }) : Promise.resolve(null),
   ])
   if (id !== sequence) return
   snapshot.value = nextSnapshot
   matrix.value = nextMatrix
+  sevenDayMatrix.value = filter.value.range === '7d' ? nextMatrix : nextSevenDay
   scheduleAutoRefresh()
   await loadTab(signal, id)
 }

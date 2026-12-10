@@ -162,6 +162,7 @@ type AccountTestService struct {
 	pluginManager           *PluginManager
 	openaiGatewayService    *OpenAIGatewayService
 	agentIdentityTaskMu     sync.Mutex
+	intelligenceAutoPauseMu sync.Mutex
 	agentIdentityWS         agentIdentityWSConnectionInvalidator
 	// grokWSDialer is optional; realtime account tests use the default OpenAI-style
 	// WS dialer when nil (supports proxy + coder/websocket handshake).

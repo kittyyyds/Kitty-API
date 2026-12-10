@@ -4,7 +4,7 @@ import type { AccountUsageSummaryStats } from '@/types'
 import AccountsView from '../AccountsView.vue'
 
 const { listAccounts, getBatchTodayStats } = vi.hoisted(() => ({ listAccounts: vi.fn(), getBatchTodayStats: vi.fn() }))
-vi.mock('@/api/admin/accountIntelligence', () => ({ accountIntelligence: { recent: async () => [] } }))
+vi.mock('@/api/admin/accountIntelligence', () => ({ accountIntelligence: { recent: async () => [], schedulesBatch: async () => [] } }))
 vi.mock('@/api/admin/channelQuality', () => ({ channelQualityAPI: { scores: async () => ({}) } }))
 vi.mock('@/api/admin', () => ({ adminAPI: {
   accounts: { list: listAccounts, getBatchTodayStats,

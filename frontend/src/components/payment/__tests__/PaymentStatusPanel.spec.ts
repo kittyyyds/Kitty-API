@@ -5,6 +5,7 @@ const pollOrderStatus = vi.hoisted(() => vi.fn())
 const cancelOrder = vi.hoisted(() => vi.fn())
 const verifyOrder = vi.hoisted(() => vi.fn())
 const showError = vi.hoisted(() => vi.fn())
+const showInfo = vi.hoisted(() => vi.fn())
 const toCanvas = vi.hoisted(() => vi.fn())
 
 vi.mock('vue-i18n', async () => {
@@ -26,6 +27,7 @@ vi.mock('@/stores/payment', () => ({
 vi.mock('@/stores', () => ({
   useAppStore: () => ({
     showError,
+    showInfo,
   }),
 }))
 
@@ -351,5 +353,85 @@ describe('PaymentStatusPanel', () => {
     wrapper.unmount()
     Object.defineProperty(window, 'location', { configurable: true, value: originalLocation })
     if (originalHidden) Object.defineProperty(document, 'hidden', originalHidden)
+  })
+
+  it('renders highlighted exact pay amount and instant verify button for alipay_bill', async () => {
+    verifyOrder.mockResolvedValue({ data: { id: 99, status: 'PENDING', out_trade_no: 'sub2_bill_99' } })
+    const wrapper = mount(PaymentStatusPanel, {
+      props: {
+        orderId: 99,
+        amount: 100,
+        payAmount: 100.01,
+        qrCode: 'https://qr.alipay.com/tsx999',
+        expiresAt: '2099-01-01T12:30:00Z',
+        paymentType: 'alipay_bill',
+        orderType: 'balance',
+        outTradeNo: 'sub2_bill_99',
+      },
+      global: { stubs: { Icon: true } },
+    })
+
+    await flushPromises()
+    expect(wrapper.find('[data-test="alipay-bill-amount-box"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="alipay-bill-amount-box"]').text()).toContain('100.01')
+    expect(wrapper.find('[data-test="open-alipay-bill-app"]').attributes('href')).toContain('alipays://platformapi/startapp')
+    await wrapper.find('[data-test="verify-alipay-bill-now"]').trigger('click')
+    await flushPromises()
+    expect(verifyOrder).toHaveBeenCalledWith('sub2_bill_99')
+
+    wrapper.unmount()
+  })
+
+  it('renders uploaded data:image QR directly without canvas generation', async () => {
+    toCanvas.mockClear()
+    const wrapper = mount(PaymentStatusPanel, {
+      props: {
+        orderId: 100,
+        amount: 50,
+        payAmount: 50.02,
+        qrCode: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
+        expiresAt: '2099-01-01T12:30:00Z',
+        paymentType: 'alipay_bill',
+        orderType: 'balance',
+        outTradeNo: 'sub2_bill_100',
+      },
+      global: { stubs: { Icon: true } },
+    })
+
+    await flushPromises()
+    const img = wrapper.find('[data-test="alipay-bill-qr-image"]')
+    expect(img.exists()).toBe(true)
+    expect(img.attributes('src')).toBe('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB')
+    expect(wrapper.find('[data-test="save-alipay-bill-qr"]').exists()).toBe(true)
+    expect(toCanvas).not.toHaveBeenCalled()
+
+    wrapper.unmount()
+  })
+
+  it('renders alipay_bill exact amount box and direct image when taking over alipay method', async () => {
+    toCanvas.mockClear()
+    const wrapper = mount(PaymentStatusPanel, {
+      props: {
+        orderId: 101,
+        amount: 60,
+        payAmount: 60.03,
+        qrCode: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
+        expiresAt: '2099-01-01T12:30:00Z',
+        paymentType: 'alipay',
+        providerKey: 'alipay_bill',
+        mobileAlipayDeepLink: true,
+        orderType: 'balance',
+        outTradeNo: 'sub2_bill_101',
+      },
+      global: { stubs: { Icon: true } },
+    })
+
+    await flushPromises()
+    expect(wrapper.find('[data-test="alipay-bill-amount-box"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="alipay-bill-qr-image"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="alipay-qr-fallback"]').exists()).toBe(false)
+    expect(toCanvas).not.toHaveBeenCalled()
+
+    wrapper.unmount()
   })
 })

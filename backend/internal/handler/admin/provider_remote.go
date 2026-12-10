@@ -22,6 +22,8 @@ import (
 var errProviderAuthentication = errors.New("provider authentication failed")
 var errProviderResponse = errors.New("provider returned an unsupported response")
 var errProviderTurnstile = errors.New("provider requires Turnstile verification; use an existing dashboard Access Token or complete verification on the provider site")
+var errProviderCaptcha = errors.New("provider requires CAPTCHA verification; sign in on the provider site and connect with a dashboard token instead")
+var errProviderChallenge = errors.New("provider site blocked the request with a Cloudflare or WAF security challenge; use a dashboard token or allowlist this server's IP")
 var errProviderTwoFactor = errors.New("provider requires two-factor verification; use an existing dashboard Access Token")
 
 // Current New API releases name why they refused a dashboard credential. The
@@ -63,15 +65,37 @@ func validProviderTokenType(value string) bool {
 	return true
 }
 
+func stripProviderTokenQuotes(value string) string {
+	value = strings.TrimSpace(value)
+	if len(value) >= 2 && ((value[0] == '"' && value[len(value)-1] == '"') || (value[0] == '\'' && value[len(value)-1] == '\'')) {
+		return strings.TrimSpace(value[1 : len(value)-1])
+	}
+	return value
+}
+
+func cleanPastedProviderAccessToken(raw string) (token string, inferredType string) {
+	token = stripProviderTokenQuotes(raw)
+	if len(token) > 7 && strings.EqualFold(token[:7], "bearer ") {
+		token = stripProviderTokenQuotes(token[7:])
+		inferredType = "Bearer"
+	}
+	return token, inferredType
+}
+
 func encodeProviderToken(accessToken, refreshToken, tokenType string) (string, error) {
-	accessToken = strings.TrimSpace(accessToken)
-	refreshToken = strings.TrimSpace(refreshToken)
+	var inferredType string
+	accessToken, inferredType = cleanPastedProviderAccessToken(accessToken)
+	refreshToken = stripProviderTokenQuotes(refreshToken)
 	tokenType = strings.TrimSpace(tokenType)
 	if accessToken == "" && refreshToken == "" {
 		return "", errors.New("dashboard Access Token or Refresh Token is required")
 	}
 	if tokenType == "" {
-		tokenType = "Bearer"
+		if inferredType != "" {
+			tokenType = inferredType
+		} else {
+			tokenType = "Bearer"
+		}
 	}
 	if !validProviderTokenType(tokenType) {
 		return "", errors.New("invalid dashboard Token Type")
@@ -106,9 +130,14 @@ func decodeProviderToken(secret string) (providerToken, error) {
 
 func providerPublicError(err error) string {
 	var scope *providerScopeError
+	var refused *providerAPIError
 	switch {
 	case errors.Is(err, errProviderTurnstile):
 		return errProviderTurnstile.Error()
+	case errors.Is(err, errProviderCaptcha):
+		return errProviderCaptcha.Error()
+	case errors.Is(err, errProviderChallenge):
+		return errProviderChallenge.Error()
 	case errors.Is(err, errProviderTwoFactor):
 		return errProviderTwoFactor.Error()
 	case errors.As(err, &scope):
@@ -127,6 +156,11 @@ func providerPublicError(err error) string {
 		return "Provider login failed: invalid or expired dashboard credential"
 	case errors.Is(err, errProviderResponse):
 		return "Provider returned an unsupported response; check the provider type and site address"
+	case errors.As(err, &refused):
+		if strings.TrimSpace(refused.message) != "" {
+			return "Provider rejected the request: " + refused.message
+		}
+		return fmt.Sprintf("Provider rejected the request (HTTP %d)", refused.status)
 	default:
 		var remote *providerRemoteError
 		if errors.As(err, &remote) {
@@ -179,13 +213,15 @@ func providerHTTPClient() (*http.Client, error) {
 			if err != nil || len(addresses) == 0 {
 				return nil, errors.New("provider DNS lookup failed")
 			}
+			validIPs := make([]netip.Addr, 0, len(addresses))
 			for _, address := range addresses {
 				ip, ok := netip.AddrFromSlice(address.IP)
 				if !ok || !allowedProviderIP(ip.Unmap()) {
 					return nil, errors.New("provider resolves to a non-public address")
 				}
+				validIPs = append(validIPs, ip.Unmap())
 			}
-			return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, network, net.JoinHostPort(addresses[0].IP.String(), port))
+			return dialValidatedProviderIPs(ctx, network, port, validIPs)
 		},
 	}
 	return &http.Client{
@@ -194,6 +230,40 @@ func providerHTTPClient() (*http.Client, error) {
 		Transport:     transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}, nil
+}
+
+// orderProviderIPs places validated IPv4 addresses ahead of IPv6 so IPv4-only
+// hosts do not fail on AAAA-first CDN records while preserving full fallback.
+func orderProviderIPs(ips []netip.Addr) []netip.Addr {
+	v4 := make([]netip.Addr, 0, len(ips))
+	v6 := make([]netip.Addr, 0, len(ips))
+	for _, ip := range ips {
+		if ip.Is4() {
+			v4 = append(v4, ip)
+		} else {
+			v6 = append(v6, ip)
+		}
+	}
+	return append(v4, v6...)
+}
+
+func dialValidatedProviderIPs(ctx context.Context, network, port string, ips []netip.Addr) (net.Conn, error) {
+	dialer := &net.Dialer{Timeout: 5 * time.Second}
+	var lastErr error
+	for _, ip := range orderProviderIPs(ips) {
+		conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		if err == nil {
+			return conn, nil
+		}
+		lastErr = err
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	if lastErr != nil {
+		return nil, lastErr
+	}
+	return nil, errors.New("provider DNS lookup failed")
 }
 
 // providerBlockedPrefixes covers special-purpose ranges that IsGlobalUnicast
@@ -270,6 +340,91 @@ func providerAnonymousPath(path string) bool {
 	return false
 }
 
+func isCloudflareChallenge(res *http.Response, body []byte) bool {
+	if res == nil {
+		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(res.Header.Get("Cf-Mitigated")), "challenge") {
+		return true
+	}
+	sample := strings.ToLower(string(body))
+	if len(sample) > 8192 {
+		sample = sample[:8192]
+	}
+	if strings.Contains(sample, "__cf_chl_") ||
+		strings.Contains(sample, "cf-browser-verification") ||
+		strings.Contains(sample, "challenge-platform") ||
+		strings.Contains(sample, "just a moment...") ||
+		strings.Contains(sample, "enable javascript and cookies to continue") ||
+		(strings.Contains(sample, "attention required") && strings.Contains(sample, "cloudflare")) {
+		return true
+	}
+	return false
+}
+
+func classifyProviderEnvelopeError(envelope map[string]any, message string) error {
+	if envelope == nil {
+		return nil
+	}
+	reason, _ := envelope["reason"].(string)
+	codeStr, _ := envelope["code"].(string)
+	lowerMsg := strings.ToLower(message)
+	upperTag := strings.ToUpper(strings.TrimSpace(reason) + " " + strings.TrimSpace(codeStr))
+
+	if reason == "TURNSTILE_VERIFICATION_FAILED" || codeStr == "TURNSTILE_VERIFICATION_FAILED" || strings.Contains(lowerMsg, "turnstile") {
+		return errProviderTurnstile
+	}
+	if err := newAPIAccessError(envelope); err != nil {
+		return err
+	}
+	if strings.Contains(upperTag, "CAPTCHA") ||
+		strings.Contains(upperTag, "GEETEST") ||
+		strings.Contains(upperTag, "RECAPTCHA") ||
+		strings.Contains(upperTag, "HCAPTCHA") ||
+		strings.Contains(lowerMsg, "captcha") ||
+		strings.Contains(lowerMsg, "geetest") ||
+		strings.Contains(lowerMsg, "recaptcha") ||
+		strings.Contains(lowerMsg, "hcaptcha") ||
+		strings.Contains(message, "验证码") ||
+		strings.Contains(message, "人机验证") ||
+		strings.Contains(message, "滑块验证") ||
+		strings.Contains(message, "安全验证") {
+		return errProviderCaptcha
+	}
+	if strings.Contains(upperTag, "TWO_FACTOR") ||
+		strings.Contains(upperTag, "2FA") ||
+		strings.Contains(upperTag, "TOTP") ||
+		strings.Contains(upperTag, "MFA") ||
+		strings.Contains(lowerMsg, "two-factor") ||
+		strings.Contains(lowerMsg, "2fa") ||
+		strings.Contains(lowerMsg, "totp") ||
+		strings.Contains(message, "二步验证") ||
+		strings.Contains(message, "两步验证") ||
+		strings.Contains(message, "二次验证") {
+		return errProviderTwoFactor
+	}
+	return nil
+}
+
+func looksLikeProviderAuthError(message string) bool {
+	lower := strings.ToLower(strings.TrimSpace(message))
+	if lower == "" {
+		return true
+	}
+	for _, needle := range []string{
+		"invalid email", "invalid password", "wrong password", "incorrect password",
+		"invalid credentials", "invalid credential", "invalid token", "token expired",
+		"token invalid", "unauthorized", "unauthenticated", "authentication failed",
+		"login failed", "not logged in", "please login", "user not found",
+		"密码", "账号或密码", "邮箱或密码", "用户名或密码", "未登录", "登录已过期", "令牌无效", "认证失败",
+	} {
+		if strings.Contains(lower, needle) {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *providerRemote) request(ctx context.Context, method, path string, body any) (map[string]any, error) {
 	var reader io.Reader
 	if body != nil {
@@ -295,8 +450,15 @@ func (r *providerRemote) request(ctx context.Context, method, path string, body 
 		return nil, fmt.Errorf("provider request failed: %w", err)
 	}
 	defer func() { _ = res.Body.Close() }()
+	raw, readErr := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if readErr != nil {
+		return nil, fmt.Errorf("provider request failed: %w", readErr)
+	}
 	var envelope map[string]any
-	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&envelope); err != nil {
+	if err := json.Unmarshal(raw, &envelope); err != nil || envelope == nil {
+		if isCloudflareChallenge(res, raw) {
+			return nil, errProviderChallenge
+		}
 		if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden {
 			return nil, errProviderAuthentication
 		}
@@ -305,23 +467,35 @@ func (r *providerRemote) request(ctx context.Context, method, path string, body 
 		}
 		return nil, errProviderResponse
 	}
-	message, _ := envelope["message"].(string)
-	if envelope["reason"] == "TURNSTILE_VERIFICATION_FAILED" || envelope["code"] == "TURNSTILE_VERIFICATION_FAILED" || strings.Contains(strings.ToLower(message), "turnstile") {
-		return nil, errProviderTurnstile
-	}
-	if err := newAPIAccessError(envelope); err != nil {
-		return nil, err
+	message := providerMessage(envelope)
+	if classified := classifyProviderEnvelopeError(envelope, message); classified != nil {
+		return nil, classified
 	}
 	if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden {
+		if res.StatusCode == http.StatusForbidden && message != "" && !looksLikeProviderAuthError(message) {
+			return nil, &providerAPIError{status: res.StatusCode, message: message}
+		}
 		return nil, errProviderAuthentication
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		if message != "" {
+			if looksLikeProviderAuthError(message) {
+				return nil, errProviderAuthentication
+			}
+			return nil, &providerAPIError{status: res.StatusCode, message: message}
+		}
 		return nil, &providerRemoteError{operation: path, status: res.StatusCode}
 	}
 	if success, ok := envelope["success"].(bool); ok && !success {
+		if message != "" && !looksLikeProviderAuthError(message) {
+			return nil, &providerAPIError{status: res.StatusCode, message: message}
+		}
 		return nil, errProviderAuthentication
 	}
-	if code, ok := number(envelope["code"]); ok && code != 0 {
+	if code, ok := number(envelope["code"]); ok && code != 0 && code != 200 {
+		if message != "" && !looksLikeProviderAuthError(message) {
+			return nil, &providerAPIError{status: res.StatusCode, message: message}
+		}
 		return nil, errProviderAuthentication
 	}
 	data, ok := envelope["data"].(map[string]any)
@@ -410,6 +584,9 @@ func probeProviderAccount(ctx context.Context, provider providerRecord, secret s
 				}
 				return providerProbe{}, errProviderResponse
 			}
+			if tokenType, _ := login["token_type"].(string); validProviderTokenType(tokenType) {
+				r.tokenType = tokenType
+			}
 		} else {
 			token, err := decodeProviderToken(secret)
 			if err != nil {
@@ -462,20 +639,22 @@ func probeProviderAccount(ctx context.Context, provider providerRecord, secret s
 		if err != nil {
 			return providerProbe{}, err
 		}
-		stats, err := r.request(ctx, http.MethodGet, "/api/v1/usage/dashboard/stats", nil)
-		if errors.Is(err, errProviderAuthentication) && credential.RefreshToken != "" {
-			if err = renew(); err == nil {
-				stats, err = r.request(ctx, http.MethodGet, "/api/v1/usage/dashboard/stats", nil)
+		stats, statsErr := r.request(ctx, http.MethodGet, "/api/v1/usage/dashboard/stats", nil)
+		if errors.Is(statsErr, errProviderAuthentication) && credential.RefreshToken != "" {
+			if renewErr := renew(); renewErr == nil {
+				stats, statsErr = r.request(ctx, http.MethodGet, "/api/v1/usage/dashboard/stats", nil)
 			}
 		}
-		if err != nil {
-			return providerProbe{}, err
+		var todaySpend, totalSpend *float64
+		if statsErr == nil {
+			todaySpend = field(stats, "today_actual_cost", "today_cost")
+			totalSpend = field(stats, "total_actual_cost", "total_cost")
 		}
 		return providerProbe{metrics: providerMetrics{
 			Balance:       field(profile, "balance"),
-			TodaySpend:    field(stats, "today_actual_cost", "today_cost"),
+			TodaySpend:    todaySpend,
 			TotalRecharge: field(profile, "total_recharged"),
-			TotalSpend:    field(stats, "total_actual_cost", "total_cost"),
+			TotalSpend:    totalSpend,
 			Currency:      "USD",
 		}, secret: rotatedSecret}, nil
 	case "newapi":

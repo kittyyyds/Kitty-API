@@ -33,25 +33,31 @@ func NewAnnouncementService(
 }
 
 type CreateAnnouncementInput struct {
-	Title      string
-	Content    string
-	Status     string
-	NotifyMode string
-	Targeting  AnnouncementTargeting
-	StartsAt   *time.Time
-	EndsAt     *time.Time
-	ActorID    *int64 // 管理员用户ID
+	Title            string
+	Content          string
+	Category         string
+	Status           string
+	NotifyMode       string
+	IsPinned         bool
+	IsCategoryPinned bool
+	Targeting        AnnouncementTargeting
+	StartsAt         *time.Time
+	EndsAt           *time.Time
+	ActorID          *int64 // 管理员用户ID
 }
 
 type UpdateAnnouncementInput struct {
-	Title      *string
-	Content    *string
-	Status     *string
-	NotifyMode *string
-	Targeting  *AnnouncementTargeting
-	StartsAt   **time.Time
-	EndsAt     **time.Time
-	ActorID    *int64 // 管理员用户ID
+	Title            *string
+	Content          *string
+	Category         *string
+	Status           *string
+	NotifyMode       *string
+	IsPinned         *bool
+	IsCategoryPinned *bool
+	Targeting        *AnnouncementTargeting
+	StartsAt         **time.Time
+	EndsAt           **time.Time
+	ActorID          *int64 // 管理员用户ID
 }
 
 type UserAnnouncement struct {
@@ -113,14 +119,22 @@ func (s *AnnouncementService) Create(ctx context.Context, input *CreateAnnouncem
 		}
 	}
 
+	category, ok := domain.NormalizeAnnouncementCategory(input.Category)
+	if !ok {
+		return nil, ErrAnnouncementInvalidCategory
+	}
+
 	a := &Announcement{
-		Title:      title,
-		Content:    content,
-		Status:     status,
-		NotifyMode: notifyMode,
-		Targeting:  targeting,
-		StartsAt:   input.StartsAt,
-		EndsAt:     input.EndsAt,
+		Title:            title,
+		Content:          content,
+		Category:         category,
+		Status:           status,
+		NotifyMode:       notifyMode,
+		IsPinned:         input.IsPinned,
+		IsCategoryPinned: input.IsCategoryPinned,
+		Targeting:        targeting,
+		StartsAt:         input.StartsAt,
+		EndsAt:           input.EndsAt,
 	}
 	if input.ActorID != nil && *input.ActorID > 0 {
 		a.CreatedBy = input.ActorID
@@ -178,6 +192,21 @@ func (s *AnnouncementService) Update(ctx context.Context, id int64, input *Updat
 		a.NotifyMode = notifyMode
 	}
 
+	if input.Category != nil {
+		cat, ok := domain.NormalizeAnnouncementCategory(*input.Category)
+		if !ok {
+			return nil, ErrAnnouncementInvalidCategory
+		}
+		a.Category = cat
+	}
+
+	if input.IsPinned != nil {
+		a.IsPinned = *input.IsPinned
+	}
+	if input.IsCategoryPinned != nil {
+		a.IsCategoryPinned = *input.IsCategoryPinned
+	}
+
 	if input.Targeting != nil {
 		targeting, err := domain.AnnouncementTargeting(*input.Targeting).NormalizeAndValidate()
 		if err != nil {
@@ -221,7 +250,26 @@ func (s *AnnouncementService) GetByID(ctx context.Context, id int64) (*Announcem
 }
 
 func (s *AnnouncementService) List(ctx context.Context, params pagination.PaginationParams, filters AnnouncementListFilters) ([]Announcement, *pagination.PaginationResult, error) {
+	if filters.Category != "" {
+		cat, ok := domain.NormalizeAnnouncementCategory(filters.Category)
+		if !ok {
+			return nil, nil, ErrAnnouncementInvalidCategory
+		}
+		filters.Category = cat
+	}
 	return s.announcementRepo.List(ctx, params, filters)
+}
+
+func (s *AnnouncementService) TogglePin(ctx context.Context, id int64, actorID *int64) (*AnnouncementPinResult, error) {
+	return s.announcementRepo.ToggleGlobalPin(ctx, id, actorID)
+}
+
+func (s *AnnouncementService) ToggleCategoryPin(ctx context.Context, id int64, actorID *int64) (*AnnouncementPinResult, error) {
+	return s.announcementRepo.ToggleCategoryPin(ctx, id, actorID)
+}
+
+func (s *AnnouncementService) GetStats(ctx context.Context) (*AnnouncementStats, error) {
+	return s.announcementRepo.Stats(ctx)
 }
 
 func (s *AnnouncementService) ListForUser(ctx context.Context, userID int64, unreadOnly bool) ([]UserAnnouncement, error) {
@@ -286,9 +334,15 @@ func (s *AnnouncementService) ListForUser(ctx context.Context, userID int64, unr
 		})
 	}
 
-	// 未读优先、同状态按创建时间倒序
+	// 全局置顶 → 板块置顶 → 未读优先 → 按 ID 倒序
 	sort.Slice(out, func(i, j int) bool {
 		ai, aj := out[i], out[j]
+		if ai.Announcement.IsPinned != aj.Announcement.IsPinned {
+			return ai.Announcement.IsPinned
+		}
+		if ai.Announcement.IsCategoryPinned != aj.Announcement.IsCategoryPinned {
+			return ai.Announcement.IsCategoryPinned
+		}
 		if (ai.ReadAt == nil) != (aj.ReadAt == nil) {
 			return ai.ReadAt == nil
 		}

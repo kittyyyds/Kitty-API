@@ -137,4 +137,46 @@ describe('account intelligence status summary', () => {
     expect(w.findAll('[data-testid=intelligence-history-bar]')).toHaveLength(0)
     w.unmount()
   })
+
+  it('shows live schedule countdown, due state, mismatch warning and circuit-breaker badge', async () => {
+    const now = Date.UTC(2026, 11, 4, 3, 0, 0)
+    const schedule = {
+      account_id: 27,
+      revision: 1,
+      enabled: true,
+      kind: 'candy' as const,
+      model: 'gpt-6-astra',
+      reasoning_effort: 'low',
+      prompt: '',
+      cron_expression: '*/5 * * * *',
+      max_results: 20,
+      timezone: 'Asia/Shanghai',
+      next_run_at: new Date(now + 65_000).toISOString(),
+      last_attempt_at: null,
+      last_error: '',
+      auto_pause_enabled: true,
+      pause_threshold: 4,
+      resume_threshold: 4,
+      consecutive_incorrect: 2,
+      consecutive_correct: 0,
+      auto_paused_by_intelligence: false,
+    }
+    const w = mount(AccountIntelligenceHistory, {
+      props: { items: [], schedule, now },
+      global: { plugins: [createI18n({ legacy: false, locale: 'zh', messages: { zh: { admin: accounts } } })] },
+    })
+    expect(w.get('[data-testid=intelligence-schedule-countdown]').text()).toContain('01:05')
+    expect(w.get('[data-testid=intelligence-streak-warning]').text()).toContain('2/4')
+    await w.get('[data-testid=intelligence-schedule-countdown]').trigger('click')
+    expect(w.emitted('openSchedule')).toHaveLength(1)
+
+    await w.setProps({
+      schedule: { ...schedule, next_run_at: new Date(now - 5000).toISOString(), auto_paused_by_intelligence: true, consecutive_correct: 3 },
+      now,
+    })
+    expect(w.get('[data-testid=intelligence-schedule-countdown]').text()).toContain('即将执行')
+    expect(w.get('[data-testid=intelligence-auto-paused]').text()).toContain('3/4')
+    expect(w.find('[data-testid=intelligence-streak-warning]').exists()).toBe(false)
+    w.unmount()
+  })
 })

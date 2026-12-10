@@ -14,6 +14,8 @@ import plugins from './plugins'
 import promptAudit from './promptAudit'
 import safetyPromptAudit from './safetyPromptAudit'
 import riskControl from './riskControl'
+import riskDistill from './riskDistill'
+import jevModeration from './jevModeration'
 
 export default {
   ...upstream,
@@ -31,5 +33,10 @@ export default {
   ...plugins,
   ...promptAudit,
   ...safetyPromptAudit,
-  ...riskControl,
+  riskControl: {
+    ...channels.riskControl,
+    ...riskControl.riskControl,
+  },
+  ...riskDistill,
+  ...jevModeration,
 }

@@ -95,8 +95,11 @@ function defineFlag<K extends keyof PublicSettings>(
  */
 export const FeatureFlags = {
   gptDirect: defineFlag({ key: 'gpt_direct_enabled', mode: 'opt-in', label: 'GPT Direct' }),
-  mcp: defineFlag({key: 'mcp_enabled',mode: 'opt-in',label: 'MCP'}),
-  channelQualityPublic: defineFlag({ key: 'channel_quality_public_enabled', mode: 'opt-out', label: 'Channel Quality Results' }),
+  mcp: defineFlag({ key: 'mcp_enabled', mode: 'opt-in', label: 'MCP' }),
+  coupons: defineFlag({ key: 'coupons_enabled', mode: 'opt-in', label: 'Coupons' }),
+  openaiVmManaged: defineFlag({ key: 'openai_vm_managed_enabled', mode: 'opt-in', label: 'OpenAI VM Managed' }),
+  promoCode: defineFlag({ key: 'promo_code_enabled', mode: 'opt-in', label: 'Promo Codes' }),
+  channelQualityPublic: defineFlag({ key: 'channel_quality_public_enabled', mode: 'opt-in', label: 'Channel Quality Results' }),
   channelMonitor: defineFlag({
     key: 'channel_monitor_enabled',
     mode: 'opt-out',

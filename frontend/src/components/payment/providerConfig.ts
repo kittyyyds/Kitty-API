@@ -39,6 +39,7 @@ export interface CallbackPaths {
 export const PROVIDER_SUPPORTED_TYPES: Record<string, string[]> = {
   easypay: ['alipay', 'wxpay'],
   alipay: ['alipay'],
+  alipay_bill: ['alipay_bill', 'alipay'],
   wxpay: ['wxpay'],
   stripe: ['card', 'alipay', 'wxpay', 'link'],
   airwallex: ['airwallex'],
@@ -50,10 +51,18 @@ export const PROVIDER_SUPPORTED_TYPES: Record<string, string[]> = {
 export const EASYPAY_PAYMENT_MODES = ['qrcode', 'popup'] as const
 
 /** Fixed display order for user-facing payment methods */
-export const METHOD_ORDER = ['alipay', 'alipay_direct', 'wxpay', 'wxpay_direct', 'dujiaopay', 'paypal', 'stripe', 'airwallex'] as const
+export const METHOD_ORDER = ['alipay', 'alipay_bill', 'alipay_direct', 'wxpay', 'wxpay_direct', 'dujiaopay', 'paypal', 'stripe', 'airwallex'] as const
 
 export function isBuiltInAlipayMethod(type: string): boolean {
   return type === 'alipay' || type === 'alipay_direct'
+}
+
+export function isAlipayBillMethod(type: string): boolean {
+  return type === 'alipay_bill'
+}
+
+export function isQrCodeImageDataUrl(value: string): boolean {
+  return /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(value.trim())
 }
 
 export function isBuiltInWxpayMethod(type: string): boolean {
@@ -150,6 +159,45 @@ export const PROVIDER_CONFIG_FIELDS: Record<string, ConfigFieldDef[]> = {
     { key: 'appId', label: 'App ID', sensitive: false },
     { key: 'privateKey', label: '', sensitive: true },
     { key: 'publicKey', label: '', sensitive: true },
+  ],
+  alipay_bill: [
+    { key: 'qrCodeImage', label: '', sensitive: false, optional: true, clearable: true, hintKey: 'admin.settings.payment.field_alipayBillQrCodeImageHint' },
+    { key: 'qrCodeUrl', label: '', sensitive: false, optional: true, clearable: true, hintKey: 'admin.settings.payment.field_alipayBillQrCodeUrlHint' },
+    { key: 'appId', label: 'App ID', sensitive: false, hintKey: 'admin.settings.payment.field_alipayBillAppIdHint' },
+    { key: 'privateKey', label: '', sensitive: true },
+    { key: 'publicKey', label: '', sensitive: true, optional: true, hintKey: 'admin.settings.payment.field_alipayBillPublicKeyHint' },
+    {
+      key: 'matchMode',
+      label: '',
+      sensitive: false,
+      defaultValue: 'order_or_amount',
+      hintKey: 'admin.settings.payment.field_alipayBillMatchModeHint',
+      options: [
+        { value: 'order_or_amount', label: '订单号匹配不到则使用金额' },
+        { value: 'order_only', label: '仅订单号' },
+      ],
+    },
+    {
+      key: 'disableAmountIncrement',
+      label: '',
+      sensitive: false,
+      defaultValue: 'false',
+      hintKey: 'admin.settings.payment.field_alipayBillDisableAmountIncHint',
+      options: [
+        { value: 'false', label: '否（并发自动微调尾数防撞单）' },
+        { value: 'true', label: '是（取消递增，仅限“仅订单号”模式）' },
+      ],
+    },
+    {
+      key: 'amountAdjustDirection',
+      label: '',
+      sensitive: false,
+      defaultValue: 'inc',
+      options: [
+        { value: 'inc', label: '向上递增 (+0.01)' },
+        { value: 'dec', label: '向下递减 (-0.01)' },
+      ],
+    },
   ],
   wxpay: [
     { key: 'appId', label: 'App ID', sensitive: false },

@@ -21,10 +21,9 @@
             <span class="text-red-500">*</span>
           </label>
           <Select
-            v-model="form.provider_key"
+            v-model="selectedProviderKey"
             :options="(!!editing ? allKeyOptions : enabledKeyOptions) as SelectOption[]"
             :disabled="!!editing"
-            @change="onKeyChange"
           />
         </div>
       </div>
@@ -34,6 +33,37 @@
         <ToggleSwitch :label="t('common.enabled')" :checked="form.enabled" @toggle="form.enabled = !form.enabled" />
         <ToggleSwitch :label="t('admin.settings.payment.refundEnabled')" :checked="form.refund_enabled" @toggle="form.refund_enabled = !form.refund_enabled; if (!form.refund_enabled) form.allow_user_refund = false" />
         <ToggleSwitch v-if="form.refund_enabled" :label="t('admin.settings.payment.allowUserRefund')" :checked="form.allow_user_refund" @toggle="form.allow_user_refund = !form.allow_user_refund" />
+        <div v-if="isAlipayFamily" data-test="alipay-channel-mode" class="flex items-center gap-2">
+          <span class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('admin.settings.payment.alipayChannelMode') }}</span>
+          <div class="flex gap-1.5">
+            <button
+              type="button"
+              data-test="alipay-mode-official"
+              :disabled="!!editing"
+              @click="switchAlipayMode('alipay')"
+              :class="[
+                'rounded-lg border px-2.5 py-1 text-xs font-medium transition-all',
+                form.provider_key === 'alipay'
+                  ? 'border-primary-500 bg-primary-500 text-white shadow-sm'
+                  : 'border-gray-300 bg-white text-gray-600 hover:border-gray-400 hover:bg-gray-50 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-300 dark:hover:border-dark-500',
+                !!editing && 'cursor-not-allowed opacity-60',
+              ]"
+            >{{ t('admin.settings.payment.alipayModeOfficial') }}</button>
+            <button
+              type="button"
+              data-test="alipay-mode-bill"
+              :disabled="!!editing"
+              @click="switchAlipayMode('alipay_bill')"
+              :class="[
+                'rounded-lg border px-2.5 py-1 text-xs font-medium transition-all',
+                form.provider_key === 'alipay_bill'
+                  ? 'border-primary-500 bg-primary-500 text-white shadow-sm'
+                  : 'border-gray-300 bg-white text-gray-600 hover:border-gray-400 hover:bg-gray-50 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-300 dark:hover:border-dark-500',
+                !!editing && 'cursor-not-allowed opacity-60',
+              ]"
+            >{{ t('admin.settings.payment.alipayModeBill') }}</button>
+          </div>
+        </div>
         <div v-if="supportsPaymentMode" class="flex items-center gap-2">
           <span class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('admin.settings.payment.paymentMode') }}</span>
           <div class="flex gap-1.5">
@@ -198,6 +228,65 @@
               :options="field.options"
               :searchable="field.options.length > 5"
             />
+            <div v-else-if="form.provider_key === 'alipay_bill' && field.key === 'qrCodeImage'" class="flex items-start gap-4">
+              <div class="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 dark:border-dark-600 dark:bg-dark-800">
+                <img
+                  v-if="config.qrCodeImage"
+                  :src="config.qrCodeImage"
+                  alt="QR Preview"
+                  class="h-full w-full object-contain"
+                />
+                <svg v-else class="h-8 w-8 text-gray-400 dark:text-dark-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+              </div>
+              <div class="flex flex-1 flex-wrap items-center gap-2 pt-1">
+                <label
+                  data-test="upload-alipay-bill-qr"
+                  class="btn btn-secondary btn-sm cursor-pointer"
+                  :class="{ 'pointer-events-none opacity-60': parsingQr }"
+                >
+                  <input
+                    type="file"
+                    accept="image/*"
+                    class="hidden"
+                    :disabled="parsingQr"
+                    @change="handleQrFileUpload"
+                  />
+                  {{ parsingQr ? t('common.processing') : (config.qrCodeImage ? t('admin.settings.payment.changeQrImageBtn') : t('admin.settings.payment.uploadQrImageBtn')) }}
+                </label>
+                <button
+                  v-if="config.qrCodeImage"
+                  type="button"
+                  class="btn btn-secondary btn-sm text-red-600 hover:text-red-700 dark:text-red-400"
+                  @click="config.qrCodeImage = ''"
+                >
+                  {{ t('admin.settings.payment.removeQrImageBtn') }}
+                </button>
+              </div>
+            </div>
+            <div v-else-if="form.provider_key === 'alipay_bill' && field.key === 'qrCodeUrl'" class="flex gap-2">
+              <input
+                type="text"
+                v-model="config[field.key]"
+                class="input flex-1"
+                :placeholder="field.defaultValue || ''"
+              />
+              <label
+                data-test="parse-alipay-bill-qr"
+                class="btn btn-secondary shrink-0 whitespace-nowrap cursor-pointer"
+                :class="{ 'pointer-events-none opacity-60': parsingQr }"
+              >
+                <input
+                  type="file"
+                  accept="image/*"
+                  class="hidden"
+                  :disabled="parsingQr"
+                  @change="handleParseQrUrlFile"
+                />
+                {{ parsingQr ? t('common.processing') : t('admin.settings.payment.parseQrCodeBtn') }}
+              </label>
+            </div>
             <input
               v-else
               type="text"
@@ -291,21 +380,45 @@
           <p class="text-xs text-gray-400 dark:text-gray-500">{{ t('admin.settings.payment.limitsHint') }}</p>
         </div>
       </div>
+      <div
+        v-if="form.provider_key === 'alipay_bill' && providerTestResult"
+        :class="[
+          'rounded-lg border p-3 text-xs leading-relaxed',
+          providerTestResult.ok
+            ? 'border-green-200 bg-green-50 text-green-700 dark:border-green-800/50 dark:bg-green-900/20 dark:text-green-300'
+            : 'border-red-200 bg-red-50 text-red-700 dark:border-red-800/50 dark:bg-red-900/20 dark:text-red-300',
+        ]"
+      >
+        {{ providerTestResult.message }}
+      </div>
     </form>
 
     <template #footer>
-      <div class="flex justify-end gap-3">
-        <button type="button" @click="emit('close')" class="btn btn-secondary">{{ t('common.cancel') }}</button>
-        <button type="submit" form="provider-form" :disabled="saving" class="btn btn-primary">
-          {{ saving ? t('common.saving') : t('common.save') }}
-        </button>
+      <div class="flex w-full items-center justify-between gap-3">
+        <div>
+          <button
+            v-if="form.provider_key === 'alipay_bill'"
+            type="button"
+            class="btn btn-secondary"
+            :disabled="testingProvider || saving"
+            @click="handleTestAlipayBill"
+          >
+            {{ testingProvider ? t('admin.settings.payment.testingProvider') : t('admin.settings.payment.testProviderBtn') }}
+          </button>
+        </div>
+        <div class="flex justify-end gap-3">
+          <button type="button" @click="emit('close')" class="btn btn-secondary">{{ t('common.cancel') }}</button>
+          <button type="submit" form="provider-form" :disabled="saving" class="btn btn-primary">
+            {{ saving ? t('common.saving') : t('common.save') }}
+          </button>
+        </div>
       </div>
     </template>
   </BaseDialog>
 </template>
 
 <script setup lang="ts">
-import { reactive, computed, ref } from 'vue'
+import { reactive, computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
@@ -411,8 +524,27 @@ const returnBaseUrl = ref('')
 const limitsExpanded = ref(false)
 const visibleFields = reactive<Record<string, boolean>>({})
 const easyPayCustomMethods = reactive<EasyPayCustomMethod[]>([])
+const parsingQr = ref(false)
+const testingProvider = ref(false)
+const providerTestResult = ref<{ ok: boolean; message: string } | null>(null)
+
+watch(() => config.matchMode, (nextMode) => {
+  if (form.provider_key === 'alipay_bill' && nextMode !== 'order_only' && config.disableAmountIncrement === 'true') {
+    config.disableAmountIncrement = 'false'
+  }
+})
 
 // --- Computed ---
+const isAlipayFamily = computed(() => form.provider_key === 'alipay' || form.provider_key === 'alipay_bill')
+
+const selectedProviderKey = computed({
+  get: () => (form.provider_key === 'alipay_bill' ? 'alipay' : form.provider_key),
+  set: (val: string) => {
+    form.provider_key = val
+    onKeyChange()
+  },
+})
+
 const defaultBaseUrl = typeof window !== 'undefined' ? window.location.origin : ''
 
 const providerWebhookHintMap: Record<string, string> = {
@@ -472,10 +604,29 @@ const availableTypes = computed(() => {
 
 const resolvedFields = computed(() => {
   const fields = PROVIDER_CONFIG_FIELDS[form.provider_key] || []
-  return fields.map(f => ({
+  const mapped = fields.map(f => ({
     ...f,
     label: f.label || t(`admin.settings.payment.field_${f.key}`),
   }))
+  if (form.provider_key === 'alipay_bill') {
+    const matchMode = config.matchMode || 'order_or_amount'
+    const disableInc = config.disableAmountIncrement === 'true'
+    return mapped
+      .filter(f => {
+        if (f.key === 'amountAdjustDirection') return !(matchMode === 'order_only' && disableInc)
+        return true
+      })
+      .map(f => {
+        if (f.key === 'disableAmountIncrement' && matchMode !== 'order_only' && f.options) {
+          return {
+            ...f,
+            options: f.options.filter(opt => opt.value !== 'true'),
+          }
+        }
+        return f
+      })
+  }
+  return mapped
 })
 
 const paymentGuide = computed<PaymentGuide | null>(() => {
@@ -556,6 +707,14 @@ const paymentGuide = computed<PaymentGuide | null>(() => {
     }
   }
 
+  if (form.provider_key === 'alipay_bill') {
+    return {
+      summary: t('admin.settings.payment.alipayBillGuideSummary'),
+      note: t('admin.settings.payment.alipayBillGuideNote'),
+      items: [],
+    }
+  }
+
   return null
 })
 
@@ -606,8 +765,19 @@ function removeEasyPayCustomMethod(index: number) {
   easyPayCustomMethods.splice(index, 1)
 }
 
+function defaultSupportedTypesForKey(key: string): string[] {
+  if (key === 'alipay_bill') return ['alipay_bill']
+  return [...(PROVIDER_SUPPORTED_TYPES[key] || [])]
+}
+
+function switchAlipayMode(mode: 'alipay' | 'alipay_bill') {
+  if (props.editing || form.provider_key === mode) return
+  form.provider_key = mode
+  onKeyChange()
+}
+
 function onKeyChange() {
-  form.supported_types = [...(PROVIDER_SUPPORTED_TYPES[form.provider_key] || [])]
+  form.supported_types = defaultSupportedTypesForKey(form.provider_key)
   form.payment_mode = defaultPaymentMode(form.provider_key)
   clearConfig()
   applyDefaults()
@@ -621,6 +791,195 @@ function clearConfig() {
   returnBaseUrl.value = ''
   limitsExpanded.value = false
   easyPayCustomMethods.splice(0, easyPayCustomMethods.length)
+  providerTestResult.value = null
+}
+
+function readQrImageFile(file: File): Promise<{ rawDataUrl: string; img: HTMLImageElement }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('read failed'))
+    reader.onload = () => {
+      const rawDataUrl = String(reader.result || '')
+      const img = new Image()
+      img.onerror = () => reject(new Error('decode image failed'))
+      img.onload = () => resolve({ rawDataUrl, img })
+      img.src = rawDataUrl
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
+function compressLoadedImage(rawDataUrl: string, img: HTMLImageElement): string {
+  const maxSide = 640
+  const natW = img.naturalWidth || img.width || 1
+  const natH = img.naturalHeight || img.height || 1
+  const scale = Math.min(1, maxSide / Math.max(natW, natH))
+  const w = Math.max(1, Math.round(natW * scale))
+  const h = Math.max(1, Math.round(natH * scale))
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return rawDataUrl
+  ctx.fillStyle = '#FFFFFF'
+  ctx.fillRect(0, 0, w, h)
+  ctx.drawImage(img, 0, 0, w, h)
+  let out = canvas.toDataURL('image/png')
+  if (out.length > 650_000) {
+    out = canvas.toDataURL('image/jpeg', 0.88)
+  }
+  return out
+}
+
+async function decodeQrFromLoadedImage(img: HTMLImageElement): Promise<string> {
+  const natW = img.naturalWidth || img.width || 1
+  const natH = img.naturalHeight || img.height || 1
+  const { default: jsQR } = await import('jsqr')
+
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  if (ctx) {
+    const maxDim = Math.max(natW, natH)
+    const targetMaxSides = [maxDim, 1000, 640, 400]
+    const seenSizes = new Set<string>()
+    for (const maxSide of targetMaxSides) {
+      const scale = Math.min(1, maxSide / Math.max(natW, natH))
+      const w = Math.max(1, Math.round(natW * scale))
+      const h = Math.max(1, Math.round(natH * scale))
+      const key = `${w}x${h}`
+      if (seenSizes.has(key)) continue
+      seenSizes.add(key)
+
+      canvas.width = w
+      canvas.height = h
+      ctx.fillStyle = '#FFFFFF'
+      ctx.fillRect(0, 0, w, h)
+      ctx.drawImage(img, 0, 0, w, h)
+      const imageData = ctx.getImageData(0, 0, w, h)
+      const hit = jsQR(imageData.data, w, h, { inversionAttempts: 'attemptBoth' })
+      if (hit?.data?.trim()) {
+        return hit.data.trim()
+      }
+    }
+  }
+
+  // Fallback to native BarcodeDetector when available
+  const Detector = (globalThis as {
+    BarcodeDetector?: new (opts?: { formats?: string[] }) => {
+      detect: (source: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>>
+    }
+  }).BarcodeDetector
+  if (Detector) {
+    try {
+      const detector = new Detector({ formats: ['qr_code'] })
+      const results = await detector.detect(img)
+      const raw = results.find(r => r.rawValue?.trim())?.rawValue?.trim()
+      if (raw) return raw
+    } catch {
+      // Ignore native detector errors and fall through
+    }
+  }
+
+  return ''
+}
+
+function validateQrUploadFile(event: Event): File | null {
+  const input = event.target as HTMLInputElement | null
+  const file = input?.files?.[0] || null
+  if (input) input.value = ''
+  if (!file) return null
+
+  if (!file.type.startsWith('image/')) {
+    emitValidationError(t('common.selectImageFile'))
+    return null
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    emitValidationError(t('admin.settings.payment.alipayBillImageTooLarge'))
+    return null
+  }
+  return file
+}
+
+async function handleQrFileUpload(event: Event) {
+  const file = validateQrUploadFile(event)
+  if (!file) return
+
+  parsingQr.value = true
+  try {
+    const { rawDataUrl, img } = await readQrImageFile(file)
+    config.qrCodeImage = compressLoadedImage(rawDataUrl, img)
+    if (!String(config.qrCodeUrl || '').trim()) {
+      const decoded = await decodeQrFromLoadedImage(img).catch(() => '')
+      if (/^(https?:|alipays:)\/\//i.test(decoded)) {
+        config.qrCodeUrl = decoded
+      }
+    }
+    void import('@/stores').then(m => m.useAppStore().showSuccess(t('admin.settings.payment.uploadQrImageSuccess')))
+  } catch {
+    emitValidationError(t('common.fileReadFailed'))
+  } finally {
+    parsingQr.value = false
+  }
+}
+
+async function handleParseQrUrlFile(event: Event) {
+  const file = validateQrUploadFile(event)
+  if (!file) return
+
+  parsingQr.value = true
+  try {
+    const { img } = await readQrImageFile(file)
+    const decoded = await decodeQrFromLoadedImage(img)
+    if (!decoded) {
+      emitValidationError(t('admin.settings.payment.parseQrEmpty'))
+      return
+    }
+    config.qrCodeUrl = decoded
+    void import('@/stores').then(m => m.useAppStore().showSuccess(t('admin.settings.payment.parseQrSuccess')))
+  } catch {
+    emitValidationError(t('admin.settings.payment.parseQrFailed'))
+  } finally {
+    parsingQr.value = false
+  }
+}
+
+async function handleTestAlipayBill() {
+  if (testingProvider.value) return
+  testingProvider.value = true
+  providerTestResult.value = null
+  try {
+    const filtered = buildFilteredConfig()
+    const [{ adminPaymentAPI }, { extractApiErrorMessage }] = await Promise.all([
+      import('@/api/admin/payment'),
+      import('@/utils/apiError'),
+    ])
+    try {
+      const res = await adminPaymentAPI.testProvider({
+        id: props.editing?.id || 0,
+        provider_key: form.provider_key,
+        config: filtered,
+      })
+      const data = res.data as unknown as { ok?: boolean; message?: string; recent_log_count?: number }
+      if (data?.ok) {
+        providerTestResult.value = {
+          ok: true,
+          message: t('admin.settings.payment.testProviderSuccess', { count: data.recent_log_count ?? 0 }),
+        }
+      } else {
+        providerTestResult.value = {
+          ok: false,
+          message: data?.message || t('admin.settings.payment.testProviderFailed'),
+        }
+      }
+    } catch (err: unknown) {
+      providerTestResult.value = {
+        ok: false,
+        message: extractApiErrorMessage(err, t('admin.settings.payment.testProviderFailed')),
+      }
+    }
+  } finally {
+    testingProvider.value = false
+  }
 }
 
 function applyDefaults() {
@@ -672,34 +1031,7 @@ function serializeLimits(): string {
   return Object.keys(result).length > 0 ? JSON.stringify(result) : ''
 }
 
-function handleSave() {
-  // Validate required fields
-  if (!form.name.trim()) {
-    emitValidationError(t('admin.settings.payment.validationNameRequired'))
-    return
-  }
-  if (form.provider_key === 'easypay') {
-    const validationError = validateEasyPayCustomMethods()
-    if (validationError) {
-      emitValidationError(validationError)
-      return
-    }
-    syncEasyPayCustomMethods()
-  }
-  // Validate required config fields — all non-optional fields must be filled.
-  // In edit mode, sensitive fields may be left blank to preserve the stored
-  // value (backend merges blanks by preserving the existing secret).
-  for (const f of PROVIDER_CONFIG_FIELDS[form.provider_key] || []) {
-    if (f.optional) continue
-    if (props.editing && f.sensitive) continue
-    const val = (config[f.key] || '').trim()
-    if (!val) {
-      const label = f.label || t(`admin.settings.payment.field_${f.key}`)
-      emitValidationError(t('admin.settings.payment.validationFieldRequired', { field: label }))
-      return
-    }
-  }
-
+function buildFilteredConfig(): Record<string, string> {
   const clearableConfigKeys = new Set(
     (PROVIDER_CONFIG_FIELDS[form.provider_key] || [])
       .filter(field => field.clearable)
@@ -718,6 +1050,54 @@ function handleSave() {
   if (form.provider_key === 'easypay') {
     filteredConfig.customMethods = serializeEasyPayCustomMethods(normalizedEasyPayCustomMethods())
   }
+  return filteredConfig
+}
+
+function handleSave() {
+  // Validate required fields
+  if (!form.name.trim()) {
+    emitValidationError(t('admin.settings.payment.validationNameRequired'))
+    return
+  }
+  if (form.provider_key === 'easypay') {
+    const validationError = validateEasyPayCustomMethods()
+    if (validationError) {
+      emitValidationError(validationError)
+      return
+    }
+    syncEasyPayCustomMethods()
+  }
+  if (form.provider_key === 'alipay_bill') {
+    config.qrMode = 'fixed_qr'
+    const qrCodeImage = (config.qrCodeImage || '').trim()
+    const qrCodeUrl = (config.qrCodeUrl || '').trim()
+    if (!qrCodeImage && !qrCodeUrl) {
+      emitValidationError(t('admin.settings.payment.validationAlipayBillQrRequired'))
+      return
+    }
+    if (qrCodeUrl && !/^(https?:\/\/|alipays:\/\/)/i.test(qrCodeUrl)) {
+      emitValidationError(t('admin.settings.payment.validationAlipayBillQrInvalid'))
+      return
+    }
+    if ((config.matchMode || 'order_or_amount') !== 'order_only') {
+      config.disableAmountIncrement = 'false'
+    }
+  }
+  // Validate required config fields — all non-optional fields must be filled.
+  // In edit mode, sensitive fields may be left blank to preserve the stored
+  // value (backend merges blanks by preserving the existing secret).
+  for (const f of PROVIDER_CONFIG_FIELDS[form.provider_key] || []) {
+    if (f.optional) continue
+    if (props.editing && f.sensitive) continue
+    const val = (config[f.key] || '').trim()
+    if (!val) {
+      const label = f.label || t(`admin.settings.payment.field_${f.key}`)
+      emitValidationError(t('admin.settings.payment.validationFieldRequired', { field: label }))
+      return
+    }
+  }
+
+  const filteredConfig = buildFilteredConfig()
 
   // Inject computed callback URLs (each URL = independent base + fixed path)
   // If base URL is empty, auto-fill with current domain
@@ -804,7 +1184,7 @@ function emitValidationError(msg: string) {
 function reset(defaultKey: string) {
   form.name = ''
   form.provider_key = defaultKey
-  form.supported_types = [...(PROVIDER_SUPPORTED_TYPES[defaultKey] || [])]
+  form.supported_types = defaultSupportedTypesForKey(defaultKey)
   form.enabled = true
   form.payment_mode = defaultPaymentMode(defaultKey)
   form.refund_enabled = false

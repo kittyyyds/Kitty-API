@@ -99,6 +99,14 @@ export const useAuthStore = defineStore('auth', () => {
 
   const isSuperAdmin = computed(() => user.value?.role === 'super_admin')
 
+  // Explicit build-time compatibility for legacy Kitty admin-only backends.
+  // This opens system pages only; sensitive actions still require isSuperAdmin.
+  const canAccessSystemAdminPages = computed(() =>
+    isSuperAdmin.value ||
+    (import.meta.env.VITE_KITTY_LEGACY_ADMIN_SYSTEM_PAGES === '1' &&
+      user.value?.role === 'admin')
+  )
+
   const isSimpleMode = computed(() => runMode.value === 'simple')
   const hasPendingAuthSession = computed(() => pendingAuthSession.value !== null)
 
@@ -532,6 +540,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     isAdmin,
     isSuperAdmin,
+    canAccessSystemAdminPages,
     isSimpleMode,
     hasPendingAuthSession,
 

@@ -75,7 +75,7 @@
               </button>
               <div
                 v-if="showColumnDropdown"
-                class="absolute right-0 top-full z-50 mt-1 max-h-80 w-48 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-dark-600 dark:bg-dark-800"
+                class="studio-choice-panel absolute right-0 top-full z-50 mt-1 max-h-80 w-48 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-dark-600 dark:bg-dark-800"
               >
                 <button
                   v-for="col in toggleableColumns"
@@ -604,35 +604,14 @@
             </span>
           </div>
           <!-- 分组选择下拉 -->
-          <select
-            class="input"
-            @change="
-              (e) => {
-                const val = Number((e.target as HTMLSelectElement).value);
-                if (
-                  val &&
-                  !createForm.copy_accounts_from_group_ids.includes(val)
-                ) {
-                  createForm.copy_accounts_from_group_ids.push(val);
-                }
-                (e.target as HTMLSelectElement).value = '';
-              }
-            "
-          >
-            <option value="">
-              {{ t("admin.groups.copyAccounts.selectPlaceholder") }}
-            </option>
-            <option
-              v-for="opt in copyAccountsGroupOptions"
-              :key="opt.value"
-              :value="opt.value"
-              :disabled="
-                createForm.copy_accounts_from_group_ids.includes(opt.value)
-              "
-            >
-              {{ opt.label }}
-            </option>
-          </select>
+          <Select
+            :model-value="''"
+            :placeholder="t('admin.groups.copyAccounts.selectPlaceholder')"
+            :aria-label="t('admin.groups.copyAccounts.selectPlaceholder')"
+            :options="copyAccountsGroupOptions.map(opt => ({ ...opt, disabled: createForm.copy_accounts_from_group_ids.includes(opt.value) }))"
+            searchable
+            @update:model-value="value => { const id = Number(value); if (id && !createForm.copy_accounts_from_group_ids.includes(id)) createForm.copy_accounts_from_group_ids.push(id) }"
+          />
           <p class="input-hint">{{ t("admin.groups.copyAccounts.hint") }}</p>
         </div>
         <template v-if="!authStore.isSimpleMode">
@@ -776,51 +755,18 @@
           </div>
         </div>
 
-        <!-- 安全策略：敏感话题拦截 + 违规断会话（默认关闭） -->
-        <div class="mt-4 border-t border-gray-200 dark:border-dark-400 pt-4">
+        <!-- 仅创作台可见（创建 API 密钥时隐藏） -->
+        <div v-if="!authStore.isSimpleMode">
+          <label class="input-label">仅创作台可见（创建 API 密钥时隐藏）</label>
           <div class="flex items-center gap-3">
-            <button
-              type="button"
-              @click="createForm.security_policy_enabled = !createForm.security_policy_enabled"
-              :class="[
-                'relative inline-flex h-6 w-11 items-center rounded-full transition-colors',
-                createForm.security_policy_enabled
-                  ? 'bg-primary-500'
-                  : 'bg-gray-300 dark:bg-dark-600',
-              ]"
-            >
-              <span
-                :class="[
-                  'inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform',
-                  createForm.security_policy_enabled ? 'translate-x-6' : 'translate-x-1',
-                ]"
-              />
-            </button>
-            <span class="text-sm font-medium text-gray-700 dark:text-gray-300">
-              {{ t("admin.groups.securityPolicy.title") }}
+            <Toggle v-model="createForm.studio_only" />
+            <span class="text-sm text-gray-500 dark:text-gray-400">
+              {{
+                createForm.studio_only
+                  ? "已开启：创建 API 密钥列表隐藏此分组，所有登录用户可在生图/视频创作台直接选用"
+                  : "关闭：按常规分组规则在 API 密钥与创作台可见"
+              }}
             </span>
-          </div>
-          <p class="input-hint mt-1">
-            {{ t("admin.groups.securityPolicy.hint") }}
-          </p>
-          <div v-if="createForm.security_policy_enabled" class="mt-3 space-y-3">
-            <div>
-              <label class="input-label">{{
-                t("admin.groups.securityPolicy.mode")
-              }}</label>
-              <Select
-                v-model="createForm.security_policy_mode"
-                :options="securityPolicyModeOptions"
-              />
-            </div>
-            <label class="flex cursor-pointer items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-              <input
-                v-model="createForm.security_policy_email_enabled"
-                type="checkbox"
-                class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
-              />
-              <span>{{ t("admin.groups.securityPolicy.email") }}</span>
-            </label>
           </div>
         </div>
 
@@ -2214,7 +2160,7 @@
                           accountSearchResults[getCreateRuleSearchKey(rule)]
                             ?.length > 0
                         "
-                        class="absolute z-50 mt-1 max-h-48 w-full overflow-auto rounded-lg border bg-white shadow-lg dark:border-dark-600 dark:bg-dark-800"
+                        class="studio-choice-panel absolute z-50 mt-1 max-h-48 w-full overflow-auto rounded-lg border bg-white shadow-lg dark:border-dark-600 dark:bg-dark-800"
                       >
                         <button
                           v-for="account in accountSearchResults[
@@ -2422,35 +2368,14 @@
             </span>
           </div>
           <!-- 分组选择下拉 -->
-          <select
-            class="input"
-            @change="
-              (e) => {
-                const val = Number((e.target as HTMLSelectElement).value);
-                if (
-                  val &&
-                  !editForm.copy_accounts_from_group_ids.includes(val)
-                ) {
-                  editForm.copy_accounts_from_group_ids.push(val);
-                }
-                (e.target as HTMLSelectElement).value = '';
-              }
-            "
-          >
-            <option value="">
-              {{ t("admin.groups.copyAccounts.selectPlaceholder") }}
-            </option>
-            <option
-              v-for="opt in copyAccountsGroupOptionsForEdit"
-              :key="opt.value"
-              :value="opt.value"
-              :disabled="
-                editForm.copy_accounts_from_group_ids.includes(opt.value)
-              "
-            >
-              {{ opt.label }}
-            </option>
-          </select>
+          <Select
+            :model-value="''"
+            :placeholder="t('admin.groups.copyAccounts.selectPlaceholder')"
+            :aria-label="t('admin.groups.copyAccounts.selectPlaceholder')"
+            :options="copyAccountsGroupOptionsForEdit.map(opt => ({ ...opt, disabled: editForm.copy_accounts_from_group_ids.includes(opt.value) }))"
+            searchable
+            @update:model-value="value => { const id = Number(value); if (id && !editForm.copy_accounts_from_group_ids.includes(id)) editForm.copy_accounts_from_group_ids.push(id) }"
+          />
           <p class="input-hint">
             {{ t("admin.groups.copyAccounts.hintEdit") }}
           </p>
@@ -2590,57 +2515,22 @@
             </span>
           </div>
         </div>
+        <div v-if="!authStore.isSimpleMode">
+          <label class="input-label">仅创作台可见（创建 API 密钥时隐藏）</label>
+          <div class="flex items-center gap-3">
+            <Toggle v-model="editForm.studio_only" />
+            <span class="text-sm text-gray-500 dark:text-gray-400">
+              {{
+                editForm.studio_only
+                  ? "已开启：创建 API 密钥列表隐藏此分组，所有登录用户可在生图/视频创作台直接选用"
+                  : "关闭：按常规分组规则在 API 密钥与创作台可见"
+              }}
+            </span>
+          </div>
+        </div>
         <div>
           <label class="input-label">{{ t("admin.groups.form.status") }}</label>
           <Select v-model="editForm.status" :options="editStatusOptions" />
-        </div>
-
-        <!-- 安全策略：敏感话题拦截 + 违规断会话（默认关闭） -->
-        <div class="mt-4 border-t border-gray-200 dark:border-dark-400 pt-4">
-          <div class="flex items-center gap-3">
-            <button
-              type="button"
-              @click="editForm.security_policy_enabled = !editForm.security_policy_enabled"
-              :class="[
-                'relative inline-flex h-6 w-11 items-center rounded-full transition-colors',
-                editForm.security_policy_enabled
-                  ? 'bg-primary-500'
-                  : 'bg-gray-300 dark:bg-dark-600',
-              ]"
-            >
-              <span
-                :class="[
-                  'inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform',
-                  editForm.security_policy_enabled ? 'translate-x-6' : 'translate-x-1',
-                ]"
-              />
-            </button>
-            <span class="text-sm font-medium text-gray-700 dark:text-gray-300">
-              {{ t("admin.groups.securityPolicy.title") }}
-            </span>
-          </div>
-          <p class="input-hint mt-1">
-            {{ t("admin.groups.securityPolicy.hint") }}
-          </p>
-          <div v-if="editForm.security_policy_enabled" class="mt-3 space-y-3">
-            <div>
-              <label class="input-label">{{
-                t("admin.groups.securityPolicy.mode")
-              }}</label>
-              <Select
-                v-model="editForm.security_policy_mode"
-                :options="securityPolicyModeOptions"
-              />
-            </div>
-            <label class="flex cursor-pointer items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-              <input
-                v-model="editForm.security_policy_email_enabled"
-                type="checkbox"
-                class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
-              />
-              <span>{{ t("admin.groups.securityPolicy.email") }}</span>
-            </label>
-          </div>
         </div>
 
         <!-- Subscription Configuration -->
@@ -4045,7 +3935,7 @@
                           accountSearchResults[getEditRuleSearchKey(rule)]
                             ?.length > 0
                         "
-                        class="absolute z-50 mt-1 max-h-48 w-full overflow-auto rounded-lg border bg-white shadow-lg dark:border-dark-600 dark:bg-dark-800"
+                        class="studio-choice-panel absolute z-50 mt-1 max-h-48 w-full overflow-auto rounded-lg border bg-white shadow-lg dark:border-dark-600 dark:bg-dark-800"
                       >
                         <button
                           v-for="account in accountSearchResults[
@@ -4876,16 +4766,6 @@ const groupPricingToAPI = (
     }));
 
 const { t } = useI18n()
-const securityPolicyModeOptions = computed(() => [
-  {
-    value: "block_session",
-    label: t("admin.groups.securityPolicy.modeSession"),
-  },
-  {
-    value: "block_request",
-    label: t("admin.groups.securityPolicy.modeRequest"),
-  },
-]);
 const appStore = useAppStore();
 const authStore = useAuthStore();
 const onboardingStore = useOnboardingStore();
@@ -5396,6 +5276,7 @@ const createForm = reactive({
   platform: "anthropic" as GroupPlatform,
   rate_multiplier: 1.0,
   is_exclusive: false,
+  studio_only: false,
   security_policy_enabled: false,
   security_policy_mode: "block_session",
   security_policy_email_enabled: true,
@@ -5774,6 +5655,7 @@ const editForm = reactive({
   platform: "anthropic" as GroupPlatform,
   rate_multiplier: 1.0,
   is_exclusive: false,
+  studio_only: false,
   security_policy_enabled: false,
   security_policy_mode: "block_session",
   security_policy_email_enabled: true,
@@ -6311,6 +6193,7 @@ const closeCreateModal = () => {
   createForm.platform = "anthropic";
   createForm.rate_multiplier = 1.0;
   createForm.is_exclusive = false;
+  createForm.studio_only = false;
   createForm.security_policy_enabled = false;
   createForm.security_policy_mode = "block_session";
   createForm.security_policy_email_enabled = true;
@@ -6627,6 +6510,7 @@ const handleEdit = async (group: AdminGroup) => {
   editForm.platform = group.platform;
   editForm.rate_multiplier = group.rate_multiplier;
   editForm.is_exclusive = group.is_exclusive;
+  editForm.studio_only = group.studio_only ?? false;
   editForm.security_policy_enabled = group.security_policy_enabled ?? false;
   editForm.security_policy_mode = group.security_policy_mode || "block_session";
   editForm.security_policy_email_enabled = group.security_policy_email_enabled ?? true;

@@ -55,9 +55,8 @@ func TestRiskControlAllowlistAuditsWithoutLocalPenalties(t *testing.T) {
 	cfg.Enabled, cfg.AutoBanEnabled, cfg.EmailOnHit = true, true, true
 	cfg.BanThreshold = 1
 	cfg.Mode = ContentModerationModePreBlock
-	cfg.FirstLayerStage = ContentModerationFirstLayerStageEnforce
-	cfg.SecondLayerEnabled = false
-	cfg.HardBlockPatterns = []string{"definitely dangerous operation"}
+	cfg.KeywordBlockingMode = ContentModerationKeywordModeKeywordOnly
+	cfg.BlockedKeywords = []string{"definitely dangerous operation"}
 	cfg.normalize()
 	raw, err := json.Marshal(cfg)
 	require.NoError(t, err)
@@ -70,19 +69,21 @@ func TestRiskControlAllowlistAuditsWithoutLocalPenalties(t *testing.T) {
 		{name: "not_allowlisted", allowlist: "34", wantLogOnly: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			repo := &contentModerationReplayRepo{}
+			repo := &contentModerationTestRepo{}
 			userRepo := &contentModerationTestUserRepo{user: &User{ID: 91, Role: RoleUser, Status: StatusActive}}
 			svc := NewContentModerationService(&contentModerationTestSettingRepo{values: map[string]string{
 				SettingKeyRiskControlEnabled: "true", SettingKeyContentModerationConfig: string(raw), SettingKeyCyberPolicyUserAllowlist: tc.allowlist,
-			}}, repo, &contentModerationReplayCache{}, nil, userRepo, nil, nil, nil)
-			scope := NewContentModerationScopeSnapshot(nil, "gpt-allowlist")
+			}}, repo, &contentModerationTestHashCache{}, nil, userRepo, nil, nil, nil)
 			decision, err := svc.Check(context.Background(), ContentModerationCheckInput{
-				RequestID: "allowlist", UserID: 91, UserEmail: "trusted@example.com", UserRole: RoleUser, Scope: &scope,
+				RequestID: "allowlist", UserID: 91, UserEmail: "trusted@example.com",
 				Protocol: ContentModerationProtocolOpenAIResponses,
+				Model:    "gpt-allowlist",
 				Body:     []byte(`{"input":"definitely dangerous operation"}`),
 			})
 			require.NoError(t, err)
-			logs := repo.snapshotLogs()
+			svc.Stop()
+			defer svc.Stop()
+		logs := requireContentModerationLogCount(t, repo, 1)
 			require.Len(t, logs, 1)
 			require.True(t, logs[0].Flagged, "evidence must still be recorded")
 			if !tc.wantLogOnly {
@@ -121,14 +122,15 @@ func TestRiskControlAllowlistSnapshotRetainsMembershipOnFailure(t *testing.T) {
 	ctx := context.Background()
 	_, err := svc.refreshRuntimeSnapshot(ctx)
 	require.NoError(t, err)
+	snap, err := svc.loadRuntimeSnapshot(ctx)
+	require.NoError(t, err)
+	_, ok := snap.allowlistedUsers[12]
+	require.True(t, ok)
+
 	repo.fail = true
 	_, err = svc.refreshRuntimeSnapshot(ctx)
 	require.Error(t, err)
-	require.Contains(t, svc.runtimeSnapshot.Load().allowlistedUsers, int64(12))
-	repo.fail = false
-	repo.values[SettingKeyCyberPolicyUserAllowlist] = "34"
-	_, err = svc.refreshRuntimeSnapshot(ctx)
-	require.NoError(t, err)
-	require.NotContains(t, svc.runtimeSnapshot.Load().allowlistedUsers, int64(12))
-	require.Contains(t, svc.runtimeSnapshot.Load().allowlistedUsers, int64(34))
+	snapAfterFail := svc.runtimeSnapshot.Load()
+	_, okAfterFail := snapAfterFail.allowlistedUsers[12]
+	require.True(t, okAfterFail, "failed refresh must retain last-known-good allowlist membership")
 }

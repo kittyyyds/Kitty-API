@@ -46,7 +46,7 @@ func (s *UserRepoSuite) TestUnbanAPIKeys() {
 		s.T().Helper()
 		var status string
 		var hasTimer bool
-		err := integrationDB.QueryRowContext(s.ctx, "SELECT status, usage_policy_unban_at IS NOT NULL FROM users WHERE id = $1", userID).Scan(&status, &hasTimer)
+		err := integrationDB.QueryRowContext(s.ctx, "SELECT status, risk_distill_unban_at IS NOT NULL FROM users WHERE id = $1", userID).Scan(&status, &hasTimer)
 		s.Require().NoError(err)
 		s.Equal(wantStatus, status)
 		s.Equal(wantTimer, hasTimer)

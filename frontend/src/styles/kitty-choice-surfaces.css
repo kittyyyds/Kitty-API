@@ -1,0 +1,66 @@
+/* Theme-root selectors also style menus teleported outside the application shell. */
+html.kitty-console-theme :is(.select-dropdown-portal, .date-picker-dropdown, .group-picker-panel, .select-dropdown, .provider-picker-menu, .studio-choice-panel, .studio-popover, .dropdown, .usage-filter-dropdown > .absolute) {
+  background:var(--studio-surface)!important;border:1px solid var(--studio-ink-secondary)!important;border-radius:var(--studio-radius-popover)!important;box-shadow:0 4px 0 var(--studio-hard-shadow)!important;color:var(--studio-ink);font:400 14px/1.5 var(--studio-font-sans);
+}
+html.kitty-console-theme :is(.select-options,.group-picker-list) {padding:4px;}
+html.kitty-console-theme :is(.select-option,.group-picker-option,.date-picker-preset) {color:var(--studio-ink-secondary);border-radius:8px;}
+html.kitty-console-theme :is(.select-option-selected,.select-option-focused:not(.select-option-disabled),.group-picker-option-selected,.date-picker-preset-active,.date-picker-preset:hover,.group-picker-option:hover),
+html.kitty-console-theme :is(.studio-choice-panel,.studio-popover,.dropdown,.usage-filter-dropdown > .absolute,.provider-picker-menu) :is(button,label,[role=option]):is(:hover,:focus-visible,[aria-pressed=true],[aria-selected=true]) {background:var(--studio-soft-hover)!important;color:var(--studio-ink)!important;}
+html.kitty-console-theme :is(.select-option-selected,.group-picker-option-selected,.date-picker-preset-active,.studio-choice-panel [aria-pressed=true]) :is(.text-primary-500,.text-primary-600) {color:var(--studio-ink)!important;}
+html.kitty-console-theme :is(.select-dropdown-portal,.group-picker-panel) :is(.select-search,.group-picker-search,.group-picker-tabs) {background:var(--studio-surface);border-color:var(--studio-line);}
+html.kitty-console-theme :is(.select-search-input,.group-picker-search-input,.date-picker-input,.studio-choice-panel input[type=text]) {background:var(--studio-soft)!important;border:1px solid var(--studio-line-strong)!important;border-radius:8px!important;min-height:32px;padding:5px 9px;color:var(--studio-ink)!important;}
+html.kitty-console-theme :is(.select-search-input,.group-picker-search-input,.date-picker-input):focus-visible {outline:2px solid var(--studio-ink);outline-offset:2px;box-shadow:none;}
+html.kitty-console-theme .date-picker-apply {background:var(--studio-ink)!important;color:var(--studio-on-ink)!important;}
+
+html.kitty-console-theme .modal-content.studio-key-dialog {display:flex;flex-direction:column;overflow:hidden;margin:0;width:512px;max-width:100%!important;max-height:min(92dvh,calc(100dvh - 24px))!important;background:var(--studio-surface)!important;color:var(--studio-ink);border:1px solid var(--studio-ink-secondary)!important;border-radius:var(--studio-radius-dialog)!important;box-shadow:var(--studio-modal-shadow)!important;font:400 14px/1.55 var(--studio-font-sans);letter-spacing:normal;}
+html.kitty-console-theme .modal-content.key-guide-dialog {width:896px;}
+html.kitty-console-theme .studio-key-dialog :is(.modal-header,.modal-footer) {flex:none;padding:14px 20px;background:var(--studio-surface)!important;}
+html.kitty-console-theme .studio-key-dialog .modal-header {border-bottom:1px solid var(--studio-line)!important;}
+html.kitty-console-theme .studio-key-dialog .modal-footer {border-top:1px solid var(--studio-line)!important;}
+html.kitty-console-theme .studio-key-dialog .modal-body {flex:1 1 auto;min-height:0;padding:20px;overflow:auto;overscroll-behavior:contain;}
+html.kitty-console-theme .studio-key-dialog :is(.input-label,legend,.input-hint) {font-family:var(--studio-font-sans);letter-spacing:normal;}
+html.kitty-console-theme .studio-key-dialog .input-label {font-size:13px;font-weight:550;line-height:1.5;color:var(--studio-ink);}
+html.kitty-console-theme .studio-key-dialog .input-hint {color:var(--studio-ink-muted);font-size:12px;line-height:1.55;}
+html.kitty-console-theme .studio-key-dialog :is(.input,.select-trigger,.group-picker-trigger) {min-height:38px;border-radius:11px!important;background:var(--studio-surface)!important;color:var(--studio-ink)!important;font-size:14px;box-shadow:none;}
+html.kitty-console-theme .studio-key-dialog .key-provider-tiles label > input + span {background:var(--studio-surface);border-color:var(--studio-line);}
+html.kitty-console-theme .studio-key-dialog .key-provider-tiles label > input:checked + span {background:var(--studio-soft)!important;border-color:var(--studio-ink)!important;box-shadow:inset 0 0 0 1px var(--studio-ink)!important;}
+html.kitty-console-theme .studio-key-dialog .key-provider-tiles label > input:checked ~ span.absolute,
+html.kitty-console-theme .studio-key-dialog .modal-footer .btn-primary,
+html.kitty-console-theme .studio-key-dialog button[role=switch][aria-checked=true] {background:var(--studio-ink)!important;color:var(--studio-on-ink)!important;}
+html.kitty-console-theme .studio-key-dialog button[role=switch][aria-checked=false] {background:var(--studio-line)!important;}
+html.kitty-console-theme .studio-key-dialog button[role=switch] > span {background:var(--studio-surface)!important;}
+html.kitty-console-theme .studio-key-dialog .modal-footer .btn {border-radius:999px!important;font:550 13px/1.5 var(--studio-font-sans);min-height:34px;padding:6px 15px;box-shadow:none!important;}
+html.kitty-console-theme .studio-key-dialog .modal-footer .btn-secondary {background:var(--studio-surface)!important;border:1px solid var(--studio-ink-secondary);color:var(--studio-ink)!important;}
+html.kitty-console-theme .key-guide-dialog nav button[aria-pressed=true] {border-bottom-color:var(--studio-ink)!important;color:var(--studio-ink)!important;}
+html.kitty-console-theme .key-guide-dialog .key-guide-note {background:var(--studio-soft)!important;border-color:var(--studio-line)!important;}
+html.kitty-console-theme .key-guide-dialog .key-guide-note :is(p, svg) {color:var(--studio-ink-secondary)!important;}
+html.kitty-console-theme .key-guide-dialog .key-guide-code {background:#212326;border:1px solid #35383c;}
+html.kitty-console-theme .key-guide-dialog .key-guide-codebar {background:#2c2f33;border-bottom:1px solid #41454a;}
+html.kitty-console-theme .key-guide-dialog .key-guide-codebar > span {color:#c8cbd3!important;}
+html.kitty-console-theme .key-guide-dialog .key-guide-snippet {overflow-x:auto;margin:0;padding:14px 16px;color:#ebedf1!important;background:#212326!important;font:400 13px/1.65 var(--studio-font-mono);tab-size:2;}
+.key-guide-snippet code {font:inherit;color:inherit;white-space:pre;}
+.key-guide-snippet .syntax-variable {color:#a6d5fa;} .key-guide-snippet .syntax-string {color:#f0d595;} .key-guide-snippet .syntax-keyword {color:#a2d8ae;} .key-guide-snippet .syntax-comment {color:#a4aab2;} .key-guide-snippet .syntax-operator {color:#c1c4cb;}
+html.kitty-console-theme .key-test-dialog [data-test=test-key-info] {background:var(--studio-soft)!important;border-color:var(--studio-line);}
+html.kitty-console-theme .key-test-dialog [data-test=test-key-info] .bg-gradient-to-br {background:var(--studio-ink)!important;}
+html.kitty-console-theme .key-test-dialog [data-test=test-key-info] .bg-gradient-to-br svg {color:var(--studio-on-ink)!important;}
+.key-status-chip::before {content:'';display:inline-block;width:6px;height:6px;margin-right:5px;border-radius:50%;background:currentColor;vertical-align:middle;}
+@media (max-width:520px) { html.kitty-console-theme .studio-key-dialog :is(.modal-header,.modal-body,.modal-footer) {padding-inline:15px;} }
+
+/* Progressive enhancement for remaining single-value system selects. Older browsers
+   retain their native keyboard, screen reader and mobile picker behavior. */
+@supports (appearance: base-select) {
+  html.kitty-console-theme :is(.kitty-console-shell,.modal-content) select:not([multiple]):not([size]),
+  html.kitty-console-theme :is(.kitty-console-shell,.modal-content) select:not([multiple]):not([size])::picker(select) { appearance:base-select; }
+  html.kitty-console-theme :is(.kitty-console-shell,.modal-content) select:not([multiple]):not([size])::picker(select) {
+    margin-block:5px;padding:4px;background:var(--studio-surface);border:1px solid var(--studio-ink-secondary);border-radius:13px;color:var(--studio-ink);box-shadow:0 4px 0 var(--studio-hard-shadow);font:400 14px/1.5 var(--studio-font-sans);
+  }
+  html.kitty-console-theme :is(.kitty-console-shell,.modal-content) select:not([multiple]):not([size]) option {padding:6px 10px;border-radius:8px;}
+  html.kitty-console-theme :is(.kitty-console-shell,.modal-content) select:not([multiple]):not([size]) option:is(:checked,:hover,:focus-visible) {background:var(--studio-soft-hover);color:var(--studio-ink);}
+}
+
+html.kitty-console-theme :is(.studio-popover,.dropdown) { padding:5px; }
+html.kitty-console-theme :is(.studio-popover,.dropdown) :is(button,a,[role=menuitem]) { border-radius:8px; color:var(--studio-ink-secondary); }
+html.kitty-console-theme :is(.studio-popover,.dropdown) :is(button,a)[aria-selected=true] { background:var(--studio-soft-hover); color:var(--studio-ink); }
+html.kitty-console-theme :is(.studio-popover,.dropdown) :is(.text-primary-500,.text-primary-600) { color:var(--studio-ink); }
+html.kitty-console-theme :is(input[type=date],input[type=month],input[type=datetime-local]) { color-scheme:light; background:var(--studio-soft); color:var(--studio-ink); border:1px solid var(--studio-line-strong); border-radius:10px; }
+html.kitty-console-theme.dark :is(input[type=date],input[type=month],input[type=datetime-local]) { color-scheme:dark; }

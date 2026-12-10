@@ -295,9 +295,18 @@ func (h *UsageHandler) List(c *gin.Context) {
 		return
 	}
 
+	showUpstreamModel := false
+	if h.settingService != nil {
+		_, showUpstreamModel = h.settingService.UserUsageDisplayVisibility(c.Request.Context())
+	}
+
 	out := make([]dto.UsageLog, 0, len(records))
 	for i := range records {
-		out = append(out, *dto.UsageLogFromService(&records[i]).Localized(c.GetHeader("Accept-Language")))
+		item := dto.UsageLogFromService(&records[i]).Localized(c.GetHeader("Accept-Language"))
+		if showUpstreamModel {
+			item.UpstreamResponseModel = records[i].UpstreamResponseModel
+		}
+		out = append(out, *item)
 	}
 	response.Paginated(c, out, result.Total, page, pageSize)
 }
@@ -434,7 +443,13 @@ func (h *UsageHandler) GetByID(c *gin.Context) {
 		return
 	}
 
-	response.Success(c, dto.UsageLogFromService(record).Localized(c.GetHeader("Accept-Language")))
+	item := dto.UsageLogFromService(record).Localized(c.GetHeader("Accept-Language"))
+	if h.settingService != nil {
+		if _, showUpstreamModel := h.settingService.UserUsageDisplayVisibility(c.Request.Context()); showUpstreamModel {
+			item.UpstreamResponseModel = record.UpstreamResponseModel
+		}
+	}
+	response.Success(c, item)
 }
 
 // Stats handles getting usage statistics

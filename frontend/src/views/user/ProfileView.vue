@@ -13,18 +13,22 @@
         :wechat-enabled="wechatOAuthEnabled"
         :wechat-open-enabled="wechatOAuthOpenEnabled"
         :wechat-mp-enabled="wechatOAuthMPEnabled"
-      />
+      >
+        <template #section-links>
+          <RouterLink v-if="invoiceAvailable" to="/invoices">{{ t('invoice.title') }} ↗</RouterLink>
+        </template>
+      <header id="profile-security" class="studio-section-heading studio-security-heading"><span>§ 03</span><h2>安全与通知</h2><p>管理密码、两步验证、通行密钥和余额提醒。</p></header>
 
       <div
         v-if="contactInfo"
-        class="card border-primary-200 bg-primary-50 p-6 dark:bg-primary-900/20"
+        class="card p-6"
       >
         <div class="flex items-center gap-4">
-          <div class="rounded-xl bg-primary-100 p-3 text-primary-600">
+          <div class="flex h-11 w-11 items-center justify-center rounded-full border border-[var(--studio-line-strong)] bg-[var(--studio-soft)] text-[var(--studio-accent)]">
             <Icon name="chat" size="lg" />
           </div>
           <div>
-            <h3 class="font-semibold text-primary-800 dark:text-primary-200">
+            <h3 class="font-serif text-base font-bold text-[var(--studio-ink)]">
               {{ t('common.contactSupport') }}
             </h3>
             <p class="text-sm font-medium">{{ contactInfo }}</p>
@@ -47,6 +51,7 @@
 
       <ProfileTotpCard />
       <ProfilePasskeyCard :enabled="passkeyEnabled" />
+      </ProfileInfoCard>
     </div>
   </AppLayout>
 </template>
@@ -65,11 +70,13 @@ import ProfilePasskeyCard from '@/components/user/profile/ProfilePasskeyCard.vue
 import { isWeChatWebOAuthEnabled } from '@/api/auth'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
+import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 
 const { t } = useI18n()
 const appStore = useAppStore()
 const authStore = useAuthStore()
 const user = computed(() => authStore.user)
+const invoiceAvailable = computed(() => !authStore.isSimpleMode && isFeatureFlagEnabled(FeatureFlags.payment))
 
 const contactInfo = ref('')
 const balanceLowNotifyEnabled = ref(false)

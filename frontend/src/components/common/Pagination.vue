@@ -1,13 +1,13 @@
 <template>
   <div
-    class="flex items-center justify-between border-t border-gray-200 bg-white px-4 py-3 dark:border-dark-700 dark:bg-dark-800 sm:px-6"
+    class="studio-pagination"
   >
     <div class="flex flex-1 items-center justify-between sm:hidden">
       <!-- Mobile pagination -->
       <button
         @click="goToPage(page - 1)"
         :disabled="page <= 1"
-        class="relative inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-200 dark:hover:bg-dark-600"
+        class="studio-pagination__button"
       >
         {{ t('pagination.previous') }}
       </button>
@@ -16,7 +16,7 @@
       <button
         @click="goToPage(page + 1)"
         :disabled="page >= totalPages"
-        class="relative ml-3 inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-200 dark:hover:bg-dark-600"
+        class="studio-pagination__button"
       >
         {{ t('pagination.next') }}
       </button>
@@ -54,14 +54,14 @@
 
       <!-- Desktop pagination buttons -->
       <nav
-        class="relative z-0 inline-flex -space-x-px rounded-md shadow-sm"
+        class="studio-pagination__pages"
         aria-label="Pagination"
       >
         <!-- Previous button -->
         <button
           @click="goToPage(page - 1)"
           :disabled="page <= 1"
-          class="relative inline-flex items-center rounded-l-md border border-gray-300 bg-white px-2 py-2 text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-400 dark:hover:bg-dark-600"
+          class="studio-pagination__button"
           :aria-label="t('pagination.previous')"
         >
           <Icon name="chevronLeft" size="md" />
@@ -73,13 +73,7 @@
           :key="`${pageNum}-${index}`"
           @click="typeof pageNum === 'number' && goToPage(pageNum)"
           :disabled="typeof pageNum !== 'number'"
-          :class="[
-            'relative inline-flex items-center border px-4 py-2 text-sm font-medium',
-            pageNum === page
-              ? 'z-10 border-primary-500 bg-primary-50 text-primary-600 dark:bg-primary-900/30 dark:text-primary-400'
-              : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-300 dark:hover:bg-dark-600',
-            typeof pageNum !== 'number' && 'cursor-default'
-          ]"
+          :class="['studio-pagination__button', { 'is-current': pageNum === page, 'is-ellipsis': typeof pageNum !== 'number' }]"
           :aria-label="
             typeof pageNum === 'number' ? t('pagination.goToPage', { page: pageNum }) : undefined
           "
@@ -92,7 +86,7 @@
         <button
           @click="goToPage(page + 1)"
           :disabled="page >= totalPages"
-          class="relative inline-flex items-center rounded-r-md border border-gray-300 bg-white px-2 py-2 text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-400 dark:hover:bg-dark-600"
+          class="studio-pagination__button"
           :aria-label="t('pagination.next')"
         >
           <Icon name="chevronRight" size="md" />
@@ -219,6 +213,14 @@ const handlePageSizeChange = (value: string | number | boolean | null) => {
 </script>
 
 <style scoped>
+.studio-pagination { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:16px; border-top:1px solid var(--studio-line); background:var(--studio-surface); color:var(--studio-ink-secondary); }
+.studio-pagination__pages { display:inline-flex; flex-wrap:wrap; gap:6px; }
+.studio-pagination__button { display:inline-flex; min-width:34px; min-height:34px; align-items:center; justify-content:center; padding:5px 11px; border:1px solid var(--studio-line-strong); border-radius:999px; background:var(--studio-surface); color:var(--studio-ink-secondary); font:500 13px/1.5 var(--studio-font-sans); font-variant-numeric:tabular-nums; transition:background .15s,color .15s; }
+.studio-pagination__button:not(:disabled):hover { background:var(--studio-soft-hover); color:var(--studio-ink); }
+.studio-pagination__button.is-current { border-color:var(--studio-ink); background:var(--studio-ink); color:var(--studio-on-ink); }
+.studio-pagination__button:disabled { opacity:.4; cursor:not-allowed; }
+.studio-pagination__button.is-ellipsis { border-color:transparent; opacity:1; cursor:default; }
+
 .page-size-select :deep(.select-trigger) {
   @apply px-3 py-1.5 text-sm;
 }

@@ -6,13 +6,14 @@
     <div
       data-testid="payment-method-grid"
       class="payment-methods__grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4"
-      :class="{ 'payment-methods__grid--detailed': detailed }"
+      :class="{ 'payment-methods__grid--detailed': detailed, 'payment-methods__grid--compact': compact }"
     >
       <button
         v-for="method in sortedMethods"
         :key="method.type"
         type="button"
-        :title="methodLabel(method)"
+        :title="compact ? methodDescription(method) : methodLabel(method)"
+        :aria-label="!method.available ? `${methodLabel(method)} · ${methodDescription(method)}` : undefined"
         :disabled="!method.available"
         :aria-pressed="selected === method.type"
         :class="[
@@ -53,7 +54,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { METHOD_ORDER, isBuiltInAlipayMethod, isBuiltInWxpayMethod } from './providerConfig'
+import { METHOD_ORDER, isAlipayBillMethod, isBuiltInAlipayMethod, isBuiltInWxpayMethod } from './providerConfig'
 import alipayIcon from '@/assets/icons/alipay.svg'
 import wxpayIcon from '@/assets/icons/wxpay.svg'
 import stripeIcon from '@/assets/icons/stripe.svg'
@@ -73,6 +74,7 @@ const props = defineProps<{
   methods: PaymentMethodOption[]
   selected: string
   detailed?: boolean
+  compact?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -101,7 +103,7 @@ const sortedMethods = computed(() => {
 })
 
 function methodIcon(type: string): string {
-  if (isBuiltInAlipayMethod(type)) return METHOD_ICONS.alipay
+  if (isBuiltInAlipayMethod(type) || isAlipayBillMethod(type)) return METHOD_ICONS.alipay
   if (isBuiltInWxpayMethod(type)) return METHOD_ICONS.wxpay
   if (type === 'airwallex') return METHOD_ICONS.airwallex
   if (type === 'dujiaopay') return METHOD_ICONS.dujiaopay
@@ -115,13 +117,13 @@ function methodLabel(method: PaymentMethodOption): string {
 
 function methodDescription(method: PaymentMethodOption): string {
   if (!method.available) return t('payment.methodUnavailableHint')
-  if (isBuiltInAlipayMethod(method.type)) return t('payment.alipayCheckoutHint')
+  if (isBuiltInAlipayMethod(method.type) || isAlipayBillMethod(method.type)) return t('payment.alipayCheckoutHint')
   if (isBuiltInWxpayMethod(method.type)) return t('payment.wechatCheckoutHint')
   return t('payment.otherCheckoutHint')
 }
 
 function methodSelectedClass(type: string): string {
-  if (isBuiltInAlipayMethod(type)) return 'border-[#02A9F1] bg-blue-50 text-gray-900 shadow-sm dark:bg-blue-950 dark:text-gray-100'
+  if (isBuiltInAlipayMethod(type) || isAlipayBillMethod(type)) return 'border-[#02A9F1] bg-blue-50 text-gray-900 shadow-sm dark:bg-blue-950 dark:text-gray-100'
   if (isBuiltInWxpayMethod(type)) return 'border-[#09BB07] bg-green-50 text-gray-900 shadow-sm dark:bg-green-950 dark:text-gray-100'
   if (type === 'stripe') return 'border-[#676BE5] bg-indigo-50 text-gray-900 shadow-sm dark:bg-indigo-950 dark:text-gray-100'
   if (type === 'airwallex') return 'border-[#FF6B3D] bg-orange-50 text-gray-900 shadow-sm dark:border-[#FF8E3C] dark:bg-orange-950 dark:text-gray-100'

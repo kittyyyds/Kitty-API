@@ -1,253 +1,83 @@
 <script setup lang="ts">
-import { shallowRef, toRef } from 'vue'
-
-import { useHeyRouteFluidCanvas } from '@/composables/useHeyRouteFluidCanvas'
+import KittyMascotSvg from '@/components/common/KittyMascotSvg.vue'
+import { studioDemo } from '@/features/studio-demo/mode'
 import { primaryHeyRouteTools } from './heyRouteTools'
 import type { HeyRouteCopy } from './heyRouteCopy'
 
-interface Props {
+withDefaults(defineProps<{
   copy: HeyRouteCopy['hero']
   siteName: string
   siteLogo: string
   isDark: boolean
-}
-
-const props = defineProps<Props>()
-const canvasRef = shallowRef<HTMLCanvasElement | null>(null)
-const { isReady } = useHeyRouteFluidCanvas(canvasRef, toRef(props, 'isDark'))
+  dashboardPath?: string
+  actionLabel?: string
+  catalogLabel?: string
+  modelPlazaEnabled?: boolean
+}>(), {
+  dashboardPath: '/login', actionLabel: '进入控制台', catalogLabel: '模型价格', modelPlazaEnabled: false,
+})
 </script>
 
 <template>
   <section id="hr-hero" class="hr-hero hr-stage" data-hr-section>
-    <canvas ref="canvasRef" class="hr-fluid-canvas" :class="{ ready: isReady }" aria-hidden="true" />
-    <div class="hr-hero-fallback" aria-hidden="true" />
-    <div class="hr-hero-grain" aria-hidden="true" />
-
     <div class="hr-hero-content">
-      <h1>
-        <span class="hr-title-line"><span>{{ copy.line1 }}</span></span>
-        <span class="hr-title-line"><span>{{ copy.line2 }}</span></span>
-      </h1>
-
-      <div class="hr-hero-bottom">
-        <div class="hr-compatible-row">
-          <strong>{{ copy.compatible }}</strong>
-          <div class="hr-tool-list" aria-hidden="true">
-            <span v-for="tool in primaryHeyRouteTools" :key="tool.slug" class="hr-tool-logo" :data-tool="tool.slug">
-              <img :src="tool.src" :alt="tool.name" />
-            </span>
+      <div class="hr-hero-main">
+        <div class="hr-hero-copy">
+          <p class="hr-hero-eyebrow">{{ siteName }} / MODELS, TOOLS &amp; ONE API</p>
+          <p v-if="studioDemo" class="hr-hero-demo">LOCAL DEMO · 本地模拟数据预览</p>
+          <h1><span>{{ copy.line1 }}</span><span>{{ copy.line2 }}</span></h1>
+          <p class="hr-hero-description">{{ copy.description }}</p>
+          <div class="hr-hero-actions">
+            <RouterLink :to="dashboardPath" class="hr-hero-primary">{{ actionLabel }} <span aria-hidden="true">↗</span></RouterLink>
+            <RouterLink v-if="modelPlazaEnabled" to="/model-plaza" class="hr-hero-secondary">{{ catalogLabel }} <span aria-hidden="true">↗</span></RouterLink>
           </div>
-          <span>{{ copy.moreTools }}</span>
         </div>
-        <p>{{ copy.description }}</p>
+        <aside class="hr-hero-sketch" aria-hidden="true">
+          <span class="hr-sketch-index">EST. KITTY / 01</span>
+          <KittyMascotSvg variant="coffee" :size="240" />
+          <div class="hr-sketch-stamp"><span>ONE KEY.</span><span>ENDLESS POSSIBILITIES.</span></div>
+        </aside>
+      </div>
+      <div class="hr-hero-bottom">
+        <strong>{{ copy.compatible }}</strong>
+        <div class="hr-tool-list">
+          <span v-for="tool in primaryHeyRouteTools" :key="tool.slug" class="hr-tool-logo" :title="tool.name">
+            <img :src="tool.src" :alt="tool.name" />
+          </span>
+        </div>
+        <span>{{ copy.moreTools }}</span>
+        <span class="hr-hero-footnote">OPENAI / ANTHROPIC / GEMINI</span>
       </div>
     </div>
   </section>
 </template>
 
 <style scoped>
-.hr-hero.hr-stage {
-  position: relative;
-  display: flex;
-  min-height: calc(100dvh - 20px);
-  align-items: stretch;
-  overflow: hidden;
-  margin: 10px;
-  border-radius: 28px;
-  color: var(--hr-hero-ink);
-  background: #c9c3aa;
-}
-
-.hr-fluid-canvas,
-.hr-hero-fallback,
-.hr-hero-grain {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.hr-fluid-canvas {
-  z-index: 1;
-  opacity: 0;
-  transition: opacity 500ms ease;
-}
-
-.hr-fluid-canvas.ready {
-  opacity: 1;
-}
-
-.hr-hero-fallback {
-  z-index: 0;
-  background:
-    linear-gradient(125deg, rgba(242, 173, 147, 0.8), rgba(228, 211, 156, 0.88) 34%, rgba(147, 194, 192, 0.76) 67%, rgba(223, 155, 174, 0.72));
-}
-
-.hr-hero-grain {
-  z-index: 2;
-  pointer-events: none;
-  opacity: 0.065;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.72' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  mix-blend-mode: soft-light;
-}
-
-.hr-hero-content {
-  position: relative;
-  z-index: 3;
-  display: flex;
-  width: 100%;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: clamp(142px, 17vh, 190px) 30px 40px;
-}
-
-.hr-hero h1 {
-  max-width: 14ch;
-  margin: 0;
-  color: var(--hr-hero-ink);
-  font-size: 6.75rem;
-  font-weight: 760;
-  letter-spacing: 0;
-  line-height: 0.94;
-  text-wrap: balance;
-}
-
-.hr-title-line {
-  display: block;
-  overflow: hidden;
-  padding-bottom: 0.05em;
-}
-
-.hr-title-line > span {
-  display: block;
-  animation: hr-title-rise 900ms cubic-bezier(.16, 1, .3, 1) both;
-}
-
-.hr-title-line:nth-child(2) > span {
-  animation-delay: 110ms;
-}
-
-.hr-hero-bottom {
-  display: grid;
-  gap: 12px;
-  max-width: min(1120px, calc(100% - 20px));
-  animation: hr-copy-rise 700ms cubic-bezier(.16, 1, .3, 1) 260ms both;
-}
-
-.hr-compatible-row,
-.hr-tool-list {
-  display: flex;
-  align-items: center;
-}
-
-.hr-compatible-row {
-  flex-wrap: wrap;
-  gap: 8px;
-  color: rgba(246, 248, 244, 0.88);
-  font-size: 13px;
-  font-weight: 620;
-}
-
-.hr-tool-list {
-  gap: 6px;
-}
-
-.hr-tool-logo {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  border: 1px solid rgba(246, 248, 244, 0.62);
-  border-radius: 8px;
-  background: rgba(246, 248, 244, 0.3);
-  box-shadow: inset 0 0 0 1px rgba(246, 248, 244, 0.12), 0 8px 18px rgba(50, 33, 28, 0.12);
-  backdrop-filter: blur(12px) saturate(140%);
-}
-
-.hr-tool-logo img {
-  display: block;
-  width: 22px;
-  height: 22px;
-  object-fit: contain;
-}
-
-.hr-tool-logo[data-tool='cursor'] img,
-.hr-tool-logo[data-tool='hermes'] img {
-  border-radius: 4px;
-}
-
-.hr-hero-bottom p {
-  max-width: 1080px;
-  margin: 0;
-  color: rgba(246, 248, 244, 0.9);
-  font-size: 1.25rem;
-  font-weight: 430;
-  letter-spacing: 0;
-  line-height: 1.45;
-  text-shadow: 0 2px 14px rgba(37, 22, 22, 0.18);
-}
-
-@keyframes hr-title-rise {
-  from { transform: translateY(112%); }
-  to { transform: translateY(0); }
-}
-
-@keyframes hr-copy-rise {
-  from { opacity: 0; transform: translateY(18px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@media (max-width: 1200px) and (min-width: 821px) {
-  .hr-hero h1 {
-    font-size: 5.25rem;
-  }
-}
-
-@media (max-width: 820px) {
-  .hr-hero.hr-stage {
-    min-height: calc(100dvh - 20px);
-    margin: 10px;
-    border-radius: 28px;
-  }
-
-  .hr-hero-content {
-    padding: 132px 10px 28px;
-  }
-
-  .hr-hero h1 {
-    max-width: none;
-    font-size: 2.05rem;
-    line-height: 0.96;
-  }
-
-  .hr-hero-bottom {
-    max-width: 100%;
-    gap: 14px;
-  }
-
-  .hr-compatible-row {
-    align-items: flex-start;
-  }
-
-  .hr-compatible-row > strong,
-  .hr-compatible-row > span:last-child {
-    flex-basis: 100%;
-  }
-
-  .hr-hero-bottom p {
-    font-size: 1.03rem;
-    line-height: 1.5;
-  }
-
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hr-fluid-canvas,
-  .hr-title-line > span,
-  .hr-hero-bottom {
-    animation: none;
-    transition: none;
-    transform: none;
-  }
-}
+.hr-hero.hr-stage { position:relative; display:flex; min-height:calc(100dvh - 20px); margin:10px; overflow:hidden; border:1px solid var(--hr-line-strong); border-radius:28px; color:var(--hr-ink); background:var(--hr-panel); }
+.hr-hero-content { display:flex; flex-direction:column; justify-content:space-between; width:min(100%,1440px); margin:auto; padding:140px 54px 34px; min-height:inherit; }
+.hr-hero-main { display:grid; grid-template-columns:minmax(0,1fr) 280px; gap:60px; align-items:center; padding:38px 0 58px; }
+.hr-hero-eyebrow,.hr-hero-demo,.hr-sketch-index,.hr-sketch-stamp,.hr-hero-footnote { font-family:var(--studio-font-mono); font-size:11px; letter-spacing:.12em; }
+.hr-hero-eyebrow { margin:0 0 28px; color:var(--hr-muted); text-transform:uppercase; }
+.hr-hero-demo { margin:0 0 16px; color:var(--hr-focus); letter-spacing:.06em; }
+.hr-hero h1 { margin:0; font-family:var(--studio-font-serif); font-size:clamp(44px,4.5vw,80px); font-weight:500; line-height:1.24; letter-spacing:-.025em; text-wrap:balance; }
+.hr-hero h1 span { display:block; }
+.hr-hero h1 span:last-child { color:var(--hr-focus); }
+.hr-hero-description { max-width:620px; margin:26px 0 0; color:var(--hr-muted); line-height:1.85; font-size:15px; }
+.hr-hero-actions { display:flex; flex-wrap:wrap; gap:12px; margin-top:28px; }
+.hr-hero-actions a { display:inline-flex; gap:24px; align-items:center; justify-content:space-between; min-height:46px; padding:0 22px; border:1px solid var(--hr-ink); border-radius:999px; font-size:13px; font-weight:600; text-decoration:none; transition:transform .15s,box-shadow .15s; }
+.hr-hero-primary { color:var(--hr-panel); background:var(--hr-ink); box-shadow:0 3px 0 var(--hr-line-strong); }
+.hr-hero-secondary { color:var(--hr-ink); background:transparent; }
+.hr-hero-actions a:hover { transform:translateY(-2px); box-shadow:0 4px 0 var(--hr-line-strong); }
+.hr-hero-actions a:active { transform:translateY(1px); box-shadow:none; }
+.hr-hero-sketch { display:flex; flex-direction:column; align-items:center; gap:22px; transform:rotate(3deg); }
+.hr-sketch-index { color:var(--hr-muted); }
+.hr-sketch-stamp { display:flex; flex-direction:column; align-items:center; gap:7px; padding:16px 20px; border-top:1px dashed var(--hr-line-strong); border-bottom:1px dashed var(--hr-line-strong); color:var(--hr-muted); font-size:9px; }
+.hr-hero-bottom { display:flex; flex-wrap:wrap; align-items:center; gap:14px; padding-top:24px; border-top:1px solid var(--hr-line); font-size:12px; color:var(--hr-muted); }
+.hr-tool-list { display:flex; gap:8px; }
+.hr-tool-logo { display:grid; place-items:center; width:34px; height:34px; border:1px solid var(--hr-line); border-radius:9px; background:var(--hr-bg); }
+.hr-tool-logo img { width:20px; height:20px; object-fit:contain; }
+.hr-hero-footnote { margin-left:auto; font-size:9px; }
+@media(max-width:1100px) { .hr-hero-main { grid-template-columns:minmax(0,1fr) 220px; gap:30px; } .hr-hero-sketch :deep(svg) { max-width:190px; height:auto!important; } }
+@media(max-width:700px) { .hr-hero-content { padding:116px 22px 24px; } .hr-hero-main { grid-template-columns:minmax(0,1fr); gap:26px; padding:20px 0 36px; } .hr-hero h1 { font-size:clamp(30px,7.8vw,48px); } .hr-hero-eyebrow { font-size:9px; margin-bottom:22px; } .hr-hero-description { font-size:13px; margin-top:18px; } .hr-hero-sketch { flex-direction:row; justify-content:flex-end; gap:16px; transform:rotate(0); } .hr-hero-sketch :deep(svg) { width:84px!important; height:100px!important; } .hr-sketch-index { display:none; } .hr-sketch-stamp { font-size:8px; padding:10px; } .hr-hero-bottom { gap:10px; font-size:11px; } .hr-hero-footnote { flex-basis:100%; margin:4px 0 0; } .hr-hero-actions a { min-height:42px; padding:0 18px; } }
+@media(prefers-reduced-motion:reduce) { .hr-hero-actions a { transition:none; } }
 </style>

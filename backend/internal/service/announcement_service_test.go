@@ -42,6 +42,26 @@ func (*announcementRepoStub) ListActive(context.Context, time.Time) ([]Announcem
 	return nil, nil
 }
 
+func (s *announcementRepoStub) ToggleGlobalPin(_ context.Context, id int64, _ *int64) (*AnnouncementPinResult, error) {
+	if s.item == nil || s.item.ID != id {
+		return nil, ErrAnnouncementNotFound
+	}
+	s.item.IsPinned = !s.item.IsPinned
+	return &AnnouncementPinResult{Announcement: s.item}, nil
+}
+
+func (s *announcementRepoStub) ToggleCategoryPin(_ context.Context, id int64, _ *int64) (*AnnouncementPinResult, error) {
+	if s.item == nil || s.item.ID != id {
+		return nil, ErrAnnouncementNotFound
+	}
+	s.item.IsCategoryPinned = !s.item.IsCategoryPinned
+	return &AnnouncementPinResult{Announcement: s.item}, nil
+}
+
+func (*announcementRepoStub) Stats(context.Context) (*AnnouncementStats, error) {
+	return &AnnouncementStats{}, nil
+}
+
 func TestAnnouncementServiceCreateRejectsEqualStartEndTimes(t *testing.T) {
 	repo := &announcementRepoStub{}
 	svc := NewAnnouncementService(repo, nil, nil, nil)
@@ -78,4 +98,39 @@ func TestAnnouncementServiceUpdateRejectsEqualStartEndTimes(t *testing.T) {
 		EndsAt:   &endsAt,
 	})
 	require.ErrorIs(t, err, ErrAnnouncementInvalidSchedule)
+}
+
+func TestAnnouncementServiceCategoryAndPin(t *testing.T) {
+	ctx := context.Background()
+	repo := &announcementRepoStub{}
+	svc := NewAnnouncementService(repo, nil, nil, nil)
+
+	_, err := svc.Create(ctx, &CreateAnnouncementInput{
+		Title:    "Bad",
+		Content:  "Body",
+		Category: "unknown_cat",
+	})
+	require.ErrorIs(t, err, ErrAnnouncementInvalidCategory)
+
+	created, err := svc.Create(ctx, &CreateAnnouncementInput{
+		Title:            "Model Release",
+		Content:          "Claude 5",
+		Category:         "model",
+		Status:           AnnouncementStatusActive,
+		IsPinned:         true,
+		IsCategoryPinned: true,
+	})
+	require.NoError(t, err)
+	require.Equal(t, AnnouncementCategoryModel, created.Category)
+	require.True(t, created.IsPinned)
+	require.True(t, created.IsCategoryPinned)
+	created.ID = 10
+
+	res, err := svc.TogglePin(ctx, 10, nil)
+	require.NoError(t, err)
+	require.False(t, res.Announcement.IsPinned)
+
+	res2, err := svc.ToggleCategoryPin(ctx, 10, nil)
+	require.NoError(t, err)
+	require.False(t, res2.Announcement.IsCategoryPinned)
 }

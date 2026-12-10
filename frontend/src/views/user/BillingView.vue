@@ -1,36 +1,33 @@
 <template>
   <AppLayout>
-    <div class="mx-auto max-w-4xl space-y-6">
-      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 class="text-2xl font-semibold text-gray-900 dark:text-white">{{ t('billing.title') }}</h1>
-          <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('billing.description') }}</p>
-        </div>
+    <div class="w-full space-y-6">
+      <div class="studio-ledger-period card flex flex-wrap items-center justify-between gap-3">
+        <label for="billing-month" class="text-sm font-medium">账单月份</label>
         <div class="flex flex-wrap items-center gap-2">
-          <input v-model="monthText" type="month" class="input w-44" @change="loadStatement" />
+          <input id="billing-month" v-model="monthText" type="month" class="input w-44" @change="loadStatement" />
           <button type="button" class="btn btn-secondary" :disabled="exporting" @click="doExport">
             {{ exporting ? t('billing.exporting') : t('billing.exportCSV') }}
           </button>
         </div>
       </div>
 
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div v-for="card in overviewCards" :key="card.key" class="rounded-lg border border-gray-100 bg-white px-4 py-3 shadow-sm dark:border-dark-700 dark:bg-dark-800">
-          <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ card.label }}</p>
-          <p class="mt-1 truncate text-xl font-semibold tabular-nums text-gray-900 dark:text-white">{{ card.value }}</p>
+      <div class="studio-kpi-grid sm:!grid-cols-3">
+        <div v-for="card in overviewCards" :key="card.key" class="studio-kpi-card">
+          <p class="studio-kpi-card__label">{{ card.label }}</p>
+          <p class="studio-kpi-card__value studio-stat-number">{{ card.value }}</p>
         </div>
       </div>
 
-      <div v-if="loading" class="flex items-center justify-center py-16">
+      <div v-if="loading" class="flex items-center justify-center py-16" role="status" :aria-label="t('common.loading')">
         <div class="h-8 w-8 animate-spin rounded-full border-b-2 border-primary-600"></div>
       </div>
 
-      <div v-else-if="rows.length === 0" class="rounded-lg border border-dashed border-gray-300 bg-white px-6 py-12 text-center dark:border-dark-600 dark:bg-dark-800">
+      <div v-else-if="rows.length === 0" class="studio-ledger-empty card px-6 py-12 text-center" role="status">
         <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('billing.noData') }}</p>
       </div>
 
-      <div v-else class="overflow-x-auto rounded-lg border border-gray-100 bg-white shadow-sm dark:border-dark-700 dark:bg-dark-800">
-        <table class="min-w-full divide-y divide-gray-200 text-sm dark:divide-dark-700">
+      <div v-else class="card studio-ledger-wrap overflow-x-auto">
+        <table class="table studio-ledger min-w-full text-sm">
           <thead class="bg-gray-50 dark:bg-dark-700">
             <tr>
               <th class="px-4 py-3 text-left font-medium text-gray-500 dark:text-gray-300">{{ t('billing.model') }}</th>

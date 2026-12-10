@@ -166,27 +166,6 @@
 
         <!-- Tab: Gateway -->
         <div v-show="activeTab === 'gateway'" class="space-y-6">
-          <div class="card" data-testid="upstream-error-message-settings">
-            <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t('admin.settings.upstreamErrorMessage.title') }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t('admin.settings.upstreamErrorMessage.description') }}
-              </p>
-            </div>
-            <div class="space-y-3 p-6">
-              <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                {{ t('admin.settings.upstreamErrorMessage.label') }}
-                <textarea v-model="form.upstream_error_message" rows="3" maxlength="500"
-                  class="input mt-2" data-testid="upstream-error-message"
-                  :placeholder="t('admin.settings.upstreamErrorMessage.placeholder')" />
-              </label>
-              <p class="text-xs text-gray-500 dark:text-gray-400">
-                {{ t('admin.settings.upstreamErrorMessage.hint') }}
-              </p>
-            </div>
-          </div>
           <!-- Overload Cooldown (529) Settings -->
           <div class="card">
             <div
@@ -1566,25 +1545,6 @@
                 </p>
               </div>
 
-              <!-- Email Alias Registration -->
-              <div class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700">
-                <div>
-                  <label for="registration-email-alias-block" class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.registration.emailAliasBlock")
-                  }}</label>
-                  <p id="registration-email-alias-block-hint" class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.registration.emailAliasBlockHint") }}
-                  </p>
-                </div>
-                <Toggle
-                  id="registration-email-alias-block"
-                  v-model="form.registration_email_alias_block_enabled"
-                  :aria-label="t('admin.settings.registration.emailAliasBlock')"
-                  aria-describedby="registration-email-alias-block-hint"
-                  data-testid="registration-email-alias-block-toggle"
-                />
-              </div>
-
               <!-- Email Domain Quota -->
               <div
                 class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
@@ -1604,21 +1564,6 @@
 
               <!-- Exact Email Blacklist -->
               <RegistrationEmailBlacklistEditor />
-
-              <!-- Promo Code -->
-              <div
-                class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
-              >
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.registration.promoCode")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.registration.promoCodeHint") }}
-                  </p>
-                </div>
-                <Toggle v-model="form.promo_code_enabled" />
-              </div>
 
               <!-- Invitation Code -->
               <div
@@ -1670,44 +1615,6 @@
                 <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
                   {{ t("admin.settings.registration.frontendUrlHint") }}
                 </p>
-              </div>
-
-              <!-- Registration IP quota is independent of login protection. -->
-              <div
-                class="flex items-start justify-between gap-4 border-t border-gray-100 pt-4 dark:border-dark-700"
-              >
-                <div>
-                  <label id="registration-ip-limit-label" class="font-medium text-gray-900 dark:text-white">
-                    {{ t("admin.settings.security.registrationIPLimit") }}
-                  </label>
-                  <p id="registration-ip-limit-hint" class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.security.registrationIPLimitHint") }}
-                  </p>
-                </div>
-                <Toggle
-                  v-model="form.registration_ip_limit_enabled"
-                  aria-labelledby="registration-ip-limit-label"
-                  aria-describedby="registration-ip-limit-hint"
-                  data-testid="registration-ip-limit-toggle"
-                />
-              </div>
-
-              <!-- Login rate limits -->
-              <div
-                class="flex items-start justify-between gap-4 border-t border-gray-100 pt-4 dark:border-dark-700"
-              >
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">
-                    {{ t("admin.settings.security.loginRateLimit") }}
-                  </label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.security.loginRateLimitHint") }}
-                  </p>
-                </div>
-                <Toggle
-                  v-model="form.login_rate_limit_enabled"
-                  data-testid="login-rate-limit-toggle"
-                />
               </div>
 
               <!-- TOTP 2FA -->
@@ -1822,29 +1729,6 @@
                   </p>
                 </div>
                 <Toggle v-model="form.session_binding_enabled" />
-              </div>
-
-              <!-- 中国大陆网页访问限制 -->
-              <div
-                class="flex items-start justify-between gap-4 border-t border-gray-100 pt-4 dark:border-dark-700"
-                data-testid="mainland-web-block-settings"
-              >
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.security.mainlandWebBlock")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.security.mainlandWebBlockHint") }}
-                  </p>
-                  <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.security.mainlandWebBlockProxyHint") }}
-                  </p>
-                </div>
-                <Toggle
-                  v-model="form.mainland_web_block_enabled"
-                  data-testid="mainland-web-block-toggle"
-                  :aria-label="t('admin.settings.security.mainlandWebBlock')"
-                />
               </div>
 
               <!-- 审计日志保留天数 -->
@@ -4554,41 +4438,6 @@
 
         <!-- Tab: Gateway — Claude Code, Scheduling -->
         <div v-show="activeTab === 'gateway'" class="space-y-6">
-          <div class="card" data-testid="upstream-error-retry-settings">
-            <div class="flex items-center justify-between gap-6 border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-              <div>
-                <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                  {{ t('admin.settings.upstreamErrorRetry.title') }}
-                </h2>
-                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.upstreamErrorRetry.description') }}
-                </p>
-              </div>
-              <Toggle v-model="form.upstream_error_retry.enabled" data-testid="upstream-error-retry-toggle" />
-            </div>
-            <div class="space-y-4 p-6">
-              <div class="grid gap-4 sm:grid-cols-2">
-                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.settings.upstreamErrorRetry.maxRetries') }}
-                  <input v-model.number="form.upstream_error_retry.max_retries" type="number" min="1" max="10" step="1"
-                    class="input mt-2" data-testid="upstream-error-retry-max" />
-                </label>
-                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.settings.upstreamErrorRetry.delay') }}
-                  <input v-model.number="form.upstream_error_retry.delay_ms" type="number" min="100" max="10000" step="100"
-                    class="input mt-2" data-testid="upstream-error-retry-delay" />
-                </label>
-              </div>
-              <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                {{ t('admin.settings.upstreamErrorRetry.errors') }}
-                <textarea v-model="form.upstream_error_retry.errors" rows="5" maxlength="32768"
-                  class="input mt-2 font-mono text-sm" data-testid="upstream-error-retry-errors"
-                  :placeholder="'503\nserver_is_overloaded\nservers are currently overloaded'" />
-              </label>
-              <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.upstreamErrorRetry.matchHint') }}</p>
-              <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.upstreamErrorRetry.scopeHint') }}</p>
-            </div>
-          </div>
           <!-- Claude Code Settings -->
           <div class="card">
             <div
@@ -5185,21 +5034,6 @@
                 <Toggle v-model="form.allow_ungrouped_key_scheduling" />
               </div>
 
-              <div class="flex items-center justify-between border-t border-gray-100 pt-5 dark:border-dark-700">
-                <div>
-                  <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                    {{ t("admin.settings.scheduling.accountGroupPriorityTitle") }}
-                  </label>
-                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.scheduling.accountGroupPriorityHint") }}
-                  </p>
-                </div>
-                <Toggle
-                  v-model="form.account_group_priority_enabled"
-                  data-testid="account-group-priority-toggle"
-                />
-              </div>
-
               <div class="border-t border-gray-100 pt-4 dark:border-dark-700">
                 <div class="mb-3">
                   <label class="font-medium text-gray-900 dark:text-white">
@@ -5528,20 +5362,6 @@
                   <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
                     {{ t("admin.settings.gatewayForwarding.grokDefaultBaseURLModeHint") }}
                   </p>
-                </div>
-                <div class="flex items-center justify-between gap-5 md:col-span-2">
-                  <div>
-                    <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                      {{ t("admin.settings.gatewayForwarding.grokVideoSourceURL") }}
-                    </label>
-                    <p class="mt-0.5 max-w-xl text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.gatewayForwarding.grokVideoSourceURLHint") }}
-                    </p>
-                  </div>
-                  <Toggle
-                    v-model="form.grok_video_source_url_enabled"
-                    data-testid="grok-video-source-url-toggle"
-                  />
                 </div>
 
               <!-- OpenAI Responses 首 token 统计 -->
@@ -7516,21 +7336,6 @@
 
         <!-- Tab: Features (功能开关) -->
         <div v-show="activeTab === 'features'" class="space-y-6">
-        <div class="card" data-testid="channel-quality-public-settings">
-          <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 id="settings-section-features-channel-quality-public" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('admin.settings.features.channelQualityPublic.title') }}</h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('admin.settings.features.channelQualityPublic.description') }}</p>
-          </div>
-          <div class="flex items-center justify-between gap-4 p-6">
-            <div>
-              <label class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.settings.features.channelQualityPublic.enabled') }}</label>
-              <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.features.channelQualityPublic.hint') }}</p>
-            </div>
-            <Toggle v-model="form.channel_quality_public_enabled" data-testid="channel-quality-public-toggle" />
-          </div>
-        </div>
-        
-        
         <div class="card">
           <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
             <h2 id="settings-section-features-channel-monitor" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
@@ -7900,7 +7705,7 @@
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
               {{ t('admin.settings.features.riskControl.description') }}
             </p>
-            <p class="mt-1.5 text-xs">
+            <div class="mt-2 flex flex-wrap items-center gap-4 text-xs">
               <router-link
                 to="/admin/risk-control"
                 class="inline-flex items-center gap-1 text-primary-600 hover:underline dark:text-primary-400"
@@ -7908,7 +7713,14 @@
                 {{ t('admin.settings.features.riskControl.configureLink') }}
                 <span aria-hidden="true">→</span>
               </router-link>
-            </p>
+              <router-link
+                to="/admin/risk-distill"
+                class="inline-flex items-center gap-1 text-emerald-600 hover:underline dark:text-emerald-400"
+              >
+                {{ t('admin.settings.features.riskControl.distillLink') }}
+                <span aria-hidden="true">→</span>
+              </router-link>
+            </div>
           </div>
           <div class="space-y-5 p-6">
             <div class="flex items-center justify-between">
@@ -7920,7 +7732,7 @@
                   {{ t('admin.settings.features.riskControl.enabledHint') }}
                 </p>
               </div>
-              <Toggle v-model="form.risk_control_enabled" />
+              <Toggle v-model="form.risk_control_enabled" data-test="risk-control-enabled-toggle" />
             </div>
 
             <div>
@@ -7944,7 +7756,7 @@
                   {{ t('admin.settings.features.riskControl.cyberSessionBlockHint') }}
                 </p>
               </div>
-              <Toggle v-model="form.cyber_session_block_enabled" />
+              <Toggle v-model="form.cyber_session_block_enabled" data-test="cyber-session-block-toggle" />
             </div>
 
             <div v-if="form.cyber_session_block_enabled">
@@ -7957,24 +7769,8 @@
                 type="number"
                 min="1"
                 class="input"
+                data-test="cyber-session-block-ttl"
               />
-            </div>
-
-            <div
-              v-if="form.cyber_session_block_enabled"
-              class="rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/60 dark:bg-amber-950/30"
-            >
-              <div class="flex items-center justify-between gap-4">
-                <div>
-                  <label class="text-sm font-medium text-amber-900 dark:text-amber-200">
-                    {{ t('admin.settings.features.riskControl.cyberSessionIdentityStrict') }}
-                  </label>
-                  <p class="mt-1 text-xs text-amber-800 dark:text-amber-300">
-                    {{ t('admin.settings.features.riskControl.cyberSessionIdentityStrictHint') }}
-                  </p>
-                </div>
-                <Toggle v-model="form.cyber_session_identity_strict_enabled" />
-              </div>
             </div>
           </div>
         </div>
@@ -8933,6 +8729,7 @@
             v-model="form.payment_recharge_bonus_tiers"
             v-model:mode="form.payment_recharge_bonus_mode"
             v-model:notice="form.payment_recharge_bonus_notice"
+            v-model:quick-amounts="form.payment_recharge_quick_amounts"
           />
 
           <!-- Provider Management -->
@@ -8942,7 +8739,7 @@
             :loading="providersLoading"
             :can-create="hasAnyPaymentTypeEnabled"
             :enabled-payment-types="form.payment_enabled_types"
-            :all-payment-types="allPaymentTypes"
+            :all-payment-types="providerPaymentTypes"
             :redirect-label="t('admin.settings.payment.easypayRedirect')"
             @refresh="loadProviders"
             @create="openCreateProvider"
@@ -8990,6 +8787,7 @@
                 </p>
               </div>
               <button
+                v-if="form.email_provider === 'smtp'"
                 type="button"
                 @click="testSmtpConnection"
                 :disabled="testingSmtp || loadFailed"
@@ -9023,8 +8821,38 @@
               </button>
             </div>
             <div class="space-y-6 p-6">
+              <div>
+                <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  {{ t("admin.settings.smtp.provider") }}
+                </label>
+                <select v-model="form.email_provider" class="input" data-testid="email-provider-select">
+                  <option value="smtp">SMTP</option>
+                  <option value="resend">Resend</option>
+                </select>
+                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+                  {{ form.email_provider === "resend" ? t("admin.settings.smtp.resendHint") : t("admin.settings.smtp.smtpHint") }}
+                </p>
+              </div>
+              <div v-if="form.email_provider === 'resend'">
+                <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  {{ t("admin.settings.smtp.resendAPIKey") }}
+                </label>
+                <input
+                  v-model="form.resend_api_key"
+                  type="password"
+                  class="input"
+                  autocomplete="new-password"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  data-testid="resend-api-key"
+                  :placeholder="form.resend_api_key_configured ? t('admin.settings.smtp.resendKeyConfiguredPlaceholder') : t('admin.settings.smtp.resendKeyPlaceholder')"
+                />
+                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+                  {{ form.resend_api_key_configured ? t("admin.settings.smtp.resendKeyConfiguredHint") : t("admin.settings.smtp.resendKeyHint") }}
+                </p>
+              </div>
               <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-                <div>
+                <div v-if="form.email_provider === 'smtp'">
                   <label
                     class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
                   >
@@ -9037,7 +8865,7 @@
                     :placeholder="t('admin.settings.smtp.hostPlaceholder')"
                   />
                 </div>
-                <div>
+                <div v-if="form.email_provider === 'smtp'">
                   <label
                     class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
                   >
@@ -9052,7 +8880,7 @@
                     :placeholder="t('admin.settings.smtp.portPlaceholder')"
                   />
                 </div>
-                <div>
+                <div v-if="form.email_provider === 'smtp'">
                   <label
                     class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
                   >
@@ -9065,7 +8893,7 @@
                     :placeholder="t('admin.settings.smtp.usernamePlaceholder')"
                   />
                 </div>
-                <div>
+                <div v-if="form.email_provider === 'smtp'">
                   <label
                     class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
                   >
@@ -9124,6 +8952,7 @@
 
               <!-- Use TLS Toggle -->
               <div
+                v-if="form.email_provider === 'smtp'"
                 class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
               >
                 <div>
@@ -9427,7 +9256,7 @@
         :editing="editingProvider"
         :all-key-options="providerKeyOptions"
         :enabled-key-options="enabledProviderKeyOptions"
-        :all-payment-types="allPaymentTypes"
+        :all-payment-types="providerPaymentTypes"
         :redirect-label="t('admin.settings.payment.easypayRedirect')"
         @close="showProviderDialog = false"
         @save="handleSaveProvider"
@@ -9527,6 +9356,7 @@ import RechargeBonusTierEditor from "@/components/admin/settings/RechargeBonusTi
 import {
   normalizeRechargeBonusMode,
   normalizeRechargeBonusTiers,
+  normalizeRechargeQuickAmounts,
   sanitizeRechargeBonusTiersForSubmit,
   type RechargeBonusMode,
   type RechargeBonusTierDraft,
@@ -10218,6 +10048,7 @@ type SettingsForm = Omit<
   channel_monitor_hide_throughput: boolean;
   channel_monitor_show_quota: boolean;
   channel_monitor_hide_user_ranking: boolean;
+  resend_api_key: string;
   smtp_password: string;
   turnstile_secret_key: string;
   tencent_captcha_app_secret_key: string;
@@ -10257,6 +10088,7 @@ type SettingsForm = Omit<
   payment_recharge_bonus_tiers: RechargeBonusTierDraft[];
   payment_recharge_bonus_mode: RechargeBonusMode;
   payment_recharge_bonus_notice: string;
+  payment_recharge_quick_amounts: number[];
   // 系统全局平台限额 map；form 内始终归一化为全部平台对象（模板非空绑定依赖此不变量）
   default_platform_quotas: DefaultPlatformQuotasMap;
   account_scheduling_thresholds: ReturnType<typeof normalizeAccountSchedulingThresholdsMap>;
@@ -10276,13 +10108,9 @@ function platformQuotaRows(map: DefaultPlatformQuotasMap | undefined): string[] 
 
 const form = reactive<SettingsForm>({
   registration_enabled: true,
-  login_rate_limit_enabled: true,
-  registration_ip_limit_enabled: true,
   email_verify_enabled: false,
   registration_email_suffix_whitelist: [],
-  registration_email_alias_block_enabled: true,
   registration_email_domain_quota_enabled: false,
-  promo_code_enabled: true,
   invitation_code_enabled: false,
   password_reset_enabled: false,
   totp_enabled: false,
@@ -10292,7 +10120,6 @@ const form = reactive<SettingsForm>({
   passkey_rp_id: "",
   passkey_rp_origins: [],
   session_binding_enabled: false,
-  mainland_web_block_enabled: false,
   step_up_enabled: false,
   audit_log_retention_days: 180,
   login_agreement_enabled: false,
@@ -10340,6 +10167,7 @@ const form = reactive<SettingsForm>({
   payment_recharge_bonus_tiers: [],
   payment_recharge_bonus_mode: "bonus",
   payment_recharge_bonus_notice: "",
+  payment_recharge_quick_amounts: [10, 20, 50, 100, 200, 500, 1000, 2000],
   payment_enabled_types: [],
   payment_help_image_url: "",
   payment_help_text: "",
@@ -10373,6 +10201,9 @@ const form = reactive<SettingsForm>({
     recommended?: boolean;
   }>,
   frontend_url: "",
+  email_provider: "smtp" as "smtp" | "resend",
+  resend_api_key: "",
+  resend_api_key_configured: false,
   smtp_host: "",
   smtp_port: 587,
   smtp_username: "",
@@ -10494,7 +10325,6 @@ const form = reactive<SettingsForm>({
   grok_default_text_model: "grok-4.5",
   grok_cross_client_model_map_enabled: false,
   grok_default_base_url_mode: "cli",
-  grok_video_source_url_enabled: false,
   // Identity patch (Claude -> Gemini)
   enable_identity_patch: true,
   identity_patch_prompt: "",
@@ -10508,7 +10338,6 @@ const form = reactive<SettingsForm>({
   max_claude_code_version: "",
   // 分组隔离
   allow_ungrouped_key_scheduling: false,
-  account_group_priority_enabled: false,
   openai_low_upstream_rate_priority_enabled: false,
   openai_oauth_scheduling_rate_multiplier: 1,
   openai_advanced_scheduler_enabled: false,
@@ -10526,8 +10355,6 @@ const form = reactive<SettingsForm>({
   openai_advanced_scheduler_weight_previous_response: "",
   openai_advanced_scheduler_weight_session_sticky: "",
   // Gateway forwarding behavior
-  upstream_error_retry: { enabled: false, max_retries: 3, delay_ms: 1000, errors: "" },
-  upstream_error_message: "",
   openai_ttft_mode: "semantic",
   enable_fingerprint_unification: true,
   enable_metadata_passthrough: false,
@@ -10567,7 +10394,6 @@ const form = reactive<SettingsForm>({
   account_quota_notify_enabled: false,
   account_quota_notify_emails: [] as NotifyEmailEntry[],
   // Channel Monitor feature switch
-  channel_quality_public_enabled: true,
   channel_monitor_enabled: true,
   channel_monitor_mode: 'v1' as 'v1' | 'v2' | 'v3',
   channel_monitor_default_interval_seconds: 60,
@@ -10619,7 +10445,7 @@ function applyCaptchaSelection(provider: CaptchaProviderSelection | null): void 
 // Keep the settings API representation as user IDs; the selector displays emails.
 const riskControlAllowlistedUserIds = computed<number[]>({
   get: () => Array.from(new Set(
-    form.cyber_policy_user_allowlist
+    (form.cyber_policy_user_allowlist || "")
       .split(/[,\s]+/)
       .map(Number)
       .filter((id) => Number.isSafeInteger(id) && id > 0),
@@ -11590,10 +11416,15 @@ async function loadSettings() {
         (form as Record<string, unknown>)[key] = value;
       }
     }
-    form.mainland_web_block_enabled = settings.mainland_web_block_enabled === true;
     // For this optional override, null explicitly selects per-account rates.
     if (settings.openai_oauth_scheduling_rate_multiplier === null) {
       form.openai_oauth_scheduling_rate_multiplier = null;
+    }
+    // 将历史配置中的 alipay_bill 并入主「支付宝」启用开关展示（去重）
+    if (Array.isArray(form.payment_enabled_types) && form.payment_enabled_types.includes("alipay_bill")) {
+      form.payment_enabled_types = Array.from(
+        new Set(form.payment_enabled_types.map((t) => (t === "alipay_bill" ? "alipay" : t))),
+      );
     }
     syncCaptchaProviderSelection();
     if (!form.claude_oauth_system_prompt_blocks?.trim()) {
@@ -11649,6 +11480,9 @@ async function loadSettings() {
       settings.payment_recharge_bonus_mode,
     );
     form.payment_recharge_bonus_notice = settings.payment_recharge_bonus_notice || "";
+    form.payment_recharge_quick_amounts = normalizeRechargeQuickAmounts(
+      settings.payment_recharge_quick_amounts,
+    );
     form.default_platform_quotas = normalizePlatformQuotasMap(settings.default_platform_quotas);
     form.account_scheduling_thresholds = normalizeAccountSchedulingThresholdsMap(
       settings.account_scheduling_thresholds,
@@ -11671,6 +11505,8 @@ async function loadSettings() {
         : [10, 20, 50, 100],
     );
     registrationEmailSuffixWhitelistDraft.value = "";
+    form.email_provider = settings.email_provider === "resend" ? "resend" : "smtp";
+    form.resend_api_key = "";
     form.smtp_password = "";
     smtpPasswordManuallyEdited.value = false;
     form.turnstile_secret_key = "";
@@ -11859,22 +11695,6 @@ async function saveSettings() {
   if (activeTab.value === 'guide') return;
   saving.value = true;
   try {
-    const upstreamErrorMessage = form.upstream_error_message.trim();
-    if (Array.from(upstreamErrorMessage).length > 500) {
-      appStore.showError(t("admin.settings.upstreamErrorMessage.invalid"));
-      activeTab.value = "gateway";
-      return;
-    }
-    const retry = form.upstream_error_retry;
-    const errorLines = retry.errors.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-    if (!Number.isInteger(retry.max_retries) || retry.max_retries < 1 || retry.max_retries > 10 ||
-        !Number.isInteger(retry.delay_ms) || retry.delay_ms < 100 || retry.delay_ms > 10000 ||
-        (retry.enabled && errorLines.length === 0) || errorLines.length > 100 ||
-        errorLines.some((line) => /^\d+$/.test(line) && (Number(line) < 400 || Number(line) > 599 || Number(line) === 429))) {
-      appStore.showError(t("admin.settings.upstreamErrorRetry.invalid"));
-      activeTab.value = "gateway";
-      return;
-    }
     const normalizedTableDefaultPageSize = Math.floor(
       Number(form.table_default_page_size),
     );
@@ -12033,23 +11853,18 @@ async function saveSettings() {
 
     const payload: UpdateSettingsRequest = {
       registration_enabled: form.registration_enabled,
-      login_rate_limit_enabled: form.login_rate_limit_enabled,
-      registration_ip_limit_enabled: form.registration_ip_limit_enabled,
       email_verify_enabled: form.email_verify_enabled,
       registration_email_suffix_whitelist:
         registrationEmailSuffixWhitelistTags.value.map((suffix) =>
           suffix.startsWith("*.") ? suffix : `@${suffix}`,
         ),
-      registration_email_alias_block_enabled: form.registration_email_alias_block_enabled,
       registration_email_domain_quota_enabled:
         form.registration_email_domain_quota_enabled,
-      promo_code_enabled: form.promo_code_enabled,
       invitation_code_enabled: form.invitation_code_enabled,
       password_reset_enabled: form.password_reset_enabled,
       totp_enabled: form.totp_enabled,
       passkey_enabled: form.passkey_enabled,
       session_binding_enabled: form.session_binding_enabled,
-      mainland_web_block_enabled: form.mainland_web_block_enabled,
       step_up_enabled: form.step_up_enabled,
       // 清空数字框时 v-model.number 会得到空串，后端 int 字段解析空串会 400 拒绝整次保存；
       // 空/非法值回退默认 180（与后端 parseAuditLogRetentionDays("") 语义一致，0 仍表示永久保留）。
@@ -12092,6 +11907,8 @@ async function saveSettings() {
       })),
       custom_endpoints: form.custom_endpoints,
       frontend_url: form.frontend_url,
+      email_provider: form.email_provider,
+      resend_api_key: form.resend_api_key || undefined,
       smtp_host: form.smtp_host,
       smtp_port: form.smtp_port,
       smtp_username: form.smtp_username,
@@ -12217,15 +12034,11 @@ async function saveSettings() {
       grok_cross_client_model_map_enabled:
         form.grok_cross_client_model_map_enabled,
       grok_default_base_url_mode: form.grok_default_base_url_mode,
-      grok_video_source_url_enabled: form.grok_video_source_url_enabled,
       enable_identity_patch: form.enable_identity_patch,
       identity_patch_prompt: form.identity_patch_prompt,
       min_claude_code_version: form.min_claude_code_version,
       max_claude_code_version: form.max_claude_code_version,
       allow_ungrouped_key_scheduling: form.allow_ungrouped_key_scheduling,
-      upstream_error_retry: { ...form.upstream_error_retry },
-      upstream_error_message: upstreamErrorMessage,
-      account_group_priority_enabled: form.account_group_priority_enabled,
       openai_ttft_mode:
         form.openai_ttft_mode === "visible" ? "visible" : "semantic",
       enable_fingerprint_unification: form.enable_fingerprint_unification,
@@ -12296,6 +12109,7 @@ async function saveSettings() {
       ),
       payment_recharge_bonus_mode: form.payment_recharge_bonus_mode,
       payment_recharge_bonus_notice: form.payment_recharge_bonus_notice,
+      payment_recharge_quick_amounts: form.payment_recharge_quick_amounts,
       payment_enabled_types: form.payment_enabled_types,
       payment_load_balance_strategy: form.payment_load_balance_strategy,
       payment_product_name_prefix: form.payment_product_name_prefix,
@@ -12357,7 +12171,6 @@ async function saveSettings() {
         form.account_quota_notify_emails || []
       ).filter((e) => e.email.trim() !== ""),
       // Channel Monitor feature switch
-      channel_quality_public_enabled: form.channel_quality_public_enabled,
       channel_monitor_enabled: form.channel_monitor_enabled,
       // Sent only when changed here: the monitor page can switch the mode on its own.
       channel_monitor_mode:
@@ -12464,6 +12277,8 @@ async function saveSettings() {
         : [10, 20, 50, 100],
     );
     registrationEmailSuffixWhitelistDraft.value = "";
+    form.email_provider = updated.email_provider === "resend" ? "resend" : "smtp";
+    form.resend_api_key = "";
     form.smtp_password = "";
     smtpPasswordManuallyEdited.value = false;
     form.turnstile_secret_key = "";
@@ -12586,6 +12401,8 @@ async function sendTestEmail() {
       : "";
     const result = await adminAPI.settings.sendTestEmail({
       email: testEmailAddress.value,
+      email_provider: form.email_provider,
+      resend_api_key: form.resend_api_key || undefined,
       smtp_host: form.smtp_host,
       smtp_port: form.smtp_port,
       smtp_username: form.smtp_username,
@@ -13198,7 +13015,24 @@ const allPaymentTypes = computed(() => [
   { value: "paypal", label: t("payment.methods.paypal") },
 ]);
 
+const providerPaymentTypes = computed(() => [
+  { value: "easypay", label: t("payment.methods.easypay") },
+  { value: "alipay", label: t("payment.methods.alipay") },
+  { value: "alipay_bill", label: t("payment.methods.alipay_bill") },
+  { value: "wxpay", label: t("payment.methods.wxpay") },
+  { value: "stripe", label: t("payment.methods.stripe") },
+  { value: "airwallex", label: t("payment.methods.airwallex") },
+  { value: "dujiaopay", label: t("payment.methods.dujiaopay") },
+  { value: "paypal", label: t("payment.methods.paypal") },
+]);
+
 function isPaymentTypeEnabled(type: string): boolean {
+  if (type === "alipay") {
+    return (
+      form.payment_enabled_types.includes("alipay") ||
+      form.payment_enabled_types.includes("alipay_bill")
+    );
+  }
   return form.payment_enabled_types.includes(type);
 }
 
@@ -13207,9 +13041,9 @@ const hasAnyPaymentTypeEnabled = computed(
 );
 
 function togglePaymentType(type: string) {
-  if (form.payment_enabled_types.includes(type)) {
+  if (isPaymentTypeEnabled(type)) {
     form.payment_enabled_types = form.payment_enabled_types.filter(
-      (t) => t !== type,
+      (t) => t !== type && !(type === "alipay" && t === "alipay_bill"),
     );
     // Disable all provider instances matching this type
     disableProvidersByType(type);
@@ -13220,7 +13054,10 @@ function togglePaymentType(type: string) {
 
 async function disableProvidersByType(type: string) {
   const matching = providers.value.filter(
-    (p) => p.provider_key === type && p.enabled,
+    (p) =>
+      p.enabled &&
+      (p.provider_key === type ||
+        (type === "alipay" && p.provider_key === "alipay_bill")),
   );
   for (const p of matching) {
     try {
@@ -13259,7 +13096,11 @@ const providerKeyOptions = computed(() => [
 
 const enabledProviderKeyOptions = computed(() => {
   const enabled = form.payment_enabled_types;
-  return providerKeyOptions.value.filter((opt) => enabled.includes(opt.value));
+  return providerKeyOptions.value.filter(
+    (opt) =>
+      enabled.includes(opt.value) ||
+      (opt.value === "alipay" && enabled.includes("alipay_bill")),
+  );
 });
 
 const loadBalanceOptions = computed(() => [
@@ -13326,6 +13167,12 @@ function getProviderVisibleMethods(
         }
       });
     }
+  } else if (provider.provider_key === "alipay_bill") {
+    supportedTypes.forEach((type) => {
+      if (normalizeVisibleMethod(type) === "alipay") {
+        methods.add("alipay");
+      }
+    });
   } else if (provider.provider_key === "wxpay") {
     if (supportedTypes.length === 0) {
       methods.add("wxpay");

@@ -10,7 +10,8 @@ vi.mock('vue-i18n', async importOriginal => ({
 }))
 
 const baseRow = {
-  id: 1, first_token_ms: 2790, duration_ms: 5350, output_tokens: 143,
+  id: 1, request_type: 'stream', stream: true,
+  first_token_ms: 2790, duration_ms: 5350, output_tokens: 143,
   input_tokens: 20, cache_read_tokens: 975, cache_creation_tokens: 5,
 }
 
@@ -23,15 +24,18 @@ const render = (overrides = {}) => mount(UsageTable, {
 })
 
 describe('compact usage latency layout', () => {
-  it('places cache hit rate under speed with short Chinese labels', () => {
+  it('places TPS and cache hit beside first-token and total duration with compact Chinese labels', () => {
     const wrapper = render()
     const text = wrapper.text()
-    for (const label of ['首字', '总耗时', '平均速度', '缓存命中率']) expect(text).toContain(label)
+    for (const label of ['首字', '总耗时', 'TPS', '缓存']) expect(text).toContain(label)
     expect(text).not.toContain('含转发前等待')
     expect(text).not.toContain('服务端首字')
+    expect(wrapper.find('[data-testid="latency-perf-metrics"]').exists()).toBe(true)
+    expect(wrapper.html()).toContain('grid-cols-[max-content_4.25rem]')
+    expect(wrapper.html()).toContain('shrink-0')
     expect(wrapper.get('[data-testid="cache-hit-rate"]').text()).toBe('97.5%')
     expect(wrapper.get('[data-testid="output-tps"]').text()).toBe('26.7 tok/s')
-    expect(text.indexOf('平均速度')).toBeLessThan(text.indexOf('缓存命中率'))
+    expect(text.indexOf('TPS')).toBeLessThan(text.indexOf('缓存'))
     wrapper.unmount()
   })
 

@@ -7,40 +7,54 @@
       </div>
       <div v-if="loading && !data" class="flex justify-center py-20"><LoadingSpinner /></div>
       <template v-if="data">
-        <p class="text-xs text-gray-500 dark:text-gray-400" data-testid="today-window">{{ t('admin.operations.todayWindow', { date: data.today_date || consumptionRange.end, timezone: siteTimeZone }) }}</p>
-        <section class="grid grid-cols-2 gap-4 xl:grid-cols-4" :aria-label="t('admin.operations.metrics')" data-testid="operations-metrics">
-          <article v-for="metric in metrics" :key="metric.key" class="ops-metric card min-w-0 p-3 sm:p-5" :data-metric="metric.key">
-            <div class="flex flex-col items-start gap-3 2xl:flex-row">
-              <span class="ops-metric-icon" :class="metric.color"><Icon :name="metric.icon" size="md" :stroke-width="2" /></span>
-              <div class="min-w-0 flex-1">
-                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t(metric.label) }}</p>
-                <div v-if="metric.key === 'today_revenue'" class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                  <p v-for="revenue in revenues" :key="revenue.currency" class="break-words text-lg font-bold tabular-nums text-gray-900 dark:text-white sm:text-xl" :title="revenue.currency">{{ formatMoney(revenue.amount, revenue.currency) }}</p>
+        <header class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.operations.metrics') }}</h2>
+            <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400" data-testid="today-window">{{ t('admin.operations.todayWindow', { date: data.today_date || consumptionRange.end, timezone: siteTimeZone }) }}</p>
+          </div>
+          <span v-if="updatedTime" class="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 text-xs text-gray-600 dark:bg-dark-800 dark:text-gray-300" data-testid="operations-updated-at">
+            <Icon name="clock" size="xs" />
+            {{ t('admin.operations.updatedAt', { time: updatedTime }) }}
+          </span>
+        </header>
+        <section class="space-y-4" :aria-label="t('admin.operations.metrics')" data-testid="operations-metrics">
+          <div v-for="group in metricGroups" :key="group.key" class="space-y-2.5" :data-metric-group="group.key">
+            <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ t(group.label) }}</h3>
+            <div class="grid grid-cols-2 gap-4 xl:grid-cols-4">
+              <article v-for="metric in group.items" :key="metric.key" class="ops-metric card min-w-0 p-3 sm:p-5" :class="{ 'ops-metric-today': group.isToday }" :data-metric="metric.key">
+                <div class="flex flex-col items-start gap-3 2xl:flex-row">
+                  <span class="ops-metric-icon" :class="metric.color"><Icon :name="metric.icon" size="md" :stroke-width="2" /></span>
+                  <div class="min-w-0 flex-1">
+                    <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t(metric.label) }}</p>
+                    <div v-if="metric.key === 'today_revenue'" class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <p v-for="revenue in revenues" :key="revenue.currency" class="break-words text-lg font-bold tabular-nums text-gray-900 dark:text-white sm:text-xl" :title="revenue.currency">{{ formatMoney(revenue.amount, revenue.currency) }}</p>
+                    </div>
+                    <p v-else class="break-words text-lg font-bold tabular-nums text-gray-900 dark:text-white sm:text-xl">{{ formatMoney(data.metrics[metric.key]) }}</p>
+                    <p v-if="metric.key === 'today_revenue' && ((data.metrics.today_cost_unknown ?? 0) + (data.metrics.today_monitor_unknown ?? 0) > 0)" class="mt-1 text-xs text-amber-700 dark:text-amber-300" data-testid="profit-incomplete">{{ t('admin.operations.profitIncomplete', { requests: data.metrics.today_cost_unknown ?? 0, monitors: data.metrics.today_monitor_unknown ?? 0 }) }}</p>
+                    <p v-if="metric.key === 'today_revenue'" class="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-gray-500 dark:text-gray-400">
+                      <span>{{ t('admin.operations.yesterdayRevenue') }}:</span>
+                      <span v-for="revenue in revenueComparisons" :key="revenue.currency" class="whitespace-nowrap tabular-nums">
+                        {{ formatMoney(revenue.yesterday, revenue.currency) }}
+                      </span>
+                    </p>
+                    <p v-if="metric.key === 'today_revenue'" class="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-gray-500 dark:text-gray-400" data-testid="metric-comparison">
+                      <span>{{ t('admin.operations.comparisonGrowth') }}</span>
+                      <span v-for="revenue in revenueComparisons" :key="revenue.currency" class="whitespace-nowrap font-medium tabular-nums" :class="changeClass(revenue.today - revenue.yesterday)">{{ formatChange(revenue.today - revenue.yesterday, revenue.currency) }}</span>
+                    </p>
+                    <p v-else class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      <span>{{ t(metric.subLabel) }}: <span class="tabular-nums">{{ formatOptionalMoney(yesterdayValue(metric)) }}</span></span>
+                    </p>
+                    <p v-if="metric.key !== 'today_revenue' && metric.compare" class="mt-0.5 flex flex-wrap gap-x-1.5 text-xs text-gray-500 dark:text-gray-400" data-testid="metric-comparison">
+                      <span>{{ t('admin.operations.comparisonGrowth') }}</span>
+                      <span class="font-medium tabular-nums" :class="changeClass(todayValue(metric) - (yesterdayValue(metric) ?? 0))">
+                        {{ formatChange(todayValue(metric) - (yesterdayValue(metric) ?? 0)) }}
+                      </span>
+                    </p>
+                  </div>
                 </div>
-                <p v-else class="break-words text-lg font-bold tabular-nums text-gray-900 dark:text-white sm:text-xl">{{ formatMoney(data.metrics[metric.key]) }}</p>
-                <p v-if="metric.key === 'today_revenue' && ((data.metrics.today_cost_unknown ?? 0) + (data.metrics.today_monitor_unknown ?? 0) > 0)" class="mt-1 text-xs text-amber-700 dark:text-amber-300" data-testid="profit-incomplete">{{ t('admin.operations.profitIncomplete', { requests: data.metrics.today_cost_unknown ?? 0, monitors: data.metrics.today_monitor_unknown ?? 0 }) }}</p>
-                <p v-if="metric.key === 'today_revenue'" class="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  <span>{{ t('admin.operations.yesterdayRevenue') }}:</span>
-                  <span v-for="revenue in revenueComparisons" :key="revenue.currency" class="whitespace-nowrap tabular-nums">
-                    {{ formatMoney(revenue.yesterday, revenue.currency) }}
-                  </span>
-                </p>
-                <p v-if="metric.key === 'today_revenue'" class="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-gray-500 dark:text-gray-400" data-testid="metric-comparison">
-                  <span>{{ t('admin.operations.comparisonGrowth') }}</span>
-                  <span v-for="revenue in revenueComparisons" :key="revenue.currency" class="whitespace-nowrap font-medium tabular-nums" :class="changeClass(revenue.today - revenue.yesterday)">{{ formatChange(revenue.today - revenue.yesterday, revenue.currency) }}</span>
-                </p>
-                <p v-else class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  <span>{{ t(metric.subLabel) }}: <span class="tabular-nums">{{ formatOptionalMoney(yesterdayValue(metric)) }}</span></span>
-                </p>
-                <p v-if="metric.key !== 'today_revenue' && metric.compare" class="mt-0.5 flex flex-wrap gap-x-1.5 text-xs text-gray-500 dark:text-gray-400" data-testid="metric-comparison">
-                  <span>{{ t('admin.operations.comparisonGrowth') }}</span>
-                  <span class="font-medium tabular-nums" :class="changeClass(todayValue(metric) - (yesterdayValue(metric) ?? 0))">
-                    {{ formatChange(todayValue(metric) - (yesterdayValue(metric) ?? 0)) }}
-                  </span>
-                </p>
-              </div>
+              </article>
             </div>
-          </article>
+          </div>
         </section>
 
         <section class="space-y-6" :aria-busy="loading">
@@ -214,6 +228,12 @@ let rankingSequence = 0
 let rechargeSummarySequence = 0
 let unmounted = false
 const data = ref<OperationsDashboardResponse | null>(null)
+const lastUpdatedAt = ref<Date | null>(null)
+const updatedTime = computed(() =>
+  lastUpdatedAt.value
+    ? lastUpdatedAt.value.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
+    : ''
+)
 const loading = ref(false)
 const error = ref(false)
 const selectedDays = ref(1)
@@ -267,6 +287,10 @@ const metrics = [
   { key: 'admin_balance', label: 'admin.operations.adminBalance', subLabel: 'admin.operations.yesterdayConsumption', compare: false, icon: 'shield', color: 'bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400' }
 ] as const
 type Metric = (typeof metrics)[number]
+const metricGroups = computed(() => [
+  { key: 'today', label: 'admin.operations.todayBlock', isToday: true, items: metrics.slice(0, 4) },
+  { key: 'total', label: 'admin.operations.totalBlock', isToday: false, items: metrics.slice(4) }
+] as const)
 const revenues = computed(() => {
   const entries = Object.entries(data.value?.metrics.today_revenue ?? {}).sort(([a], [b]) => a.localeCompare(b))
   return (entries.length ? entries : [['USD', 0] as const]).map(([currency, amount]) => ({ currency, amount }))
@@ -564,6 +588,7 @@ async function loadData() {
       return
     }
     data.value = result
+    lastUpdatedAt.value = new Date()
   } catch (err) {
     if (sequence !== requestSequence) return
     console.error('Failed to load operations dashboard:', err)
@@ -607,6 +632,7 @@ onUnmounted(() => {
 
 <style scoped>
 .ops-metric { position: relative; overflow: hidden; }
+.ops-metric-today { background: linear-gradient(155deg, var(--kc-accent-soft), var(--kc-panel) 65%); }
 .ops-metric:hover { box-shadow: var(--theme-highlight), var(--theme-elevation-2); }
 .ops-metric-icon { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; border-radius: 1rem; }
 .operations-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) repeat(3, minmax(0, 1fr)); gap: 0.5rem; align-items: center; }

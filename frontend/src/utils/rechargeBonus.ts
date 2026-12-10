@@ -208,6 +208,74 @@ export function formatRechargeBonusNumber(value: number): string {
 
 export const BALANCE_RECHARGE_MULTIPLIER_MAX_DECIMALS = 6
 
+export const DEFAULT_RECHARGE_QUICK_AMOUNTS = [10, 20, 50, 100, 200, 500, 1000, 2000] as const
+export const MAX_RECHARGE_QUICK_AMOUNTS = 20
+export const MAX_RECHARGE_QUICK_AMOUNT_VALUE = 1_000_000
+
+function isRechargeQuickAmountValid(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value > 0 &&
+    value <= MAX_RECHARGE_QUICK_AMOUNT_VALUE &&
+    hasAtMostTwoDecimals(value)
+  )
+}
+
+export function normalizeRechargeQuickAmounts(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [...DEFAULT_RECHARGE_QUICK_AMOUNTS]
+  const seen = new Set<string>()
+  const out: number[] = []
+  for (const item of raw) {
+    const num = item === null || item === undefined || item === '' ? NaN : Number(item)
+    if (!isRechargeQuickAmountValid(num)) continue
+    const rounded = roundRechargeAmount(num)
+    const key = rounded.toFixed(2)
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(rounded)
+  }
+  if (out.length === 0) return [...DEFAULT_RECHARGE_QUICK_AMOUNTS]
+  out.sort((a, b) => a - b)
+  return out
+}
+
+export function parseRechargeQuickAmountsInput(raw: string): { amounts: number[]; error?: string } {
+  const trimmed = raw.trim()
+  if (!trimmed) {
+    return { amounts: [...DEFAULT_RECHARGE_QUICK_AMOUNTS] }
+  }
+  const tokens = trimmed.split(/[\s,，;；]+/).filter(Boolean)
+  if (tokens.length > MAX_RECHARGE_QUICK_AMOUNTS) {
+    return { amounts: [], error: 'invalid' }
+  }
+  const seen = new Set<string>()
+  const out: number[] = []
+  for (const token of tokens) {
+    if (!/^\d+(?:\.\d{1,2})?$/.test(token)) {
+      return { amounts: [], error: 'invalid' }
+    }
+    const num = Number(token)
+    if (!isRechargeQuickAmountValid(num)) {
+      return { amounts: [], error: 'invalid' }
+    }
+    const rounded = roundRechargeAmount(num)
+    const key = rounded.toFixed(2)
+    if (seen.has(key)) {
+      return { amounts: [], error: 'invalid' }
+    }
+    seen.add(key)
+    out.push(rounded)
+  }
+  out.sort((a, b) => a - b)
+  return { amounts: out }
+}
+
+export function formatRechargeQuickAmountsInput(amounts: readonly number[] | null | undefined): string {
+  const list = normalizeRechargeQuickAmounts(amounts)
+  return list.join(', ')
+}
+
 // 余额充值倍率展示：最多 6 位小数、至少 2 位（0.140845 → "0.140845"，0.5 → "0.50"，1 → "1.00"）。
 export function formatBalanceRechargeMultiplier(value: number): string {
   const normalized = Number.isFinite(value) && value > 0 ? value : 1

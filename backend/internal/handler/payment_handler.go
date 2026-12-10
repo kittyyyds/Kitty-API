@@ -168,6 +168,7 @@ func (h *PaymentHandler) GetCheckoutInfo(c *gin.Context) {
 		RechargeBonusTiers:            cfg.RechargeBonusTiers,
 		RechargeBonusMode:             cfg.RechargeBonusMode,
 		RechargeBonusNotice:           cfg.RechargeBonusNotice,
+		RechargeQuickAmounts:          cfg.RechargeQuickAmounts,
 		RechargeBonusRules:            bonusRules,
 		RechargeBonusSummary:          bonusSummary,
 		HelpText:                      cfg.HelpText,
@@ -190,6 +191,7 @@ type checkoutInfoResponse struct {
 	RechargeBonusTiers            []service.RechargeBonusTier     `json:"recharge_bonus_tiers"`
 	RechargeBonusMode             string                          `json:"recharge_bonus_mode"`
 	RechargeBonusNotice           string                          `json:"recharge_bonus_notice"`
+	RechargeQuickAmounts          []float64                       `json:"recharge_quick_amounts"`
 	RechargeBonusRules            []service.RechargeBonusRule     `json:"recharge_bonus_rules"`
 	RechargeBonusSummary          service.RechargeBonusSummary    `json:"recharge_bonus_summary"`
 	HelpText                      string                          `json:"help_text"`

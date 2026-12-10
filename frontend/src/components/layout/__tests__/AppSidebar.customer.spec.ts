@@ -58,6 +58,8 @@ vi.mock('@/utils/featureFlags', () => ({
     channelMonitor: 'channelMonitor',
     payment: 'payment',
     subscription: 'subscription',
+    mcp: 'mcp',
+    coupons: 'coupons',
     availableChannels: 'availableChannels',
     modelPlaza: 'modelPlaza',
     affiliate: 'affiliate',
@@ -65,9 +67,12 @@ vi.mock('@/utils/featureFlags', () => ({
     pluginManagement: 'pluginManagement',
     pelicanShowcase: 'pelicanShowcase'
   },
-  makeSidebarFlag: (flag: string) => () => flag === 'availableChannels'
-    ? appStore.cachedPublicSettings.available_channels_enabled !== false
-    : flag !== 'channelQualityPublic' || appStore.cachedPublicSettings.channel_quality_public_enabled !== false,
+  makeSidebarFlag: (flag: string) => () => {
+    if (flag === 'mcp') return appStore.cachedPublicSettings.mcp_enabled === true
+    if (flag === 'coupons') return appStore.cachedPublicSettings.coupons_enabled === true
+    if (flag === 'availableChannels') return appStore.cachedPublicSettings.available_channels_enabled !== false
+    return flag !== 'channelQualityPublic' || appStore.cachedPublicSettings.channel_quality_public_enabled === true
+  },
   resolveFeatureFlag: () => true
 }))
 
@@ -111,7 +116,7 @@ describe('AppSidebar customer grouped navigation', () => {
     expect(wrapper.find('a[href="/monitor"]').exists()).toBe(true)
     appStore.cachedPublicSettings.channel_quality_public_enabled = true
     await wrapper.vm.$nextTick()
-    expect(wrapper.find('a[href="/test-results"]').exists()).toBe(true)
+    expect(wrapper.find('a[href="/test-results"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -188,25 +193,17 @@ describe('AppSidebar customer grouped navigation', () => {
     expect(paths('api')).toEqual(expect.arrayContaining(['/keys','/usage','/model-plaza?embedded=1','/monitor','/custom/docs']))
     expect(new Set(paths('api')).size).toBe(paths('api').length)
     expect(paths('api')).not.toContain('/available-channels')
-    expect(wrapper.findAll('[data-customer-section]').map(section => section.attributes('data-customer-section'))).toEqual(['overview', 'api', 'media', 'billing', 'other'])
+    expect(wrapper.findAll('[data-customer-section]').map(section => section.attributes('data-customer-section'))).toEqual(['overview', 'api', 'creative', 'billing', 'other'])
+    expect(paths('creative')).toEqual(['/image', '/video'])
     // Orders, invoices, redeem and coupons are tabs on the billing and recharge pages.
     expect(paths('billing')).toEqual(['/billing','/subscriptions','/purchase','/affiliate'])
-    expect(paths('media')).toEqual(['/canvas/canvas?kitty_version=test','/video-tasks'])
-    expect(wrapper.find('a[href="/apps"]').exists()).toBe(false)
-    const canvasLink = wrapper.get('a[href="/canvas/canvas?kitty_version=test"]')
-    expect(router.resolve(canvasLink.attributes('href')!).matched[0]?.path).toBe('/:pathMatch(.*)*')
-    const push = vi.spyOn(router, 'push')
-    const canvasClick = new MouseEvent('click', { bubbles: true, cancelable: true })
-    canvasLink.element.dispatchEvent(canvasClick)
-    await wrapper.vm.$nextTick()
-    expect(canvasClick.defaultPrevented).toBe(false)
-    expect(push).not.toHaveBeenCalled()
-    expect(router.currentRoute.value.fullPath).toBe('/dashboard')
-    push.mockRestore()
     // The guide is a tab of the docs entry; the community link lives in the header.
-    expect(paths('other')).toEqual(['/settings/mcp','/profile','/support-tickets'])
+    expect(paths('other')).toEqual(['/support-tickets','/profile'])
+    appStore.cachedPublicSettings.mcp_enabled = true
+    await wrapper.vm.$nextTick()
+    expect(paths('other')).toContain('/settings/mcp')
     expect(wrapper.find('button.sidebar-category').exists()).toBe(false)
-    for (const section of ['api', 'billing', 'media', 'other']) expect(wrapper.get(`#sidebar-category-${section}`).isVisible()).toBe(true)
+    for (const section of ['api', 'billing', 'other']) expect(wrapper.get(`#sidebar-category-${section}`).isVisible()).toBe(true)
     const contacts = wrapper.findAll('[data-customer-section="other"] > div > button')
     expect(contacts.map(button => button.attributes('aria-label'))).toEqual(['nav.contactUs'])
     await contacts[0]!.trigger('click')
@@ -215,21 +212,27 @@ describe('AppSidebar customer grouped navigation', () => {
     wrapper.unmount()
   })
 
-  it('shows the two text-only badges only while expanded, without a studio link', async () => {
+  it('shows the recharge promo badge while expanded and hides retired media links', async () => {
     appStore.sidebarCollapsed = false
-    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: { template: '<div />' } }] })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/:pathMatch(.*)*', component: { template: '<div />' } }]
+    })
     await router.push('/dashboard')
     await router.isReady()
-    const wrapper = mount(AppSidebar, { global: { plugins: [router], stubs: { VersionBadge: true } } })
+
+    const wrapper = mount(AppSidebar, {
+      global: { plugins: [router], stubs: { VersionBadge: true } }
+    })
+
+    expect(wrapper.find('a[href^="/canvas/canvas"]').exists()).toBe(false)
     expect(wrapper.get('a[href="/purchase"] .sidebar-promo-badge').text()).toBe('充值有礼')
-    expect(wrapper.get('a[href^="/canvas/canvas"] .sidebar-promo-badge').text()).toBe('生图+视频')
-    expect(wrapper.find('a[href="/affiliate"]').exists()).toBe(true)
-    expect(wrapper.find('a[href="/affiliate"] .sidebar-promo-badge').exists()).toBe(false)
-    expect(wrapper.findAll('.sidebar-promo-badge')).toHaveLength(2)
-    expect(wrapper.find('a[href="/apps"]').exists()).toBe(false)
+    expect(wrapper.find('.kitty-sidebar-wordmark').text()).toContain('KittyAPI')
+
     appStore.sidebarCollapsed = true
     await wrapper.vm.$nextTick()
-    expect(wrapper.findAll('.sidebar-promo-badge')).toHaveLength(0)
+    expect(wrapper.find('.sidebar-promo-badge').exists()).toBe(false)
+
     wrapper.unmount()
   })
 
@@ -252,7 +255,14 @@ describe('AppSidebar customer grouped navigation', () => {
     await router.push('/available-channels')
     await wrapper.vm.$nextTick()
     expect(active()).toEqual(['/monitor'])
+    await router.push('/redeem')
+    await wrapper.vm.$nextTick()
+    expect(active()).toEqual(['/purchase'])
+    // /coupons is opt-in and only joins recharge-center when backend enables coupons_enabled
     await router.push('/coupons')
+    await wrapper.vm.$nextTick()
+    expect(active()).toEqual([])
+    appStore.cachedPublicSettings.coupons_enabled = true
     await wrapper.vm.$nextTick()
     expect(active()).toEqual(['/purchase'])
     wrapper.unmount()
@@ -291,16 +301,7 @@ describe('AppSidebar customer grouped navigation', () => {
     expect(wrapper.find('a[href="/admin/model-capability"]').exists()).toBe(false)
 
     expect(wrapper.find('a[href="/apps"]').exists()).toBe(false)
-    const canvasLink = wrapper.get('a[href="/canvas/canvas?kitty_version=test"]')
-    expect(router.resolve(canvasLink.attributes('href')!).matched[0]?.path).toBe('/:pathMatch(.*)*')
-    const push = vi.spyOn(router, 'push')
-    const canvasClick = new MouseEvent('click', { bubbles: true, cancelable: true })
-    canvasLink.element.dispatchEvent(canvasClick)
-    await wrapper.vm.$nextTick()
-    expect(canvasClick.defaultPrevented).toBe(false)
-    expect(push).not.toHaveBeenCalled()
-    expect(router.currentRoute.value.fullPath).toBe('/admin/dashboard')
-    push.mockRestore()
+    expect(wrapper.find('.kitty-sidebar-switch-banner').text()).toContain('返回用户前台')
 
     const orderGroup = wrapper
       .findAll('.sidebar-nav > .sidebar-section:first-child > button.sidebar-link')

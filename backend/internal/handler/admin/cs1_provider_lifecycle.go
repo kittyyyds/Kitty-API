@@ -2,10 +2,12 @@ package admin
 
 import (
 	"context"
+	"log/slog"
+	"time"
+
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
-	"time"
 )
 
 type cs1ProviderStore interface {
@@ -13,6 +15,23 @@ type cs1ProviderStore interface {
 	LoadProviderRecords(context.Context, any) error
 	SaveCS1Provider(context.Context, string, int64, any, any) error
 	DeleteCS1Provider(context.Context, string, int64) error
+}
+
+type cs1ProviderAccountBinder interface {
+	BindCS1ProviderAccount(ctx context.Context, walletID, accountID int64) error
+}
+
+func (h *AccountHandler) bindCS1ProviderAccount(ctx context.Context, walletID, accountID int64) {
+	if walletID <= 0 || accountID <= 0 || h.providerSettings == nil {
+		return
+	}
+	binder, ok := h.providerSettings.(cs1ProviderAccountBinder)
+	if !ok {
+		return
+	}
+	if err := binder.BindCS1ProviderAccount(ctx, walletID, accountID); err != nil {
+		slog.Warn("bind_cs1_provider_account_failed", "wallet_id", walletID, "account_id", accountID, "error", err)
+	}
 }
 
 func (h *AccountHandler) ProviderUserBalance(c *gin.Context) {

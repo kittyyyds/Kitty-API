@@ -1,7 +1,7 @@
 <template>
   <button
     type="button"
-    class="group flex h-[168px] min-w-0 w-full flex-col overflow-hidden rounded-lg border border-gray-200 bg-white p-4 text-left shadow-sm transition-[border-color,box-shadow] hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 dark:border-dark-700 dark:bg-dark-800 dark:hover:border-dark-600"
+    class="studio-monitor-card--v1 group flex h-[168px] min-w-0 w-full flex-col overflow-hidden rounded-lg border border-gray-200 bg-white p-4 text-left shadow-sm transition-[border-color,box-shadow] hover:border-gray-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 dark:border-dark-700 dark:bg-dark-800 dark:hover:border-dark-600"
     :aria-label="item.name"
     @click="emit('click')"
   >

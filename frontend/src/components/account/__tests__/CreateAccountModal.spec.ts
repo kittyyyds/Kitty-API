@@ -15,6 +15,7 @@ const {
   importCodexSessionMock,
   createOpenAICodexPATMock,
   authIsSimpleMode,
+  appCachedPublicSettings,
 } = vi.hoisted(() => ({
   createAccountMock: vi.fn(),
   probeUpstreamBillingMock: vi.fn(),
@@ -23,6 +24,7 @@ const {
   importCodexSessionMock: vi.fn(),
   createOpenAICodexPATMock: vi.fn(),
   authIsSimpleMode: { value: true },
+  appCachedPublicSettings: { value: {} as Record<string, unknown> },
 }))
 
 vi.mock('@/stores/app', () => ({
@@ -30,6 +32,9 @@ vi.mock('@/stores/app', () => ({
     showError: vi.fn(),
     showSuccess: vi.fn(),
     showWarning: showWarningMock,
+    get cachedPublicSettings() {
+      return appCachedPublicSettings.value
+    },
   }),
 }))
 
@@ -220,6 +225,7 @@ async function openCodexImportStep(toggleClicks = 0) {
 describe('CreateAccountModal OpenAI long-context billing', () => {
   beforeEach(() => {
     authIsSimpleMode.value = true
+    appCachedPublicSettings.value = {}
     createAccountMock.mockReset().mockResolvedValue({ id: 42, platform: 'openai', type: 'apikey' })
     probeUpstreamBillingMock.mockReset().mockResolvedValue({})
     syncUpstreamModelsMock.mockReset().mockResolvedValue({ models: [], metadata: {} })
@@ -237,7 +243,15 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
 
   afterEach(() => vi.useRealTimers())
 
+  it('hides VM managed entry by default when backend does not opt in', async () => {
+    const wrapper = mountModal([{id:1, name:'VM group', platform:'openai'}])
+    await selectButtonByText(wrapper, 'OpenAI')
+    expect(wrapper.find('[data-testid="select-vm-managed"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('keeps the full form before VM creation and passes common settings to the wizard', async () => {
+    appCachedPublicSettings.value = { openai_vm_managed_enabled: true }
     const wrapper = mountModal([{id:1, name:'VM group', platform:'openai'}, {id:2, name:'Other', platform:'openai'}])
     await selectButtonByText(wrapper,'OpenAI')
     await wrapper.get('[data-testid="select-vm-managed"]').trigger('click')

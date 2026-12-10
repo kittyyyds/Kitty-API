@@ -41,9 +41,9 @@ func opsClientRejectionSQL(alias string) string {
  ((COALESCE(` + p + `is_business_limited, FALSE)
    AND (COALESCE(` + p + `error_owner, '') = 'client'
      OR (` + p + `error_owner = 'platform' AND ` + p + `error_phase = 'routing'
-       AND ` + p + `error_type = 'model_not_found' AND ` + p + `account_id IS NULL)))
+       AND ` + p + `error_type IN ('model_not_found', 'not_found_error') AND ` + p + `account_id IS NULL)))
   OR (` + p + `error_owner = 'client' AND ` + p + `error_phase = 'request'
-      AND ` + p + `error_type IN ('invalid_request_error', 'model_not_found', 'billing_error')
+      AND ` + p + `error_type IN ('invalid_request_error', 'model_not_found', 'billing_error', 'permission_error')
       AND ` + p + `status_code BETWEEN 400 AND 499))
  AND COALESCE(` + p + `upstream_status_code, 0) = 0
  AND COALESCE(` + p + `error_source, '') <> 'upstream_http'
